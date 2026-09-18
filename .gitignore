@@ -44,3 +44,8 @@ AGENTS.md
 CLAUDE.md
 skill-extracted/
 handoff.md
+
+# Foundry
+contracts/cache/
+contracts/out/
+contracts/broadcast/

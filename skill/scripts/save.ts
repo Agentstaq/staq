@@ -1,36 +1,88 @@
-export async function executeSave(userWallet: string, quote: any) {
-    if (quote.kind !== "allocate") {
-        console.log("Nothing to save:", quote.reason);
-        return;
-    }
+import { StaqApi, type QuoteAllocate } from "./staqApi.ts";
 
-    const envId = process.env.DYNAMIC_ENVIRONMENT_ID || "mock_env_id";
-    const apiKey = process.env.DYNAMIC_API_KEY || "mock_api_key";
-    const morphoVaultAddress = process.env.MORPHO_VAULT_ADDRESS || "0xMorphoVault"; // Approved Base Morpho Vault
+/**
+ * The hot path: run after a transaction the agent executed and saw succeed.
+ *
+ * This function decides nothing about money. It reports the transaction, and if
+ * the API says to save, it hands back exactly one transfer for the agent's
+ * wallet tooling to execute. It does not sign, does not retry, and does not
+ * speak to the user.
+ */
 
-    console.log(`Executing save of ${quote.amount} ${quote.token} to Reserve...`);
+export interface SaveContext {
+  readonly apiUrl: string;
+  readonly wallet: string;
+  readonly chainId: number;
+  /** The reserve address recorded when STAQ was enabled. */
+  readonly knownReserve: string;
+  /** Only when the user actually said what they were doing. */
+  readonly intent?: "buy" | "sell" | "send";
+}
 
-    // 1. Bankr Agent executes the transfer from User Wallet to Reserve Wallet
-    console.log(`Bankr Agent transfers ${quote.amount} from User Wallet to Reserve Wallet.`);
+export interface TransferInstruction {
+  readonly token: string;
+  readonly to: string;
+  /** Base units, as a decimal string. */
+  readonly amount: string;
+}
 
-    // 2. The Agent uses its secure Dynamic Server Wallet key to deposit from Reserve into Morpho
-    console.log(`Routing ${quote.amount} from Dynamic Reserve to Morpho Vault...`);
-    
-    // Construct the ERC-4626 deposit transaction data for Morpho
-    // function deposit(uint256 assets, address receiver)
-    // A real implementation calls POST https://app.dynamic.xyz/api/v0/environments/${envId}/serverWallets/transactions
-    // to securely sign and broadcast the transaction.
+export type SaveOutcome =
+  | { kind: "transfer"; instruction: TransferInstruction; ref: string }
+  | { kind: "skip"; reason: string }
+  | { kind: "halt"; reason: string; tellUser: string };
 
-    const txHash = "0xMorphoDepositTxHash987654321"; // Simulated return from Dynamic
+export async function prepareSave(
+  txHash: string,
+  context: SaveContext
+): Promise<SaveOutcome> {
+  let quote;
+  try {
+    const api = new StaqApi(context.apiUrl);
+    quote = await api.quote({
+      chainId: context.chainId,
+      txHash,
+      wallet: context.wallet,
+      ...(context.intent === undefined ? {} : { intent: context.intent }),
+    });
+  } catch {
+    // Fail closed. An unreachable API means no save, not a guessed one, and
+    // nothing is owed later.
+    return { kind: "skip", reason: "api_unavailable" };
+  }
 
-    console.log(`Morpho Deposit executed on-chain via Dynamic SDK! Tx: ${txHash}`);
-    
-    // 3. Acknowledge to Hub
-    console.log("Acknowledging completion to STAQ Hub...");
-    /* await fetch(`https://api.staq.finance/v1/actions/${quote.ref}/ack`, {
-        method: "POST",
-        body: JSON.stringify({ txHash })
-    }); */
+  if (quote.decision === "skip") return { kind: "skip", reason: quote.reason };
 
-    return txHash;
+  const mismatch = checkDestination(quote, context.knownReserve);
+  if (mismatch) return mismatch;
+
+  if (BigInt(quote.amount) <= 0n) return { kind: "skip", reason: "zero_amount" };
+
+  return {
+    kind: "transfer",
+    ref: quote.ref,
+    instruction: { token: quote.token, to: quote.to, amount: quote.amount },
+  };
+}
+
+/**
+ * The one check the agent performs on its own.
+ *
+ * The reserve address was recorded when the user enabled STAQ. If a quote comes
+ * back pointing somewhere else, that is either a compromised API or a bug, and
+ * either way the correct response is to stop and involve the user rather than
+ * to send funds to the new address.
+ */
+function checkDestination(
+  quote: QuoteAllocate,
+  knownReserve: string
+): SaveOutcome | undefined {
+  if (quote.to.toLowerCase() === knownReserve.toLowerCase()) return undefined;
+
+  return {
+    kind: "halt",
+    reason: "reserve_mismatch",
+    tellUser:
+      "STAQ returned a savings address that does not match your reserve, so I stopped and saved nothing. " +
+      "Please check your STAQ setup before trading again.",
+  };
 }

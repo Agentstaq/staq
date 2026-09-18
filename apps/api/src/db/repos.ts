@@ -1,0 +1,336 @@
+import { randomBytes } from "node:crypto";
+import type { Address, Hash, Hex } from "viem";
+import type { Rule, TxType } from "@staq/core";
+import type { Db } from "./client.ts";
+
+/**
+ * Data access.
+ *
+ * Two rules run through this file. Writes that must not race are single
+ * statements with a unique constraint or a conditional UPDATE, never
+ * check-then-write in application code. And money is read back as bigint at the
+ * boundary, so nothing downstream ever sees a string that looks like a number.
+ */
+
+/**
+ * A rule as stored, with its identity attached.
+ *
+ * An intersection rather than an interface extending `Rule`, because `Rule` is
+ * a discriminated union: extending it would collapse the union and let a
+ * percent rule be built without a rate.
+ */
+export type StoredRule = Rule & {
+  readonly wallet: Address;
+  readonly version: number;
+};
+
+export interface QuoteRow {
+  readonly ref: Hash;
+  readonly wallet: Address;
+  readonly chainId: number;
+  readonly sourceTx: Hash;
+  readonly ruleVersion?: number;
+  readonly txType?: TxType;
+  readonly valueUsdMicros?: bigint;
+  readonly allocUsdMicros?: bigint;
+  readonly token?: Address;
+  readonly amount?: bigint;
+  readonly priceSources?: string[];
+  readonly decision: "allocate" | "skip";
+  readonly skipReason?: string;
+}
+
+export class Repos {
+  private readonly db: Db;
+
+  constructor(db: Db) {
+    this.db = db;
+  }
+
+  // ---------------------------------------------------------------- rules
+
+  async latestRule(wallet: Address): Promise<StoredRule | undefined> {
+    const rows = await this.db<
+      {
+        wallet: string;
+        version: number;
+        enabled: boolean;
+        mode: "percent" | "fixed";
+        rate_bps: string | null;
+        fixed_usd_micros: string | null;
+        types: string[];
+      }[]
+    >`
+      SELECT wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types
+      FROM rules
+      WHERE wallet = ${wallet.toLowerCase()}
+      ORDER BY version DESC
+      LIMIT 1
+    `;
+
+    const row = rows[0];
+    if (!row) return undefined;
+
+    const common = {
+      wallet: wallet as Address,
+      version: row.version,
+      enabled: row.enabled,
+      types: row.types as TxType[],
+    };
+
+    return row.mode === "percent"
+      ? { ...common, mode: "percent", rateBps: BigInt(row.rate_bps ?? "0") }
+      : { ...common, mode: "fixed", fixedUsdMicros: BigInt(row.fixed_usd_micros ?? "0") };
+  }
+
+  /**
+   * Write a new rule version and consume the nonce in the same transaction.
+   *
+   * These two must be atomic. If the nonce were marked used separately, two
+   * concurrent requests with the same signed message could both pass the nonce
+   * check and write conflicting rule versions.
+   */
+  async insertRuleVersion(input: {
+    wallet: Address;
+    rule: Rule;
+    nonce: string;
+    message: string;
+    signature: Hex;
+  }): Promise<{ version: number } | { error: "nonce_used_or_expired" }> {
+    const wallet = input.wallet.toLowerCase();
+
+    return this.db.begin(async (tx) => {
+      const consumed = await tx`
+        UPDATE nonces
+        SET used_at = now()
+        WHERE nonce = ${input.nonce}
+          AND wallet = ${wallet}
+          AND used_at IS NULL
+          AND expires_at > now()
+        RETURNING nonce
+      `;
+
+      if (consumed.length === 0) return { error: "nonce_used_or_expired" as const };
+
+      const rateBps = input.rule.mode === "percent" ? input.rule.rateBps.toString() : null;
+      const fixed = input.rule.mode === "fixed" ? input.rule.fixedUsdMicros.toString() : null;
+
+      const inserted = await tx<{ version: number }[]>`
+        INSERT INTO rules (wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types, message, signature)
+        SELECT
+          ${wallet},
+          COALESCE(MAX(version), 0) + 1,
+          ${input.rule.enabled},
+          ${input.rule.mode},
+          ${rateBps},
+          ${fixed},
+          ${input.rule.types as unknown as string[]},
+          ${input.message},
+          ${input.signature}
+        FROM rules WHERE wallet = ${wallet}
+        RETURNING version
+      `;
+
+      return { version: inserted[0]!.version };
+    });
+  }
+
+  // --------------------------------------------------------------- nonces
+
+  async issueNonce(wallet: Address, ttlSeconds = 300): Promise<string> {
+    const nonce = randomBytes(32).toString("hex"); // 256 bits
+    await this.db`
+      INSERT INTO nonces (nonce, wallet, expires_at)
+      VALUES (${nonce}, ${wallet.toLowerCase()}, now() + make_interval(secs => ${ttlSeconds}))
+    `;
+    return nonce;
+  }
+
+  // --------------------------------------------------------------- quotes
+
+  /**
+   * Persist a quote, or return the one that already exists.
+   *
+   * `ON CONFLICT DO NOTHING` plus a read-back makes a repeated request for the
+   * same source transaction return the original decision rather than computing
+   * a second, possibly different one.
+   */
+  async upsertQuote(quote: QuoteRow): Promise<QuoteRow> {
+    await this.db`
+      INSERT INTO quotes (
+        ref, wallet, chain_id, source_tx, rule_version, tx_type,
+        value_usd_micros, alloc_usd_micros, token, amount, price_sources,
+        decision, skip_reason
+      ) VALUES (
+        ${quote.ref}, ${quote.wallet.toLowerCase()}, ${quote.chainId}, ${quote.sourceTx},
+        ${quote.ruleVersion ?? null}, ${quote.txType ?? null},
+        ${quote.valueUsdMicros?.toString() ?? null}, ${quote.allocUsdMicros?.toString() ?? null},
+        ${quote.token ?? null}, ${quote.amount?.toString() ?? null},
+        ${(quote.priceSources ?? []) as unknown as string[]},
+        ${quote.decision}, ${quote.skipReason ?? null}
+      )
+      ON CONFLICT (ref) DO NOTHING
+    `;
+
+    const existing = await this.findQuote(quote.ref);
+    return existing ?? quote;
+  }
+
+  async findQuote(ref: Hash): Promise<QuoteRow | undefined> {
+    const rows = await this.db<
+      {
+        ref: string;
+        wallet: string;
+        chain_id: number;
+        source_tx: string;
+        rule_version: number | null;
+        tx_type: string | null;
+        value_usd_micros: string | null;
+        alloc_usd_micros: string | null;
+        token: string | null;
+        amount: string | null;
+        price_sources: string[] | null;
+        decision: "allocate" | "skip";
+        skip_reason: string | null;
+      }[]
+    >`SELECT * FROM quotes WHERE ref = ${ref}`;
+
+    const row = rows[0];
+    if (!row) return undefined;
+
+    return {
+      ref: row.ref as Hash,
+      wallet: row.wallet as Address,
+      chainId: row.chain_id,
+      sourceTx: row.source_tx as Hash,
+      ...(row.rule_version === null ? {} : { ruleVersion: row.rule_version }),
+      ...(row.tx_type === null ? {} : { txType: row.tx_type as TxType }),
+      ...(row.value_usd_micros === null ? {} : { valueUsdMicros: BigInt(row.value_usd_micros) }),
+      ...(row.alloc_usd_micros === null ? {} : { allocUsdMicros: BigInt(row.alloc_usd_micros) }),
+      ...(row.token === null ? {} : { token: row.token as Address }),
+      ...(row.amount === null ? {} : { amount: BigInt(row.amount) }),
+      ...(row.price_sources === null ? {} : { priceSources: row.price_sources }),
+      decision: row.decision,
+      ...(row.skip_reason === null ? {} : { skipReason: row.skip_reason }),
+    };
+  }
+
+  async recentQuotes(wallet: Address, limit = 25): Promise<QuoteRow[]> {
+    const rows = await this.db<{ ref: string }[]>`
+      SELECT ref FROM quotes
+      WHERE wallet = ${wallet.toLowerCase()} AND decision = 'allocate'
+      ORDER BY created_at DESC
+      LIMIT ${limit}
+    `;
+
+    const quotes = await Promise.all(rows.map((row) => this.findQuote(row.ref as Hash)));
+    return quotes.filter((quote): quote is QuoteRow => quote !== undefined);
+  }
+
+  // ------------------------------------------------------------- reserves
+
+  async findReserve(wallet: Address) {
+    const rows = await this.db<
+      {
+        wallet: string;
+        reserve_address: string;
+        chain_id: number;
+        custody_model: "delegated" | "server_wallet";
+        dynamic_wallet_id: string | null;
+      }[]
+    >`SELECT * FROM reserves WHERE wallet = ${wallet.toLowerCase()}`;
+
+    const row = rows[0];
+    if (!row) return undefined;
+
+    return {
+      wallet: row.wallet as Address,
+      reserveAddress: row.reserve_address as Address,
+      chainId: row.chain_id,
+      custodyModel: row.custody_model,
+      dynamicWalletId: row.dynamic_wallet_id ?? undefined,
+    };
+  }
+
+  /**
+   * Register a reserve, once.
+   *
+   * The unique constraint on `wallet` is what makes this safe under
+   * concurrency: a second enable request cannot create a second reserve and
+   * quietly repoint the user's savings at it.
+   */
+  async registerReserve(input: {
+    wallet: Address;
+    reserveAddress: Address;
+    chainId: number;
+    custodyModel: "delegated" | "server_wallet";
+    dynamicWalletId?: string;
+  }): Promise<{ created: boolean }> {
+    const inserted = await this.db`
+      INSERT INTO reserves (wallet, reserve_address, chain_id, custody_model, dynamic_wallet_id)
+      VALUES (
+        ${input.wallet.toLowerCase()}, ${input.reserveAddress}, ${input.chainId},
+        ${input.custodyModel}, ${input.dynamicWalletId ?? null}
+      )
+      ON CONFLICT (wallet) DO NOTHING
+      RETURNING wallet
+    `;
+
+    return { created: inserted.length > 0 };
+  }
+
+  // ------------------------------------------------------- reserve actions
+
+  /** Reserve an action id. False means it was already taken: do not sign again. */
+  async claimAction(input: {
+    actionId: Hex;
+    wallet: Address;
+    reserveAddress: Address;
+    kind: "deposit" | "redeem" | "claim";
+    token: Address;
+    amount: bigint;
+    valueUsdMicros: bigint;
+  }): Promise<boolean> {
+    const inserted = await this.db`
+      INSERT INTO reserve_actions (
+        action_id, wallet, reserve_address, kind, token, amount, value_usd_micros, status
+      ) VALUES (
+        ${input.actionId}, ${input.wallet.toLowerCase()}, ${input.reserveAddress},
+        ${input.kind}, ${input.token}, ${input.amount.toString()},
+        ${input.valueUsdMicros.toString()}, 'claimed'
+      )
+      ON CONFLICT (action_id) DO NOTHING
+      RETURNING action_id
+    `;
+
+    return inserted.length > 0;
+  }
+
+  async completeAction(actionId: Hex, txHash: Hash, summary?: string): Promise<void> {
+    await this.db`
+      UPDATE reserve_actions
+      SET status = 'submitted', tx_hash = ${txHash}, policy_summary = ${summary ?? null},
+          completed_at = now()
+      WHERE action_id = ${actionId}
+    `;
+  }
+
+  async failAction(actionId: Hex): Promise<void> {
+    await this.db`
+      UPDATE reserve_actions SET status = 'failed', completed_at = now()
+      WHERE action_id = ${actionId}
+    `;
+  }
+
+  /** Rolling 24-hour spend for a reserve, used for the daily cap. */
+  async spentTodayUsdMicros(reserve: Address): Promise<bigint> {
+    const rows = await this.db<{ total: string | null }[]>`
+      SELECT COALESCE(SUM(value_usd_micros), 0)::text AS total
+      FROM reserve_actions
+      WHERE reserve_address = ${reserve}
+        AND status <> 'failed'
+        AND created_at > now() - interval '24 hours'
+    `;
+    return BigInt(rows[0]?.total ?? "0");
+  }
+}

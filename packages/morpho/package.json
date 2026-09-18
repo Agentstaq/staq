@@ -1,0 +1,19 @@
+{
+  "name": "@staq/morpho",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "node --test --experimental-strip-types src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@morpho-org/morpho-sdk": "^5.12.0",
+    "@staq/core": "workspace:*",
+    "viem": "^2.56.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,61 @@
+import { isAddressEqual, type Address, type Hex } from "viem";
+import type { BaseClient } from "@staq/chains";
+import { isSkip, skip, type Skip } from "@staq/core";
+import { parseRuleMessage, type RuleMessage } from "./message.ts";
+
+/**
+ * Signature verification.
+ *
+ * Uses the public client's `verifyMessage` rather than recovering an address
+ * from the signature. Recovery only works for EOAs; a Bankr smart account signs
+ * via ERC-1271, and one that has not been deployed yet signs via ERC-6492.
+ * Recover-only verification rejects both, which would lock smart-account users
+ * out of changing their own rule.
+ */
+
+export const MAX_MESSAGE_AGE_MS = 5 * 60 * 1_000;
+
+export interface VerifiedRuleUpdate {
+  readonly parsed: RuleMessage;
+  readonly signature: Hex;
+}
+
+export async function verifyRuleUpdate(input: {
+  client: BaseClient;
+  pathWallet: Address;
+  message: string;
+  signature: Hex;
+  now?: Date;
+}): Promise<VerifiedRuleUpdate | Skip> {
+  const parsed = parseRuleMessage(input.message);
+  if (isSkip(parsed)) return parsed;
+
+  // The wallet in the signed message must be the wallet in the path. Without
+  // this, a valid signature over someone else's message could be replayed
+  // against a different account.
+  if (!isAddressEqual(parsed.wallet, input.pathWallet)) {
+    return skip("invalid_request", "message wallet does not match the path");
+  }
+
+  const now = input.now ?? new Date();
+  const age = now.getTime() - parsed.issuedAt.getTime();
+  if (age > MAX_MESSAGE_AGE_MS) return skip("invalid_request", "message expired");
+  // A little clock skew is normal; a message from the future is not.
+  if (age < -60_000) return skip("invalid_request", "message issued in the future");
+
+  let valid: boolean;
+  try {
+    valid = await input.client.verifyMessage({
+      address: parsed.wallet,
+      message: input.message,
+      signature: input.signature,
+    });
+  } catch {
+    // An RPC failure is not a valid signature. Fail closed.
+    return skip("invalid_request", "signature could not be verified");
+  }
+
+  if (!valid) return skip("invalid_request", "invalid signature");
+
+  return { parsed, signature: input.signature };
+}

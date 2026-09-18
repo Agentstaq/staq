@@ -1,0 +1,367 @@
+import { Hono } from "hono";
+import { getAddress, isAddress, type Address, type Hash, type Hex } from "viem";
+import { z } from "zod";
+import { isSkip, TX_TYPES, type TxType } from "@staq/core";
+import { BaseAdapter } from "@staq/chains";
+import { publicConfig, type Config } from "./config.ts";
+import type { Repos } from "./db/repos.ts";
+import { verifyRuleUpdate } from "./auth/verify.ts";
+import { formatRuleMessage } from "./auth/message.ts";
+import { quote } from "./engine/quote.ts";
+import { encode, errorBody } from "./http/json.ts";
+import { rateLimit } from "./http/rateLimit.ts";
+import type { ReserveService } from "./reserve/service.ts";
+
+export interface AppDeps {
+  readonly config: Config;
+  readonly adapter: BaseAdapter;
+  readonly repos: Repos;
+  readonly reserveService: ReserveService;
+}
+
+const addressParam = z.string().refine(isAddress, "not an address");
+
+const quoteSchema = z
+  .object({
+    chainId: z.number().int(),
+    txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+    wallet: addressParam,
+    intent: z.enum(TX_TYPES).optional(),
+  })
+  .strict(); // unknown fields are rejected, not ignored
+
+const nonceSchema = z.object({ wallet: addressParam }).strict();
+
+/**
+ * Reserve actions carry a signed message rather than a session, so the
+ * authority to move a user's savings always traces back to that user's key.
+ */
+const reserveActionSchema = z
+  .object({
+    token: addressParam,
+    message: z.string().min(1).max(2_000),
+    signature: z.string().regex(/^0x[a-fA-F0-9]+$/),
+  })
+  .strict();
+
+const ruleSchema = z
+  .object({
+    message: z.string().min(1).max(2_000),
+    signature: z.string().regex(/^0x[a-fA-F0-9]+$/),
+  })
+  .strict();
+
+export function createApp(deps: AppDeps) {
+  const app = new Hono();
+  const { config, adapter, repos, reserveService } = deps;
+
+  /**
+   * The user's reserve, registered on first use.
+   *
+   * Nothing is created here in the off-chain sense: the address is derived by
+   * the hub from the user's own wallet, so it exists before anything is
+   * deployed and cannot differ between two callers. The database row is a
+   * cache of a fact the chain already decides, which is why registering twice
+   * is harmless and why losing this table costs nothing.
+   */
+  async function ensureReserve(wallet: Address) {
+    const existing = await repos.findReserve(wallet);
+    if (existing) return existing;
+
+    try {
+      const reserveAddress = await adapter.reserveOf(wallet);
+      await repos.registerReserve({
+        wallet,
+        reserveAddress,
+        chainId: adapter.chainId,
+        custodyModel: config.env.RESERVE_CUSTODY,
+      });
+    } catch {
+      // The hub is unreachable or unset. A rule change must still succeed: the
+      // user's instruction does not depend on our RPC, and the address is
+      // derivable later. Quotes refuse until it resolves, so the failure mode
+      // is a missed save, not a save to nowhere.
+      return undefined;
+    }
+
+    return repos.findReserve(wallet);
+  }
+
+  app.use("/v1/*", rateLimit(config.env.RATE_LIMIT_PER_MINUTE));
+
+  // Errors never leak internals: no stack traces, no provider URLs, no secrets.
+  app.onError((error, c) => {
+    console.error("request_failed", { path: c.req.path, name: error.name });
+    return c.json(errorBody("internal_error"), 500);
+  });
+
+  /**
+   * Health. Reports the addresses and custody model this process actually
+   * loaded, so a misconfigured deployment is visible rather than silent.
+   */
+  app.get("/v1/health", async (c) => {
+    const pinned = await adapter.verifyPinnedAddresses();
+    return c.json(
+      encode({
+        status: pinned.ok ? "ok" : "degraded",
+        ...publicConfig(config),
+        pinnedAddresses: pinned,
+      })
+    );
+  });
+
+  /** A single-use challenge for a rule change. */
+  app.post("/v1/auth/nonce", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = nonceSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(parsed.data.wallet);
+    const nonce = await repos.issueNonce(wallet);
+
+    // The exact message the wallet should sign is returned with the nonce, so
+    // the agent never has to assemble the format itself and get it subtly wrong.
+    return c.json(
+      encode({
+        nonce,
+        expiresInSeconds: 300,
+        template: formatRuleMessage({
+          wallet,
+          rule: { mode: "percent", enabled: true, rateBps: 1_000n, types: ["buy", "sell", "send"] },
+          nonce,
+          issuedAt: new Date(),
+        }),
+      })
+    );
+  });
+
+  /** The wallet's current rule and reserve. Public: all of it is on-chain anyway. */
+  app.get("/v1/wallets/:addr", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const [rule, reserve] = await Promise.all([
+      repos.latestRule(wallet),
+      repos.findReserve(wallet),
+    ]);
+
+    return c.json(
+      encode({
+        wallet,
+        rule: rule ?? null,
+        reserve: reserve
+          ? {
+              address: reserve.reserveAddress,
+              custodyModel: reserve.custodyModel,
+              chainId: reserve.chainId,
+            }
+          : null,
+      })
+    );
+  });
+
+  /**
+   * Create, change or disable a rule. The only authenticated write, and the
+   * only state change a user can make through this API.
+   */
+  app.put("/v1/wallets/:addr/rule", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = ruleSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const verified = await verifyRuleUpdate({
+      client: adapter.client,
+      pathWallet: wallet,
+      message: parsed.data.message,
+      signature: parsed.data.signature as Hex,
+    });
+
+    if (isSkip(verified)) {
+      const status = verified.reason === "invalid_request" ? 401 : 400;
+      return c.json(errorBody(verified.reason, verified.detail), status);
+    }
+
+    // The nonce is consumed in the same transaction that writes the rule, so a
+    // replayed message cannot produce a second version.
+    const written = await repos.insertRuleVersion({
+      wallet,
+      rule: verified.parsed.rule,
+      nonce: verified.parsed.nonce,
+      message: parsed.data.message,
+      signature: parsed.data.signature as Hex,
+    });
+
+    if ("error" in written) return c.json(errorBody(written.error), 401);
+
+    // Enabling STAQ is what gives the user a reserve address to record.
+    const reserve = await ensureReserve(wallet);
+
+    return c.json(
+      encode({
+        wallet,
+        version: written.version,
+        rule: verified.parsed.rule,
+        reserve: reserve?.reserveAddress ?? null,
+      })
+    );
+  });
+
+  /**
+   * The allocation decision for one source transaction.
+   *
+   * Unauthenticated and rate-limited: everything it returns is derivable from
+   * public chain data plus the user's own rule, and it moves no funds. It is
+   * also first-writer-wins per (chainId, txHash), which is what makes a repeat
+   * request return the original decision instead of a fresh one.
+   */
+  app.post("/v1/quotes", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = quoteSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(parsed.data.wallet);
+    const decision = await quote(
+      {
+        wallet,
+        txHash: parsed.data.txHash as Hash,
+        chainId: parsed.data.chainId,
+        ...(parsed.data.intent === undefined ? {} : { intent: parsed.data.intent as TxType }),
+      },
+      {
+        adapter,
+        repos,
+        minGasBufferWei: config.minGasBufferWei,
+        maxPerTxUsdMicros: config.maxPerTxUsdMicros,
+        resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
+      }
+    );
+
+    if (decision.decision === "skip") return c.json(encode(decision));
+
+    const reserve = await ensureReserve(wallet);
+    if (!reserve) {
+      // A quote with no reserve has nowhere to go. Refusing is the difference
+      // between "no save" and "a save to an address nobody controls".
+      return c.json(
+        encode({ decision: "skip", ref: decision.ref, reason: "no_rule", detail: "no reserve" })
+      );
+    }
+
+    return c.json(
+      encode({
+        ...decision,
+        // The destination is the user's own registered reserve. The agent is
+        // expected to compare this against the reserve address it recorded when
+        // STAQ was enabled and refuse if they differ: a compromised API that
+        // returns a different address must not be able to redirect a save.
+        to: reserve.reserveAddress,
+        reserveCustody: reserve.custodyModel,
+      })
+    );
+  });
+
+  /** Balances, position and history for a wallet's reserve. */
+  app.get("/v1/wallets/:addr/summary", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const reserve = await repos.findReserve(wallet);
+    if (!reserve) return c.json(errorBody("not_found"), 404);
+
+    const [balances, quotes] = await Promise.all([
+      adapter.balances(reserve.reserveAddress as Address),
+      repos.recentQuotes(wallet),
+    ]);
+
+    const lifetime = quotes.reduce((total, row) => total + (row.allocUsdMicros ?? 0n), 0n);
+
+    return c.json(
+      encode({
+        wallet,
+        reserve: reserve.reserveAddress,
+        custodyModel: reserve.custodyModel,
+        balances: [...balances.entries()].map(([token, amount]) => ({ token, amount })),
+        lifetimeAllocatedUsdMicros: lifetime,
+        allocations: quotes.map((row) => ({
+          ref: row.ref,
+          token: row.token,
+          amount: row.amount,
+          usdMicros: row.allocUsdMicros,
+          sourceTx: row.sourceTx,
+        })),
+      })
+    );
+  });
+
+  /**
+   * Put idle reserve funds to work in the pinned Morpho vault.
+   *
+   * Authenticated the same way a rule change is: with the wallet's own
+   * signature. The amount is never taken from the request; it is read from the
+   * reserve's balance on chain, so a caller cannot ask for more than is idle.
+   */
+  app.post("/v1/wallets/:addr/yield", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = reserveActionSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const authorized = await verifyRuleUpdate({
+      client: adapter.client,
+      pathWallet: wallet,
+      message: parsed.data.message,
+      signature: parsed.data.signature as Hex,
+    });
+    if (isSkip(authorized)) return c.json(errorBody(authorized.reason, authorized.detail), 401);
+
+    const result = await reserveService.depositIdle({
+      wallet,
+      token: getAddress(parsed.data.token),
+      userRequested: true,
+    });
+
+    if (isSkip(result)) return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
+    return c.json(encode({ decision: "deposited", ...result }));
+  });
+
+  /**
+   * Return the savings to the wallet that owns them.
+   *
+   * The recipient is not a parameter: it is the registered wallet, checked
+   * again in the signing policy against the transfer calldata. There is no
+   * request shape that can send a claim anywhere else.
+   */
+  app.post("/v1/wallets/:addr/claim", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = reserveActionSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const authorized = await verifyRuleUpdate({
+      client: adapter.client,
+      pathWallet: wallet,
+      message: parsed.data.message,
+      signature: parsed.data.signature as Hex,
+    });
+    if (isSkip(authorized)) return c.json(errorBody(authorized.reason, authorized.detail), 401);
+
+    const result = await reserveService.claim({ wallet, token: getAddress(parsed.data.token) });
+
+    if (isSkip(result)) return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
+    return c.json(encode({ decision: "claimed", ...result }));
+  });
+
+  return app;
+}

@@ -1,0 +1,262 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { getAddress, type Address, type Hash } from "viem";
+import { skip, type AssetSpec, type Skip, type UsdMicros } from "@staq/core";
+import { computeRef, TOKENS, type VerifiedTx } from "@staq/chains";
+import type { QuoteRow, StoredRule } from "../db/repos.ts";
+import { quote, type QuoteAdapter, type QuoteOracle, type QuoteRepos } from "./quote.ts";
+
+const WALLET = getAddress("0x2222222222222222222222222222222222222222");
+const TX: Hash = `0x${"ab".repeat(32)}`;
+const CHAIN_ID = 8453;
+const GAS_BUFFER = 2_000_000_000_000_000n; // 0.002 ETH
+const ETH_PRICE_USD_MICROS = 3_000_000_000n; // $3,000
+
+const USDC = TOKENS.USDC.address as Address;
+const WETH = TOKENS.WETH.address as Address;
+const ETH = TOKENS.ETH.address as Address;
+
+const assets: AssetSpec[] = [TOKENS.USDC, TOKENS.USDT, TOKENS.WETH, TOKENS.ETH];
+
+/** Fixed prices: USDC at par, ETH and WETH at $3,000. */
+const oracle: QuoteOracle = {
+  async usdValueOf(token, amount) {
+    if (token === USDC) return amount;
+    if (token === WETH || token === ETH) return (amount * ETH_PRICE_USD_MICROS) / 10n ** 18n;
+    return skip("unpriceable");
+  },
+  async amountFor(token, usdMicros) {
+    if (token === USDC) return usdMicros;
+    if (token === WETH || token === ETH) return (usdMicros * 10n ** 18n) / ETH_PRICE_USD_MICROS;
+    return skip("unpriceable");
+  },
+  sources: () => ["test:fixed"],
+};
+
+const verifiedTx: VerifiedTx = {
+  txHash: TX,
+  chainId: CHAIN_ID,
+  wallet: WALLET,
+  blockNumber: 1n,
+  deltas: [{ token: USDC, delta: -200_000_000n }],
+  touched: [],
+};
+
+function makeAdapter(overrides: Partial<QuoteAdapter> = {}): QuoteAdapter {
+  return {
+    chainId: CHAIN_ID,
+    assets,
+    ref: (txHash) => computeRef(CHAIN_ID, txHash),
+    verifySourceTx: async () => verifiedTx,
+    valueTrade: async () => 200_000_000n as UsdMicros, // $200 trade
+    balances: async () => new Map<Address, bigint>(),
+    oracleAt: () => oracle,
+    ...overrides,
+  };
+}
+
+function makeRepos(rule?: StoredRule) {
+  const quotes = new Map<string, QuoteRow>();
+  const repos: QuoteRepos = {
+    async findQuote(ref) {
+      return quotes.get(ref);
+    },
+    async latestRule() {
+      return rule;
+    },
+    async upsertQuote(row) {
+      if (!quotes.has(row.ref)) quotes.set(row.ref, row);
+      return quotes.get(row.ref)!;
+    },
+  };
+  return { repos, quotes };
+}
+
+const percentRule: StoredRule = {
+  wallet: WALLET,
+  version: 3,
+  mode: "percent",
+  enabled: true,
+  rateBps: 1_000n, // 10%
+  types: ["buy", "sell", "send"],
+};
+
+const deps = (adapter: QuoteAdapter, repos: QuoteRepos) => ({
+  adapter,
+  repos,
+  minGasBufferWei: GAS_BUFFER,
+  maxPerTxUsdMicros: 1_000_000_000n, // $1,000
+});
+
+test("a $200 buy at 10% saves $20 of USDC", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({
+    balances: async () => new Map([[USDC, 500_000_000n]]),
+  });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+
+  assert.equal(decision.decision, "allocate");
+  if (decision.decision !== "allocate") return;
+  assert.equal(decision.token, USDC);
+  assert.equal(decision.amount, 20_000_000n); // 20 USDC, 6 decimals
+  assert.equal(decision.allocUsdMicros, 20_000_000n);
+  assert.equal(decision.ruleVersion, 3);
+});
+
+test("falling back to WETH converts into 18 decimals, not micro-dollars", async () => {
+  // The bug this pins down: returning the USD micro amount as a token amount
+  // would send 0.00000000002 WETH instead of 0.00666 WETH.
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({
+    balances: async () => new Map([[USDC, 0n], [WETH, 10n ** 18n]]),
+  });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+
+  assert.equal(decision.decision, "allocate");
+  if (decision.decision !== "allocate") return;
+  assert.equal(decision.token, WETH);
+  // $20 at $3,000/ETH = 0.006666… WETH
+  assert.equal(decision.amount, 6_666_666_666_666_666n);
+});
+
+test("the same transaction quoted twice returns the identical decision", async () => {
+  const { repos, quotes } = makeRepos(percentRule);
+  let verifyCalls = 0;
+  const adapter = makeAdapter({
+    balances: async () => new Map([[USDC, 500_000_000n]]),
+    verifySourceTx: async () => {
+      verifyCalls += 1;
+      return verifiedTx;
+    },
+  });
+
+  const first = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  const second = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+
+  assert.deepEqual(second, first);
+  assert.equal(quotes.size, 1);
+  // The second call was served from the audit row, not recomputed at a new price.
+  assert.equal(verifyCalls, 1);
+});
+
+test("the ref is deterministic across processes, not time-based", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal(decision.ref, computeRef(CHAIN_ID, TX));
+});
+
+test("no rule means no allocation", async () => {
+  const { repos } = makeRepos(undefined);
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    deps(makeAdapter(), repos)
+  );
+  assert.equal(decision.decision, "skip");
+  assert.equal((decision as { reason: string }).reason, "no_rule");
+});
+
+test("a disabled rule means no allocation", async () => {
+  const { repos } = makeRepos({ ...percentRule, enabled: false });
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    deps(makeAdapter(), repos)
+  );
+  assert.equal((decision as { reason: string }).reason, "disabled");
+});
+
+test("a STAQ transaction is skipped, so a save cannot trigger a save", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({ verifySourceTx: async () => skip("staq_tx") as Skip });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal((decision as { reason: string }).reason, "staq_tx");
+});
+
+test("an unpriceable trade is skipped rather than estimated", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({ valueTrade: async () => skip("unpriceable") });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal((decision as { reason: string }).reason, "unpriceable");
+});
+
+test("insufficient balance is a skip, never a partial save", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({
+    balances: async () => new Map([[USDC, 19_999_999n]]), // one micro-dollar short
+  });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal((decision as { reason: string }).reason, "insufficient_balance");
+});
+
+test("native ETH keeps the gas buffer", async () => {
+  const { repos } = makeRepos(percentRule);
+  const required = (20_000_000n * 10n ** 18n) / ETH_PRICE_USD_MICROS;
+
+  const tooTight = makeAdapter({
+    balances: async () => new Map([[ETH, required + GAS_BUFFER - 1n]]),
+  });
+  const skipped = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(tooTight, repos));
+  assert.equal((skipped as { reason: string }).reason, "insufficient_balance");
+
+  const { repos: repos2 } = makeRepos(percentRule);
+  const enough = makeAdapter({
+    balances: async () => new Map([[ETH, required + GAS_BUFFER]]),
+  });
+  const allocated = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    deps(enough, repos2)
+  );
+  assert.equal(allocated.decision, "allocate");
+  if (allocated.decision !== "allocate") return;
+  assert.equal(allocated.token, ETH);
+  assert.equal(allocated.amount, required);
+});
+
+test("a wrong chain id is refused even if the adapter would answer", async () => {
+  const { repos } = makeRepos(percentRule);
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: 1 },
+    deps(makeAdapter(), repos)
+  );
+  assert.equal((decision as { reason: string }).reason, "unsupported_chain");
+});
+
+test("an allocation above the per-transaction cap is refused", async () => {
+  const { repos } = makeRepos({ ...percentRule, rateBps: 5_000n }); // 50%
+  const adapter = makeAdapter({
+    valueTrade: async () => 10_000_000_000n as UsdMicros, // $10,000 trade -> $5,000 save
+    balances: async () => new Map([[USDC, 100_000_000_000n]]),
+  });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal(decision.decision, "skip");
+  assert.equal((decision as { detail?: string }).detail, "allocation exceeds the per-transaction cap");
+});
+
+test("a dust-sized save is skipped", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({
+    valueTrade: async () => 50_000n as UsdMicros, // $0.05 trade -> $0.005 save
+    balances: async () => new Map([[USDC, 500_000_000n]]),
+  });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal((decision as { reason: string }).reason, "dust");
+});
+
+test("a skip is recorded in the audit trail too, not only allocations", async () => {
+  const { repos, quotes } = makeRepos(percentRule);
+  const adapter = makeAdapter({ valueTrade: async () => skip("unpriceable") });
+
+  await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+
+  const row = quotes.get(computeRef(CHAIN_ID, TX));
+  assert.equal(row?.decision, "skip");
+  assert.equal(row?.skipReason, "unpriceable");
+});

@@ -1,63 +1,86 @@
-import { applyPercentRule, isDust, UsdMicros, BasisPoints } from "./math";
+import {
+  applyBasisPoints,
+  isDust,
+  USD_MICROS_PER_DOLLAR,
+  type BasisPoints,
+  type UsdMicros,
+} from "./money.ts";
+import { skip, type Skip } from "./result.ts";
 
 export type RuleMode = "percent" | "fixed";
-export type TxType = "buy" | "sell" | "send";
+export const TX_TYPES = ["buy", "sell", "send"] as const;
+export type TxType = (typeof TX_TYPES)[number];
 
-export interface SavingsRule {
-  enabled: boolean;
-  mode: RuleMode;
-  rateBps?: BasisPoints;
-  fixedUsdMicros?: UsdMicros;
-  types: TxType[];
+/**
+ * A savings rule, exactly as the user signed it.
+ *
+ * The two modes are represented as a discriminated union rather than one object
+ * with optional fields, so "percent rule with no rate" is unrepresentable
+ * instead of being a runtime `!` assertion.
+ */
+export type Rule =
+  | { mode: "percent"; enabled: boolean; rateBps: BasisPoints; types: readonly TxType[] }
+  | { mode: "fixed"; enabled: boolean; fixedUsdMicros: UsdMicros; types: readonly TxType[] };
+
+/** Bounds from the spec. A rule outside these is rejected at write time. */
+export const RULE_BOUNDS = {
+  minFixedUsdMicros: 10_000n, // $0.01
+  maxFixedUsdMicros: 1_000n * USD_MICROS_PER_DOLLAR, // $1,000
+  minRateBps: 1n, // 0.01%
+  maxRateBps: 5_000n, // 50%
+  /** Above this the skill must take a second explicit confirmation. */
+  confirmationRateBps: 2_500n, // 25%
+} as const;
+
+export function validateRule(rule: Rule): Skip | undefined {
+  if (rule.types.length === 0) return skip("rule_out_of_bounds", "types must not be empty");
+
+  const unknown = rule.types.filter((type) => !TX_TYPES.includes(type));
+  if (unknown.length > 0) return skip("rule_out_of_bounds", "unknown tx type");
+
+  if (rule.mode === "percent") {
+    if (rule.rateBps < RULE_BOUNDS.minRateBps || rule.rateBps > RULE_BOUNDS.maxRateBps) {
+      return skip("rule_out_of_bounds", "rate outside 0.01%-50%");
+    }
+  } else {
+    if (
+      rule.fixedUsdMicros < RULE_BOUNDS.minFixedUsdMicros ||
+      rule.fixedUsdMicros > RULE_BOUNDS.maxFixedUsdMicros
+    ) {
+      return skip("rule_out_of_bounds", "fixed amount outside $0.01-$1,000");
+    }
+  }
+
+  return undefined;
 }
 
-export type SkipReason = 
-  | "tx_failed"
-  | "tx_pending"
-  | "not_wallet_tx"
-  | "unsupported_chain"
-  | "staq_tx"
-  | "unpriceable"
-  | "disabled"
-  | "ineligible_type"
-  | "dust"
-  | "insufficient_balance";
-
-export interface SkipResult {
-  kind: "skip";
-  reason: SkipReason;
+export function requiresSecondConfirmation(rule: Rule): boolean {
+  return rule.mode === "percent" && rule.rateBps > RULE_BOUNDS.confirmationRateBps;
 }
 
-export interface AllocateResult {
-  kind: "allocate";
-  token: string;
-  amount: bigint;
-  usdValueMicros: UsdMicros;
-}
-
-export type QuoteResult = SkipResult | AllocateResult;
-
+/**
+ * How much USD this transaction should save, or why it should not.
+ *
+ * Pure: the same rule, type and value always produce the same answer, which is
+ * what makes a quote reproducible from its audit row.
+ */
 export function evaluateRule(
-  rule: SavingsRule,
+  rule: Rule,
   txType: TxType,
   valueUsdMicros: UsdMicros
-): UsdMicros | SkipResult {
-  if (!rule.enabled) return { kind: "skip", reason: "disabled" };
-  if (!rule.types.includes(txType)) return { kind: "skip", reason: "ineligible_type" };
+): UsdMicros | Skip {
+  if (!rule.enabled) return skip("disabled");
+  if (!rule.types.includes(txType)) return skip("ineligible_type");
 
-  let amount: UsdMicros = 0n;
+  const bounds = validateRule(rule);
+  if (bounds) return bounds;
 
-  if (rule.mode === "fixed") {
-    if (!rule.fixedUsdMicros) throw new Error("fixedUsdMicros missing");
-    amount = rule.fixedUsdMicros;
-  } else if (rule.mode === "percent") {
-    if (!rule.rateBps) throw new Error("rateBps missing");
-    amount = applyPercentRule(valueUsdMicros, rule.rateBps);
-  }
+  const amount =
+    rule.mode === "fixed"
+      ? rule.fixedUsdMicros
+      : applyBasisPoints(valueUsdMicros, rule.rateBps);
 
-  if (isDust(amount)) {
-    return { kind: "skip", reason: "dust" };
-  }
+  if (isDust(amount)) return skip("dust");
 
   return amount;
 }

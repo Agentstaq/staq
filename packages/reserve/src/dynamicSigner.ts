@@ -1,0 +1,173 @@
+import {
+  createWalletClient,
+  http,
+  type Address,
+  type Chain,
+  type Hash,
+  type PublicClient,
+} from "viem";
+import type { KeyShareStore, ReserveSigner } from "./signer.ts";
+import type { TransactionRequest } from "./policy.ts";
+
+/**
+ * Dynamic server wallet signer.
+ *
+ * Custody note, stated plainly because it decides what STAQ may claim to
+ * users: with this implementation STAQ's backend holds the external MPC key
+ * share for every reserve. Dynamic's own docs describe the model as "your
+ * backend holds all key material". A full compromise of this service can move
+ * every user's savings, bounded only by `PolicyEnforcingSigner`. That is a
+ * backend-enforced boundary, not a chain-enforced one, and it must never be
+ * described to users as non-custodial.
+ *
+ * `DelegatedWalletSigner` is the non-custodial alternative.
+ */
+export interface DynamicWalletClient {
+  signTransaction(input: {
+    walletMetadata: unknown;
+    externalServerKeyShares?: unknown;
+    transaction: unknown;
+    password?: string;
+  }): Promise<`0x${string}`>;
+}
+
+export interface DynamicServerWalletSignerDeps {
+  readonly address: Address;
+  readonly chain: Chain;
+  readonly rpcUrl: string;
+  readonly publicClient: PublicClient;
+  readonly client: DynamicWalletClient;
+  readonly walletMetadata: unknown;
+  readonly keyShares: KeyShareStore;
+}
+
+export class DynamicServerWalletSigner implements ReserveSigner {
+  readonly custodyModel = "server_wallet" as const;
+
+  private readonly deps: DynamicServerWalletSignerDeps;
+
+  constructor(deps: DynamicServerWalletSignerDeps) {
+    this.deps = deps;
+  }
+
+  get address(): Address {
+    return this.deps.address;
+  }
+
+  async sendTransaction(request: TransactionRequest): Promise<Hash> {
+    // Gas and nonce are resolved here rather than taken from the caller, so a
+    // request cannot smuggle in a replacement nonce to cancel or front-run.
+    const [nonce, fees, gas] = await Promise.all([
+      this.deps.publicClient.getTransactionCount({ address: this.address, blockTag: "pending" }),
+      this.deps.publicClient.estimateFeesPerGas(),
+      this.deps.publicClient.estimateGas({
+        account: this.address,
+        to: request.to,
+        data: request.data,
+        value: request.value,
+      }),
+    ]);
+
+    const { externalServerKeyShares, password } = await this.deps.keyShares.get(this.address);
+
+    const serialized = await this.deps.client.signTransaction({
+      walletMetadata: this.deps.walletMetadata,
+      externalServerKeyShares,
+      ...(password === undefined ? {} : { password }),
+      transaction: {
+        account: this.address,
+        chain: this.deps.chain,
+        to: request.to,
+        data: request.data,
+        value: request.value,
+        nonce,
+        gas,
+        maxFeePerGas: fees.maxFeePerGas,
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+      },
+    });
+
+    const walletClient = createWalletClient({
+      chain: this.deps.chain,
+      transport: http(this.deps.rpcUrl),
+    });
+
+    return walletClient.sendRawTransaction({ serializedTransaction: serialized });
+  }
+}
+
+/**
+ * Delegated signer: the user owns the wallet, STAQ holds a scoped delegation.
+ *
+ * This is the shape to prefer. The delegation is created by the user in the
+ * frontend through Dynamic, and it can be revoked by them without STAQ's
+ * cooperation, which is the property a server wallet cannot offer.
+ *
+ * The delegated client is injected rather than constructed here so this module
+ * stays free of SDK version assumptions until the delegation flow is proven in
+ * the POC.
+ */
+export interface DelegatedWalletClient {
+  delegatedSignTransaction(input: {
+    walletId: string;
+    transaction: unknown;
+  }): Promise<`0x${string}`>;
+}
+
+export interface DelegatedWalletSignerDeps {
+  readonly address: Address;
+  readonly walletId: string;
+  readonly chain: Chain;
+  readonly rpcUrl: string;
+  readonly publicClient: PublicClient;
+  readonly client: DelegatedWalletClient;
+}
+
+export class DelegatedWalletSigner implements ReserveSigner {
+  readonly custodyModel = "delegated" as const;
+
+  private readonly deps: DelegatedWalletSignerDeps;
+
+  constructor(deps: DelegatedWalletSignerDeps) {
+    this.deps = deps;
+  }
+
+  get address(): Address {
+    return this.deps.address;
+  }
+
+  async sendTransaction(request: TransactionRequest): Promise<Hash> {
+    const [nonce, fees, gas] = await Promise.all([
+      this.deps.publicClient.getTransactionCount({ address: this.address, blockTag: "pending" }),
+      this.deps.publicClient.estimateFeesPerGas(),
+      this.deps.publicClient.estimateGas({
+        account: this.address,
+        to: request.to,
+        data: request.data,
+        value: request.value,
+      }),
+    ]);
+
+    const serialized = await this.deps.client.delegatedSignTransaction({
+      walletId: this.deps.walletId,
+      transaction: {
+        account: this.address,
+        chain: this.deps.chain,
+        to: request.to,
+        data: request.data,
+        value: request.value,
+        nonce,
+        gas,
+        maxFeePerGas: fees.maxFeePerGas,
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+      },
+    });
+
+    const walletClient = createWalletClient({
+      chain: this.deps.chain,
+      transport: http(this.deps.rpcUrl),
+    });
+
+    return walletClient.sendRawTransaction({ serializedTransaction: serialized });
+  }
+}

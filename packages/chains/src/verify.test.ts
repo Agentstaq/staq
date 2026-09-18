@@ -1,0 +1,180 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import {
+  encodeAbiParameters,
+  encodeEventTopics,
+  parseAbiItem,
+  type Address,
+  type Hash,
+  type TransactionReceipt,
+} from "viem";
+import { isSkip, type Skip } from "@staq/core";
+import { classify, verifySourceTx, type VerifiedTx } from "./verify.ts";
+import { TOKENS } from "./addresses.ts";
+
+const WALLET: Address = "0x2222222222222222222222222222222222222222";
+const RESERVE: Address = "0x1111111111111111111111111111111111111111";
+const STRANGER: Address = "0x3333333333333333333333333333333333333333";
+const USDC = TOKENS.USDC.address as Address;
+const WETH = TOKENS.WETH.address as Address;
+const TX: Hash = `0x${"ab".repeat(32)}`;
+
+const transferEvent = parseAbiItem(
+  "event Transfer(address indexed from, address indexed to, uint256 value)"
+);
+
+function transferLog(token: Address, from: Address, to: Address, value: bigint) {
+  return {
+    address: token,
+    topics: encodeEventTopics({ abi: [transferEvent], eventName: "Transfer", args: { from, to } }),
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+  };
+}
+
+function receipt(logs: ReturnType<typeof transferLog>[], to: Address = USDC): TransactionReceipt {
+  return {
+    status: "success",
+    blockNumber: 1n,
+    transactionHash: TX,
+    to,
+    logs,
+  } as unknown as TransactionReceipt;
+}
+
+/** A client stub: just enough for the paths under test. */
+function client(receiptValue: TransactionReceipt, chainId = 8453) {
+  return {
+    waitForTransactionReceipt: async () => receiptValue,
+    getChainId: async () => chainId,
+    getTransaction: async () => ({ from: WALLET }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
+}
+
+test("an ordinary transfer to a stranger is a verifiable trade", async () => {
+  const result = await verifySourceTx(
+    client(receipt([transferLog(USDC, WALLET, STRANGER, 200_000_000n)])),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+
+  assert.equal(isSkip(result), false);
+  const tx = result as VerifiedTx;
+  assert.equal(tx.deltas.length, 1);
+  assert.equal(tx.deltas[0]!.delta, -200_000_000n);
+});
+
+test("a transfer into the reserve is recognised as STAQ's own move", async () => {
+  // The regression this file exists for: the reserve is an *argument* of
+  // `transfer`, so it never appears as `receipt.to` or as a log address. A
+  // guard that only inspects called contracts misses it entirely, and then
+  // every save looks like a send and triggers another save.
+  const result = await verifySourceTx(
+    client(receipt([transferLog(USDC, WALLET, RESERVE, 20_000_000n)])),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [RESERVE] }
+  );
+
+  assert.equal(isSkip(result), true);
+  assert.equal((result as Skip).reason, "staq_tx");
+});
+
+test("a stranger's transfer to the reserve in the same tx does not implicate us", async () => {
+  // Only the wallet's own counterparties count. Someone else paying the reserve
+  // is not this wallet making a save.
+  const result = await verifySourceTx(
+    client(
+      receipt([
+        transferLog(USDC, WALLET, STRANGER, 200_000_000n),
+        transferLog(USDC, STRANGER, RESERVE, 1n),
+      ])
+    ),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [RESERVE] }
+  );
+
+  assert.equal(isSkip(result), false);
+});
+
+test("a failed transaction never allocates", async () => {
+  const failed = { ...receipt([]), status: "reverted" } as unknown as TransactionReceipt;
+  const result = await verifySourceTx(client(failed), WALLET, TX, 8453, { staqAddresses: [] });
+  assert.equal((result as Skip).reason, "tx_failed");
+});
+
+test("a transaction from a different wallet is refused", async () => {
+  const result = await verifySourceTx(
+    client(receipt([transferLog(USDC, STRANGER, WALLET, 5n)])),
+    STRANGER, // we claim to be the stranger, but tx.from is WALLET
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  assert.equal((result as Skip).reason, "not_wallet_tx");
+});
+
+test("the wrong chain is refused", async () => {
+  const result = await verifySourceTx(
+    client(receipt([transferLog(USDC, WALLET, STRANGER, 5n)]), 1),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  assert.equal((result as Skip).reason, "unsupported_chain");
+});
+
+test("multi-hop transfers through a router net out, instead of double counting", async () => {
+  // A swap router often moves a token through several hops. Counting each
+  // Transfer separately would value a $200 trade at a multiple of $200.
+  const result = await verifySourceTx(
+    client(
+      receipt([
+        transferLog(USDC, WALLET, STRANGER, 200_000_000n),
+        transferLog(USDC, STRANGER, WALLET, 50_000_000n),
+        transferLog(WETH, STRANGER, WALLET, 10n ** 17n),
+      ])
+    ),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+
+  const tx = result as VerifiedTx;
+  const usdc = tx.deltas.find((delta) => delta.token.toLowerCase() === USDC.toLowerCase());
+  assert.equal(usdc?.delta, -150_000_000n, "net, not gross");
+});
+
+test("classification comes from the chain, and intent only breaks the buy/sell tie", () => {
+  const send: VerifiedTx = {
+    txHash: TX,
+    chainId: 8453,
+    wallet: WALLET,
+    blockNumber: 1n,
+    deltas: [{ token: USDC, delta: -200_000_000n }],
+    touched: [],
+  };
+
+  // Outflow with no inflow is a send whatever the agent claims.
+  assert.equal(classify(send, [USDC], "buy"), "send");
+
+  const swap: VerifiedTx = {
+    ...send,
+    deltas: [
+      { token: WETH, delta: -(10n ** 17n) },
+      { token: USDC, delta: 200_000_000n },
+    ],
+  };
+
+  // Into a stablecoin with no stated intent reads as a sell.
+  assert.equal(classify(swap, [USDC]), "sell");
+  // A stated intent settles buy vs sell, which is genuinely what the user said.
+  assert.equal(classify(swap, [USDC], "buy"), "buy");
+});

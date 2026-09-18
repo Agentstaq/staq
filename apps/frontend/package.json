@@ -2,10 +2,10 @@
   "name": "staq-site",
   "version": "1.0.0",
   "private": true,
-  "description": "STAQ marketing site (converted from Claude Design canvas export)",
+  "description": "STAQ marketing site. Static: site/ is deployed as-is, with no build step.",
   "scripts": {
-    "dev": "serve -l 3000 .",
-    "start": "serve -l 3000 ."
+    "dev": "serve -l 3000 site",
+    "deploy": "wrangler pages deploy site --project-name=agentstaq"
   },
   "devDependencies": {
     "serve": "^14.2.4",

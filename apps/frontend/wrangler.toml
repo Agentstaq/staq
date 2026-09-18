@@ -1,0 +1,8 @@
+# Cloudflare Pages project for agentstaq.xyz.
+#
+# The site is static: `site/` is uploaded exactly as it sits, with no build
+# step. Keeping the project name here means a deploy cannot go to the wrong
+# project because someone typed it differently.
+name = "agentstaq"
+pages_build_output_dir = "site"
+compatibility_date = "2026-09-18"

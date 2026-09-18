@@ -37,13 +37,22 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# User requested STAQ ignores
-*.md
+# Private planning docs and agent scratch, anchored to the repo root so they do
+# not swallow documentation that belongs in the repo. A blanket *.md silently
+# excluded skill/staq/SKILL.md, which is the entire substance of the skill.
+/ARCHITECTURE.md
+/STAQ_*.md
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/handoff.md
+/README.md
 *.skill
-AGENTS.md
-CLAUDE.md
 skill-extracted/
-handoff.md
+
+# Vendored Foundry dependencies are committed, but their documentation is not:
+# several hundred files nobody reads that would bury real diffs.
+contracts/lib/**/*.md
 
 # Foundry
 contracts/cache/

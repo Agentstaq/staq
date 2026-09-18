@@ -1,0 +1,43 @@
+name: Deploy site
+
+# The Pages project `agentstaq` was created as a Direct Upload project, and
+# Cloudflare does not allow converting one of those to a Git-connected project.
+# So instead of Cloudflare pulling from GitHub, GitHub pushes to Cloudflare.
+# Same end result: the repo is the source of truth and deploys stop depending
+# on one person's laptop.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "apps/frontend/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch: # so a deploy can be triggered by hand when needed
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Without these secrets the job would fail on every push and train everyone
+    # to ignore a red tick, so it skips cleanly until they are configured.
+    if: ${{ github.repository_owner != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check credentials
+        id: creds
+        run: |
+          if [ -z "${{ secrets.CLOUDFLARE_API_TOKEN }}" ] || [ -z "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to enable deploys."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.creds.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The site is static, so there is nothing to build: site/ ships as-is.
+          command: pages deploy apps/frontend/site --project-name=agentstaq

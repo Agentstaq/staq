@@ -1,9 +1,0 @@
-{
-  "name": "STAQ Savings",
-  "description": "Saves a slice of every buy, sell or send into the user's own reserve, where it earns yield on Morpho. Runs after a completed trade, and when the user asks to enable STAQ, change their rate, check their savings, or claim them.",
-  "version": "0.3.0",
-  "entrypoint": "scripts/enable.ts",
-  "hooks": {
-    "after_transaction": "scripts/save.ts"
-  }
-}

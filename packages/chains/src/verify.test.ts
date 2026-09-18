@@ -178,3 +178,73 @@ test("classification comes from the chain, and intent only breaks the buy/sell t
   // A stated intent settles buy vs sell, which is genuinely what the user said.
   assert.equal(classify(swap, [USDC], "buy"), "buy");
 });
+
+// --- valuation across legs (spec sections 5 and 8) -------------------------
+
+import { BaseAdapter } from "./index.ts";
+
+const MEMECOIN: Address = "0x9999999999999999999999999999999999999999";
+
+/** Prices USDC at par and knows nothing about anything else. */
+const oracle = {
+  async usdValueOf(token: Address, amount: bigint) {
+    if (token.toLowerCase() === USDC.toLowerCase()) return amount;
+    return skipUnpriceable;
+  },
+  async amountFor() {
+    return skipUnpriceable;
+  },
+  sources: () => ["test"],
+};
+
+const skipUnpriceable = { kind: "skip", reason: "unpriceable" } as const;
+
+const adapter = new BaseAdapter({ rpcUrls: ["http://127.0.0.1:1"], staqAddresses: [] });
+
+function tx(deltas: { token: Address; delta: bigint }[]): VerifiedTx {
+  return { txHash: TX, chainId: 8453, wallet: WALLET, blockNumber: 1n, deltas, touched: [] };
+}
+
+test("buying an unsupported token is valued on what was spent", async () => {
+  const value = await adapter.valueTrade(
+    tx([
+      { token: USDC, delta: -200_000_000n },
+      { token: MEMECOIN, delta: 5_000n },
+    ]),
+    oracle
+  );
+  assert.equal(value, 200_000_000n);
+});
+
+test("selling an unsupported token is valued on what was received", async () => {
+  // Spec section 8: the traded asset need not be supported. Valuing only the
+  // outflow would skip this trade entirely and save the user nothing.
+  const value = await adapter.valueTrade(
+    tx([
+      { token: MEMECOIN, delta: -5_000n },
+      { token: USDC, delta: 200_000_000n },
+    ]),
+    oracle
+  );
+  assert.equal(value, 200_000_000n);
+});
+
+test("an unpriceable outflow is not partially summed", async () => {
+  // Summing only the priceable part would understate the trade and save less
+  // than the user's rule says.
+  const value = await adapter.valueTrade(
+    tx([
+      { token: USDC, delta: -50_000_000n },
+      { token: MEMECOIN, delta: -5_000n },
+      { token: USDC, delta: 0n },
+    ]),
+    oracle
+  );
+  assert.equal(isSkip(value), true);
+});
+
+test("sending an unsupported token with nothing received is unpriceable", async () => {
+  const value = await adapter.valueTrade(tx([{ token: MEMECOIN, delta: -5_000n }]), oracle);
+  assert.equal(isSkip(value), true);
+  assert.equal((value as Skip).reason, "unpriceable");
+});

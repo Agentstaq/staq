@@ -24,6 +24,22 @@ const optionalString = z.preprocess(
   z.string().min(1).optional()
 );
 
+/** A plain decimal dollar amount, e.g. "1000" or "12.50". */
+const usdString = z
+  .string()
+  .regex(/^\d+(\.\d{1,6})?$/, "expected a dollar amount like 1000 or 12.50");
+
+/**
+ * Dollars to micro-dollars without touching a float.
+ *
+ * Splits on the decimal point and pads the fraction to six places, so the
+ * result is exact for every input the schema accepts.
+ */
+export function usdToMicros(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, "0"));
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
@@ -46,9 +62,15 @@ const envSchema = z.object({
   RESERVE_CUSTODY: z.enum(["delegated", "server_wallet"]).default("delegated"),
   ACKNOWLEDGE_CUSTODIAL_RESERVES: z.coerce.boolean().default(false),
 
-  /** Per-transaction and daily ceilings applied to every reserve. */
-  MAX_PER_TX_USD: z.coerce.number().positive().default(1_000),
-  MAX_PER_DAY_USD: z.coerce.number().positive().default(5_000),
+  /**
+   * Per-transaction and daily ceilings, as decimal dollar strings.
+   *
+   * Kept as strings and parsed to integers below rather than coerced to
+   * numbers: these are money, and a float is how "1000.10" becomes
+   * 1000.0999999999999 and a cap ends up a cent below what was configured.
+   */
+  MAX_PER_TX_USD: usdString.default("1000"),
+  MAX_PER_DAY_USD: usdString.default("5000"),
 
   /** Native balance a wallet must keep after a save, in wei. */
   MIN_GAS_BUFFER_WEI: z.coerce.bigint().default(2_000_000_000_000_000n), // 0.002 ETH
@@ -92,8 +114,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   return {
     env,
     rpcUrls: [env.BASE_RPC_PRIMARY, env.BASE_RPC_FALLBACK],
-    maxPerTxUsdMicros: BigInt(Math.round(env.MAX_PER_TX_USD * 1_000_000)),
-    maxPerDayUsdMicros: BigInt(Math.round(env.MAX_PER_DAY_USD * 1_000_000)),
+    maxPerTxUsdMicros: usdToMicros(env.MAX_PER_TX_USD),
+    maxPerDayUsdMicros: usdToMicros(env.MAX_PER_DAY_USD),
     minGasBufferWei: env.MIN_GAS_BUFFER_WEI,
     canSign: Boolean(env.DYNAMIC_ENVIRONMENT_ID && env.DYNAMIC_AUTH_TOKEN),
   };

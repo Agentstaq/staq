@@ -1,0 +1,93 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { loadConfig, publicConfig, usdToMicros } from "./config.ts";
+
+const base = {
+  DATABASE_URL: "postgres://localhost/staq",
+  BASE_RPC_PRIMARY: "https://example.invalid/a",
+  BASE_RPC_FALLBACK: "https://example.invalid/b",
+};
+
+test("dollar amounts convert to micros exactly, with no float in the path", () => {
+  assert.equal(usdToMicros("1000"), 1_000_000_000n);
+  assert.equal(usdToMicros("0.01"), 10_000n);
+  assert.equal(usdToMicros("12.50"), 12_500_000n);
+  // The case a float gets wrong: 1000.10 * 1e6 is 1000099999.9999999 in floats.
+  assert.equal(usdToMicros("1000.10"), 1_000_100_000n);
+  assert.equal(usdToMicros("0.000001"), 1n);
+});
+
+test("a malformed cap is refused rather than silently coerced", () => {
+  assert.throws(() => loadConfig({ ...base, MAX_PER_TX_USD: "1e3" } as NodeJS.ProcessEnv));
+  assert.throws(() => loadConfig({ ...base, MAX_PER_TX_USD: "-5" } as NodeJS.ProcessEnv));
+  assert.throws(() => loadConfig({ ...base, MAX_PER_TX_USD: "abc" } as NodeJS.ProcessEnv));
+});
+
+test("blank optional values are treated as absent, not as invalid", () => {
+  // A .env copied from .env.example has empty optional keys. Refusing to boot
+  // on those made the example file unusable.
+  const config = loadConfig({
+    ...base,
+    DYNAMIC_ENVIRONMENT_ID: "",
+    DYNAMIC_AUTH_TOKEN: "   ",
+  } as NodeJS.ProcessEnv);
+
+  assert.equal(config.canSign, false);
+});
+
+test("a custodial reserve is refused in production without an explicit acknowledgement", () => {
+  assert.throws(
+    () =>
+      loadConfig({
+        ...base,
+        NODE_ENV: "production",
+        RESERVE_CUSTODY: "server_wallet",
+      } as NodeJS.ProcessEnv),
+    /ACKNOWLEDGE_CUSTODIAL_RESERVES/
+  );
+
+  // Deliberate is allowed; accidental is not.
+  const acknowledged = loadConfig({
+    ...base,
+    NODE_ENV: "production",
+    RESERVE_CUSTODY: "server_wallet",
+    ACKNOWLEDGE_CUSTODIAL_RESERVES: "true",
+  } as NodeJS.ProcessEnv);
+  assert.equal(acknowledged.env.RESERVE_CUSTODY, "server_wallet");
+});
+
+test("configuration errors name the field, never the value", () => {
+  // An error that echoes the value prints the secret into the logs.
+  const secret = "postgres://user:hunter2@db.internal/staq";
+  try {
+    loadConfig({ ...base, DATABASE_URL: secret, BASE_RPC_PRIMARY: "not-a-url" } as NodeJS.ProcessEnv);
+    assert.fail("expected a configuration error");
+  } catch (error) {
+    const message = (error as Error).message;
+    assert.match(message, /BASE_RPC_PRIMARY/);
+    assert.ok(!message.includes("hunter2"), "the error leaked a secret");
+  }
+});
+
+test("the public config exposes limits and no secrets", () => {
+  // `/v1/health` echoes publicConfig(). Anything that leaks here is published
+  // to every unauthenticated caller, so the test is over the serialised output
+  // rather than over the fields we remembered to exclude.
+  const config = loadConfig({
+    ...base,
+    DATABASE_URL: "postgres://user:hunter2@db.internal/staq",
+    DYNAMIC_AUTH_TOKEN: "super-secret-token",
+    DYNAMIC_ENVIRONMENT_ID: "env-id",
+  } as NodeJS.ProcessEnv);
+
+  const published = JSON.stringify(publicConfig(config));
+
+  for (const secret of ["hunter2", "super-secret-token", "env-id", "db.internal"]) {
+    assert.ok(!published.includes(secret), `publicConfig leaked ${secret}`);
+  }
+
+  // It still says the useful things.
+  assert.match(published, /maxPerTxUsdMicros/);
+  assert.match(published, /custodyModel/);
+  assert.equal(config.canSign, true);
+});

@@ -1,36 +1,84 @@
-import { encodeAbiParameters, encodeFunctionData, erc20Abi, keccak256, type Address, type Hash, type Hex } from "viem";
-import { isSkip, planDeposit, skip, type Skip, type YieldTrigger } from "@staq/core";
 import {
-  buildDepositCalls,
-  buildRedeemCall,
-  readPosition,
-  vaultFor,
-  type VaultSpec,
-} from "@staq/morpho";
+  encodeAbiParameters,
+  encodeFunctionData,
+  keccak256,
+  type Address,
+  type Hash,
+  type Hex,
+} from "viem";
+import { isSkip, planDeposit, skip, type Skip, type YieldTrigger } from "@staq/core";
+import { readPosition, vaultFor } from "@staq/morpho";
 import {
   evaluatePolicy,
   PolicyEnforcingSigner,
-  type ReservePolicy,
+  type OperatorPolicy,
   type ReserveSigner,
-  type TransactionRequest,
 } from "@staq/reserve";
 import type { BaseAdapter } from "@staq/chains";
 import type { Repos } from "../db/repos.ts";
 
 /**
- * Reserve operations: putting idle savings to work, and giving them back.
+ * Reserve operations.
  *
- * Every transaction this service produces goes through `PolicyEnforcingSigner`,
- * so the vault address and every recipient argument are re-checked immediately
- * before signing, independently of whatever this file computed.
+ * Split by who is allowed to do what, which is decided by the contract:
+ *
+ *  - **Yield** is signed here, by the operator, and can only ever call
+ *    `investInVault` or `redeemFromVault` on the user's own reserve.
+ *  - **Claims are not signed here at all.** Only `owner()` can withdraw, so the
+ *    backend prepares calldata and the user's own wallet executes it. That is
+ *    why a compromise of this service cannot take anyone's savings: it holds no
+ *    key that the reserve would obey for a withdrawal.
  */
 
+export const reserveAbi = [
+  {
+    type: "function",
+    name: "investInVault",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "vault", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "redeemFromVault",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "vault", type: "address" },
+      { name: "shares", type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "redeemAndClaim",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "vault", type: "address" },
+      { name: "token", type: "address" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "claim",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [],
+  },
+] as const;
+
 export interface SignerFactory {
-  /** A signer for this reserve, or undefined if this deployment cannot sign. */
-  for(wallet: Address, reserve: Address): Promise<ReserveSigner | undefined>;
+  /** The operator signer, or undefined if this deployment cannot sign. */
+  for(reserve: Address): Promise<ReserveSigner | undefined>;
 }
 
-/** A deployment with no Dynamic credentials. Reads work; nothing can be signed. */
+/** A deployment with no operator credentials. Reads work; nothing is signed. */
 export class ReadOnlySignerFactory implements SignerFactory {
   async for(): Promise<undefined> {
     return undefined;
@@ -46,9 +94,12 @@ export interface ReserveServiceDeps {
   readonly yieldTrigger: YieldTrigger;
 }
 
-export interface ActionResult {
-  readonly txHashes: Hash[];
-  readonly summaries: string[];
+export interface ClaimInstruction {
+  /** The user's own reserve. The agent should already know this address. */
+  readonly to: Address;
+  readonly data: Hex;
+  readonly value: "0";
+  readonly description: string;
 }
 
 export class ReserveService {
@@ -59,17 +110,17 @@ export class ReserveService {
   }
 
   /**
-   * Move idle reserve funds into the pinned vault for that asset.
+   * Move idle savings into the pinned vault.
    *
-   * The amount comes from the reserve's own balance read from chain, never from
-   * the request: a caller cannot ask for more than is idle, because it does not
-   * get to say how much is idle.
+   * The amount is read from the reserve's balance on chain, never taken from a
+   * request: a caller does not get to say how much is idle, so it cannot ask
+   * for more than there is.
    */
   async depositIdle(input: {
     wallet: Address;
     token: Address;
     userRequested?: boolean;
-  }): Promise<ActionResult | Skip> {
+  }): Promise<{ txHash: Hash; summary: string } | Skip> {
     const reserve = await this.deps.repos.findReserve(input.wallet);
     if (!reserve) return skip("no_rule", "no reserve registered");
 
@@ -79,7 +130,7 @@ export class ReserveService {
     const balances = await this.deps.adapter.balances(reserve.reserveAddress);
     const idle = balances.get(input.token) ?? 0n;
 
-    const oracle = this.deps.adapter.oracleAt(BigInt(Math.floor(Date.now() / 1_000)));
+    const oracle = this.deps.adapter.oracleAt(nowSeconds());
     const idleUsd = await oracle.usdValueOf(input.token, idle);
     if (isSkip(idleUsd)) return idleUsd;
 
@@ -90,112 +141,18 @@ export class ReserveService {
     );
     if (isSkip(plan)) return plan;
 
-    const calls = buildDepositCalls(vault, reserve.reserveAddress, plan.amount);
-    if (isSkip(calls)) return calls;
+    const signer = await this.deps.signers.for(reserve.reserveAddress);
+    if (!signer) return skip("disabled", "this deployment cannot sign reserve transactions");
 
-    return this.execute({
-      wallet: input.wallet,
+    const policy: OperatorPolicy = {
       reserve: reserve.reserveAddress,
-      vault,
-      kind: "deposit",
-      token: input.token,
-      amount: plan.amount,
-      valueUsdMicros: idleUsd,
-      requests: calls.map((call) => ({ to: call.to, data: call.data, value: call.value })),
-    });
-  }
-
-  /**
-   * Return the user's savings to the wallet they registered.
-   *
-   * Two steps, deliberately separate: redeem from the vault back into the
-   * reserve, then transfer from the reserve to the registered wallet. The
-   * recipient is never a parameter of this method, so no request and no
-   * compromised caller can choose it.
-   */
-  async claim(input: { wallet: Address; token: Address }): Promise<ActionResult | Skip> {
-    const reserve = await this.deps.repos.findReserve(input.wallet);
-    if (!reserve) return skip("no_rule", "no reserve registered");
-
-    const vault = vaultFor(input.token);
-    const requests: TransactionRequest[] = [];
-
-    let redeemed = 0n;
-    if (!isSkip(vault)) {
-      const position = await readPosition(
-        this.deps.adapter.client,
-        vault.address,
-        reserve.reserveAddress
-      );
-      if (!isSkip(position) && position.shares > 0n) {
-        // Never promise more than the vault can currently pay out.
-        if (position.liquidAssets < position.assets) {
-          return skip("insufficient_balance", "vault liquidity is below the position");
-        }
-
-        const redeem = buildRedeemCall(vault, reserve.reserveAddress, position.shares);
-        if (isSkip(redeem)) return redeem;
-        requests.push({ to: redeem.to, data: redeem.data, value: redeem.value });
-        redeemed = position.assets;
-      }
-    }
-
-    const balances = await this.deps.adapter.balances(reserve.reserveAddress);
-    const idle = balances.get(input.token) ?? 0n;
-    const total = idle + redeemed;
-    if (total <= 0n) return skip("dust", "nothing to claim");
-
-    requests.push({
-      to: input.token,
-      data: encodeFunctionData({
-        abi: erc20Abi,
-        functionName: "transfer",
-        // The registered wallet, from the registry, not from the request.
-        args: [input.wallet, total],
-      }),
-      value: 0n,
-    });
-
-    const oracle = this.deps.adapter.oracleAt(BigInt(Math.floor(Date.now() / 1_000)));
-    const valueUsd = await oracle.usdValueOf(input.token, total);
-
-    return this.execute({
-      wallet: input.wallet,
-      reserve: reserve.reserveAddress,
-      ...(isSkip(vault) ? {} : { vault }),
-      kind: "claim",
-      token: input.token,
-      amount: total,
-      valueUsdMicros: isSkip(valueUsd) ? 0n : valueUsd,
-      requests,
-    });
-  }
-
-  private async execute(input: {
-    wallet: Address;
-    reserve: Address;
-    vault?: VaultSpec;
-    kind: "deposit" | "redeem" | "claim";
-    token: Address;
-    amount: bigint;
-    valueUsdMicros: bigint;
-    requests: TransactionRequest[];
-  }): Promise<ActionResult | Skip> {
-    const inner = await this.deps.signers.for(input.wallet, input.reserve);
-    if (!inner) return skip("disabled", "this deployment cannot sign reserve transactions");
-
-    const policy: ReservePolicy = {
-      reserve: input.reserve,
-      // The claim recipient is the registered wallet and nothing else.
-      claimRecipient: input.wallet,
-      allowedTokens: [input.token],
-      allowedVaults: input.vault ? [input.vault.address] : [],
-      maxPerTx: input.amount,
+      allowedVaults: [vault.address],
+      maxPerTx: plan.amount,
       maxPerDayUsdMicros: this.deps.maxPerDayUsdMicros,
     };
 
-    const signer = new PolicyEnforcingSigner({
-      inner,
+    const enforcing = new PolicyEnforcingSigner({
+      inner: signer,
       policy,
       evaluate: evaluatePolicy,
       log: {
@@ -203,55 +160,114 @@ export class ReserveService {
           this.deps.repos.claimAction({
             actionId,
             wallet: input.wallet,
-            reserveAddress: input.reserve,
-            kind: input.kind,
+            reserveAddress: reserve.reserveAddress,
+            kind: "deposit",
             token: input.token,
-            amount: input.amount,
-            valueUsdMicros: input.valueUsdMicros,
+            amount: plan.amount,
+            valueUsdMicros: idleUsd,
           }),
         complete: async (actionId, txHash) => this.deps.repos.completeAction(actionId, txHash),
-        spentTodayUsdMicros: async (reserve) => this.deps.repos.spentTodayUsdMicros(reserve),
+        spentTodayUsdMicros: async (address) => this.deps.repos.spentTodayUsdMicros(address),
       },
     });
 
-    const txHashes: Hash[] = [];
-    const summaries: string[] = [];
+    const actionId = deriveActionId({
+      reserve: reserve.reserveAddress,
+      kind: "deposit",
+      token: input.token,
+      amount: plan.amount,
+    });
 
-    for (const [index, request] of input.requests.entries()) {
-      const actionId = deriveActionId({
-        reserve: input.reserve,
-        kind: input.kind,
-        token: input.token,
-        amount: input.amount,
-        step: index,
-      });
+    return enforcing.send(
+      actionId,
+      {
+        to: reserve.reserveAddress,
+        data: encodeFunctionData({
+          abi: reserveAbi,
+          functionName: "investInVault",
+          args: [vault.address, plan.amount],
+        }),
+        value: 0n,
+      },
+      idleUsd
+    );
+  }
 
-      // Only the value-moving step counts against the daily cap; the approval
-      // that precedes it moves nothing.
-      const stepValue = index === input.requests.length - 1 ? input.valueUsdMicros : 0n;
+  /**
+   * Prepare a claim for the user's own wallet to execute.
+   *
+   * Deliberately returns calldata rather than a transaction hash. Only the
+   * reserve's owner can withdraw, so this service could not execute it even if
+   * it wanted to, and the agent signing with the user's wallet is the whole
+   * point. The destination is not in the calldata at all: the contract pays
+   * `owner()`, so there is nothing here to redirect.
+   */
+  async prepareClaim(input: {
+    wallet: Address;
+    token: Address;
+  }): Promise<ClaimInstruction | Skip> {
+    const reserve = await this.deps.repos.findReserve(input.wallet);
+    if (!reserve) return skip("no_rule", "no reserve registered");
 
-      const result = await signer.send(actionId, request, stepValue);
-      txHashes.push(result.txHash);
-      summaries.push(result.summary);
+    const vault = vaultFor(input.token);
+
+    // With a vault configured, redeem and withdraw in one call so the user does
+    // not have to know, or care, that their savings were earning.
+    if (!isSkip(vault)) {
+      const position = await readPosition(
+        this.deps.adapter.client,
+        vault.address,
+        reserve.reserveAddress
+      );
+
+      if (!isSkip(position) && position.shares > 0n) {
+        return {
+          to: reserve.reserveAddress,
+          data: encodeFunctionData({
+            abi: reserveAbi,
+            functionName: "redeemAndClaim",
+            args: [vault.address, input.token],
+          }),
+          value: "0",
+          description: "redeem from the vault and withdraw everything to your wallet",
+        };
+      }
     }
 
-    return { txHashes, summaries };
+    const balances = await this.deps.adapter.balances(reserve.reserveAddress);
+    const idle = balances.get(input.token) ?? 0n;
+    if (idle <= 0n) return skip("dust", "nothing to claim");
+
+    return {
+      to: reserve.reserveAddress,
+      data: encodeFunctionData({
+        abi: reserveAbi,
+        functionName: "claim",
+        args: [input.token, idle],
+      }),
+      value: "0",
+      description: "withdraw your savings to your wallet",
+    };
   }
+}
+
+/** Integer seconds. `Date.now()` is milliseconds, and dividing as bigint keeps it exact. */
+function nowSeconds(): bigint {
+  return BigInt(Date.now()) / 1_000n;
 }
 
 /**
  * A deterministic id for a reserve action.
  *
- * Deterministic so that a retried request lands on the same row and is refused
- * rather than signed twice. It includes the hour, so an identical action really
- * can be repeated tomorrow, but not by a retry loop this minute.
+ * Deterministic so a retried request lands on the same row and is refused
+ * instead of signing twice. It includes the hour, so the same action can
+ * legitimately happen again tomorrow but not twice in a retry loop.
  */
 export function deriveActionId(input: {
   reserve: Address;
   kind: string;
   token: Address;
   amount: bigint;
-  step: number;
   now?: Date;
 }): Hex {
   const hour = (input.now ?? new Date()).toISOString().slice(0, 13); // YYYY-MM-DDTHH
@@ -262,10 +278,9 @@ export function deriveActionId(input: {
         { type: "string" },
         { type: "address" },
         { type: "uint256" },
-        { type: "uint8" },
         { type: "string" },
       ],
-      [input.reserve, input.kind, input.token, input.amount, input.step, hour]
+      [input.reserve, input.kind, input.token, input.amount, hour]
     )
   );
 }

@@ -5,7 +5,7 @@ import { isSkip, TX_TYPES, type TxType } from "@staq/core";
 import { BaseAdapter } from "@staq/chains";
 import { publicConfig, type Config } from "./config.ts";
 import type { Repos } from "./db/repos.ts";
-import { verifyRuleUpdate } from "./auth/verify.ts";
+import { verifyActionMessage, verifyRuleUpdate } from "./auth/verify.ts";
 import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
 import { encode, errorBody } from "./http/json.ts";
@@ -300,11 +300,12 @@ export function createApp(deps: AppDeps) {
   });
 
   /**
-   * Put idle reserve funds to work in the pinned Morpho vault.
+   * Put idle savings to work in the pinned Morpho vault.
    *
-   * Authenticated the same way a rule change is: with the wallet's own
-   * signature. The amount is never taken from the request; it is read from the
-   * reserve's balance on chain, so a caller cannot ask for more than is idle.
+   * Authorised by a signed message specific to this action, with a single-use
+   * nonce consumed before anything is signed. Reusing the rule-change message
+   * here would mean a signature collected to adjust a savings rate also
+   * authorised moving money.
    */
   app.post("/v1/wallets/:addr/yield", async (c) => {
     const addr = c.req.param("addr");
@@ -315,30 +316,39 @@ export function createApp(deps: AppDeps) {
     if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
 
     const wallet = getAddress(addr);
-    const authorized = await verifyRuleUpdate({
+    const authorized = await verifyActionMessage({
       client: adapter.client,
       pathWallet: wallet,
+      kind: "yield",
       message: parsed.data.message,
       signature: parsed.data.signature as Hex,
     });
     if (isSkip(authorized)) return c.json(errorBody(authorized.reason, authorized.detail), 401);
 
+    // Spend the nonce before acting, so a replay of this exact authorisation
+    // cannot trigger a second deposit.
+    const fresh = await repos.consumeNonce(authorized.nonce, wallet);
+    if (!fresh) return c.json(errorBody("nonce_used_or_expired"), 401);
+
     const result = await reserveService.depositIdle({
       wallet,
-      token: getAddress(parsed.data.token),
+      token: authorized.token,
       userRequested: true,
     });
 
-    if (isSkip(result)) return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
+    if (isSkip(result)) {
+      return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
+    }
     return c.json(encode({ decision: "deposited", ...result }));
   });
 
   /**
-   * Return the savings to the wallet that owns them.
+   * Prepare a claim for the user's own wallet to execute.
    *
-   * The recipient is not a parameter: it is the registered wallet, checked
-   * again in the signing policy against the transfer calldata. There is no
-   * request shape that can send a claim anywhere else.
+   * This endpoint signs nothing and moves nothing. Only the reserve's owner can
+   * withdraw, so the response is calldata for the agent to execute with the
+   * user's wallet. The contract pays `owner()` and takes no recipient argument,
+   * so there is no field in this response that could redirect the money.
    */
   app.post("/v1/wallets/:addr/claim", async (c) => {
     const addr = c.req.param("addr");
@@ -349,18 +359,30 @@ export function createApp(deps: AppDeps) {
     if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
 
     const wallet = getAddress(addr);
-    const authorized = await verifyRuleUpdate({
+    const authorized = await verifyActionMessage({
       client: adapter.client,
       pathWallet: wallet,
+      kind: "claim",
       message: parsed.data.message,
       signature: parsed.data.signature as Hex,
     });
     if (isSkip(authorized)) return c.json(errorBody(authorized.reason, authorized.detail), 401);
 
-    const result = await reserveService.claim({ wallet, token: getAddress(parsed.data.token) });
+    const fresh = await repos.consumeNonce(authorized.nonce, wallet);
+    if (!fresh) return c.json(errorBody("nonce_used_or_expired"), 401);
 
-    if (isSkip(result)) return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
-    return c.json(encode({ decision: "claimed", ...result }));
+    const instruction = await reserveService.prepareClaim({
+      wallet,
+      token: authorized.token,
+    });
+
+    if (isSkip(instruction)) {
+      return c.json(
+        encode({ decision: "skip", reason: instruction.reason, detail: instruction.detail })
+      );
+    }
+
+    return c.json(encode({ decision: "execute", instruction }));
   });
 
   return app;

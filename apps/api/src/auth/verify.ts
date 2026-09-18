@@ -2,6 +2,7 @@ import { isAddressEqual, type Address, type Hex } from "viem";
 import type { BaseClient } from "@staq/chains";
 import { isSkip, skip, type Skip } from "@staq/core";
 import { parseRuleMessage, type RuleMessage } from "./message.ts";
+import { parseActionMessage, type ActionKind, type ActionMessage } from "./actionMessage.ts";
 
 /**
  * Signature verification.
@@ -58,4 +59,49 @@ export async function verifyRuleUpdate(input: {
   if (!valid) return skip("invalid_request", "invalid signature");
 
   return { parsed, signature: input.signature };
+}
+
+
+/**
+ * Verify a one-off action authorisation (claim, yield).
+ *
+ * Same signature rules as a rule update, but bound to the action kind so a
+ * signature for one action cannot be presented to another. The caller is
+ * responsible for consuming the nonce, which is what stops the same
+ * authorisation being replayed tomorrow.
+ */
+export async function verifyActionMessage(input: {
+  client: BaseClient;
+  pathWallet: Address;
+  kind: ActionKind;
+  message: string;
+  signature: Hex;
+  now?: Date;
+}): Promise<ActionMessage | Skip> {
+  const parsed = parseActionMessage(input.message, input.kind);
+  if (isSkip(parsed)) return parsed;
+
+  if (!isAddressEqual(parsed.wallet, input.pathWallet)) {
+    return skip("invalid_request", "message wallet does not match the path");
+  }
+
+  const now = input.now ?? new Date();
+  const age = now.getTime() - parsed.issuedAt.getTime();
+  if (age > MAX_MESSAGE_AGE_MS) return skip("invalid_request", "message expired");
+  if (age < -60_000) return skip("invalid_request", "message issued in the future");
+
+  let valid: boolean;
+  try {
+    valid = await input.client.verifyMessage({
+      address: parsed.wallet,
+      message: input.message,
+      signature: input.signature,
+    });
+  } catch {
+    return skip("invalid_request", "signature could not be verified");
+  }
+
+  if (!valid) return skip("invalid_request", "invalid signature");
+
+  return parsed;
 }

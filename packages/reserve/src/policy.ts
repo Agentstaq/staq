@@ -1,36 +1,30 @@
-import {
-  decodeFunctionData,
-  erc20Abi,
-  isAddressEqual,
-  type Address,
-  type Hex,
-} from "viem";
+import { decodeFunctionData, isAddressEqual, type Address, type Hex } from "viem";
 
 /**
- * The signing policy.
+ * The operator signing policy.
  *
- * This is the load-bearing security control of the Dynamic path. With a
- * server-side wallet there is no contract standing between a signing request
- * and the user's money, so the policy has to do that job: every transaction the
- * reserve signs is decoded here and matched against an allowlist before a
- * signature exists.
+ * Since the reserve became a contract, almost every rule that used to live here
+ * is enforced on-chain instead: `StaqReserve` refuses a vault outside its
+ * registry, forces every vault receiver to be the reserve itself, and lets only
+ * `owner()` withdraw. The operator key physically cannot pay anyone.
  *
- * It checks calldata arguments, not just the target contract. A policy that
- * allows "any call to USDC" allows `transfer(attacker, balance)`.
+ * This layer is therefore defence in depth against a bug or a compromise on our
+ * side, not the thing standing between an attacker and user funds. It exists so
+ * that a backend which has been talked into signing something strange fails
+ * here first, before spending gas discovering the contract would have reverted.
+ *
+ * It allows exactly one shape of transaction: `investInVault` on a known
+ * reserve, naming an allowlisted vault.
  */
 
-export interface ReservePolicy {
-  /** The reserve this policy is for. */
+export interface OperatorPolicy {
+  /** The reserve this transaction may target, from our own registry. */
   readonly reserve: Address;
-  /** The only address a claim may ever pay: the user's registered wallet. */
-  readonly claimRecipient: Address;
-  /** Token contracts the reserve may call at all. */
-  readonly allowedTokens: readonly Address[];
-  /** Morpho vaults the reserve may deposit into or redeem from. */
+  /** Vaults the operator may name. Mirrors the on-chain registry. */
   readonly allowedVaults: readonly Address[];
-  /** Maximum value moved in a single transaction, in the token's base units. */
+  /** Ceiling for a single deposit, in the asset's base units. */
   readonly maxPerTx: bigint;
-  /** Maximum total moved in a rolling day, in USD micros. */
+  /** Ceiling for a rolling day, in USD micros. */
   readonly maxPerDayUsdMicros: bigint;
 }
 
@@ -38,46 +32,26 @@ export type PolicyVerdict =
   | { allowed: true; summary: string }
   | { allowed: false; violation: string };
 
-function deny(violation: string): PolicyVerdict {
-  return { allowed: false, violation };
-}
-
-function allow(summary: string): PolicyVerdict {
-  return { allowed: true, summary };
-}
-
-const erc4626Abi = [
+const reserveAbi = [
   {
     type: "function",
-    name: "deposit",
+    name: "investInVault",
     stateMutability: "nonpayable",
     inputs: [
-      { name: "assets", type: "uint256" },
-      { name: "receiver", type: "address" },
+      { name: "vault", type: "address" },
+      { name: "amount", type: "uint256" },
     ],
-    outputs: [{ name: "shares", type: "uint256" }],
+    outputs: [],
   },
   {
     type: "function",
-    name: "withdraw",
+    name: "redeemFromVault",
     stateMutability: "nonpayable",
     inputs: [
-      { name: "assets", type: "uint256" },
-      { name: "receiver", type: "address" },
-      { name: "owner", type: "address" },
-    ],
-    outputs: [{ name: "shares", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "redeem",
-    stateMutability: "nonpayable",
-    inputs: [
+      { name: "vault", type: "address" },
       { name: "shares", type: "uint256" },
-      { name: "receiver", type: "address" },
-      { name: "owner", type: "address" },
     ],
-    outputs: [{ name: "assets", type: "uint256" }],
+    outputs: [],
   },
 ] as const;
 
@@ -87,111 +61,50 @@ export interface TransactionRequest {
   readonly value: bigint;
 }
 
+function deny(violation: string): PolicyVerdict {
+  return { allowed: false, violation };
+}
+
 /**
- * Decide whether the reserve may sign this transaction.
+ * Decide whether the operator may sign this transaction.
  *
- * Deny by default: an unrecognised target, an undecodable selector, or a
- * function not on the list below is refused. Adding a capability is an explicit
- * edit here, never an accident of a contract happening to be reachable.
+ * Deny by default. An unrecognised target, an undecodable selector, or a
+ * function not listed above is refused, so adding a capability is an explicit
+ * edit here rather than a side effect of a contract happening to expose one.
  */
 export function evaluatePolicy(
   request: TransactionRequest,
-  policy: ReservePolicy
+  policy: OperatorPolicy
 ): PolicyVerdict {
-  const isToken = policy.allowedTokens.some((token) => isAddressEqual(request.to, token));
-  const isVault = policy.allowedVaults.some((vault) => isAddressEqual(request.to, vault));
+  // The only contract the operator ever calls is the user's own reserve.
+  if (!isAddressEqual(request.to, policy.reserve)) {
+    return deny("target is not the user's reserve");
+  }
 
-  if (!isToken && !isVault) return deny("target is not a pinned token or vault");
-
-  // Native value is never part of a reserve operation: the assets are ERC-20.
+  // Yield moves carry no native value. Anything attaching ETH is not one.
   if (request.value !== 0n) return deny("native value is not permitted");
 
-  if (isToken) return evaluateTokenCall(request, policy);
-  return evaluateVaultCall(request, policy);
-}
-
-function evaluateTokenCall(request: TransactionRequest, policy: ReservePolicy): PolicyVerdict {
   let decoded;
   try {
-    decoded = decodeFunctionData({ abi: erc20Abi, data: request.data });
+    decoded = decodeFunctionData({ abi: reserveAbi, data: request.data });
   } catch {
-    return deny("undecodable token calldata");
+    return deny("undecodable or non-yield calldata");
   }
 
-  switch (decoded.functionName) {
-    case "transfer": {
-      const [to, amount] = decoded.args;
-      // The single most important line in this file: a reserve transfer can
-      // only ever pay the wallet the user registered. Not a wallet from the
-      // request, not one the Hub returned, not one an agent was talked into.
-      if (!isAddressEqual(to, policy.claimRecipient)) {
-        return deny("transfer recipient is not the registered wallet");
-      }
-      if (amount > policy.maxPerTx) return deny("amount exceeds the per-transaction cap");
-      return allow(`transfer ${amount} to the registered wallet`);
-    }
+  const [vault, amount] = decoded.args;
 
-    case "approve": {
-      const [spender, amount] = decoded.args;
-      // Approvals exist only so a pinned vault can pull a deposit.
-      if (!policy.allowedVaults.some((vault) => isAddressEqual(spender, vault))) {
-        return deny("approval spender is not a pinned vault");
-      }
-      if (amount > policy.maxPerTx) return deny("approval exceeds the per-transaction cap");
-      return allow(`approve ${amount} to a pinned vault`);
-    }
-
-    default:
-      return deny(`token function ${decoded.functionName} is not permitted`);
-  }
-}
-
-function evaluateVaultCall(request: TransactionRequest, policy: ReservePolicy): PolicyVerdict {
-  let decoded;
-  try {
-    decoded = decodeFunctionData({ abi: erc4626Abi, data: request.data });
-  } catch {
-    return deny("undecodable vault calldata");
+  if (!policy.allowedVaults.some((allowed) => isAddressEqual(vault, allowed))) {
+    return deny("vault is not on the allowlist");
   }
 
-  switch (decoded.functionName) {
-    case "deposit": {
-      const [assets, receiver] = decoded.args;
-      // Shares must be minted to the reserve. A deposit that credits someone
-      // else is a gift, paid for with the user's savings.
-      if (!isAddressEqual(receiver, policy.reserve)) {
-        return deny("deposit receiver is not the reserve");
-      }
-      if (assets > policy.maxPerTx) return deny("deposit exceeds the per-transaction cap");
-      return allow(`deposit ${assets} into a pinned vault`);
-    }
+  if (amount === 0n) return deny("zero amount");
 
-    case "withdraw": {
-      const [assets, receiver, owner] = decoded.args;
-      if (!isAddressEqual(owner, policy.reserve)) return deny("withdraw owner is not the reserve");
-      if (!isAddressEqual(receiver, policy.reserve)) {
-        return deny("withdraw receiver is not the reserve");
-      }
-      if (assets > policy.maxPerTx) return deny("withdrawal exceeds the per-transaction cap");
-      return allow(`withdraw ${assets} back into the reserve`);
-    }
-
-    case "redeem": {
-      const [shares, receiver, owner] = decoded.args;
-      if (!isAddressEqual(owner, policy.reserve)) return deny("redeem owner is not the reserve");
-      // Funds come home to the reserve first; paying the user is a separate,
-      // separately-checked transfer. Redeeming straight to an arbitrary
-      // receiver would bypass the claim recipient check above.
-      if (!isAddressEqual(receiver, policy.reserve)) {
-        return deny("redeem receiver is not the reserve");
-      }
-      return allow(`redeem ${shares} shares back into the reserve`);
-    }
-
-    default:
-      // Unreachable while the ABI above lists exactly the three permitted
-      // functions, but kept so that adding a function to that ABI denies by
-      // default instead of silently becoming allowed.
-      return deny("vault function is not permitted");
+  if (decoded.functionName === "investInVault") {
+    if (amount > policy.maxPerTx) return deny("deposit exceeds the per-transaction cap");
+    return { allowed: true, summary: `deposit ${amount} into an allowlisted vault` };
   }
+
+  // Redemption brings funds back into the reserve and can only ever leave from
+  // there to the owner, so it is not capped by deposit size.
+  return { allowed: true, summary: `redeem ${amount} shares back into the reserve` };
 }

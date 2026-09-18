@@ -142,7 +142,9 @@ async function compute(
   if (isSkip(txType)) return asSkip(ref, txType);
 
   // Step 4: value the trade, gas excluded, at a price we can stand behind.
-  const oracle = deps.adapter.oracleAt(deps.now?.() ?? BigInt(Math.floor(Date.now() / 1000)));
+  // Integer seconds. Dividing as bigint keeps it exact and keeps a float out of
+  // a file where every other number is money.
+  const oracle = deps.adapter.oracleAt(deps.now?.() ?? BigInt(Date.now()) / 1_000n);
   const value = await deps.adapter.valueTrade(verified, oracle);
   if (isSkip(value)) return asSkip(ref, value);
 

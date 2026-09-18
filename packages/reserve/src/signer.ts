@@ -1,23 +1,17 @@
 import type { Address, Hash, Hex } from "viem";
-import type { ReservePolicy, TransactionRequest } from "./policy.ts";
+import type { OperatorPolicy, TransactionRequest } from "./policy.ts";
 
 /**
  * A reserve signer.
  *
- * Deliberately one small interface with two implementations, because the
- * question "who holds the key" is still open and should not be answered by a
- * rewrite:
+ * This signs for the *operator* only: the role that can move a reserve's funds
+ * between that reserve and an allowlisted vault, and nothing else. It is not a
+ * custody credential. `StaqReserve` lets only `owner()` withdraw, so a stolen
+ * operator key can park someone's savings in a yield vault or bring them back,
+ * and cannot pay anybody.
  *
- *  - `DynamicServerWalletSigner`: STAQ's backend holds the external key share.
- *    Custodial. Fast to build, and the blast radius of a backend compromise is
- *    every reserve, which is why the policy layer exists and why key material
- *    belongs in a KMS rather than an env var.
- *
- *  - `DelegatedWalletSigner`: the user owns a Dynamic embedded wallet and
- *    grants a scoped delegation. Non-custodial. STAQ can act only within the
- *    delegation, and the user can revoke it.
- *
- * Everything above this interface is identical either way.
+ * Two implementations because the operator wallet can be provisioned either
+ * way; everything above this interface is identical for both.
  */
 export interface ReserveSigner {
   /** The reserve address this signer acts for. */
@@ -76,11 +70,11 @@ export class DuplicateAction extends Error {
 
 export interface PolicyEnforcingSignerDeps {
   readonly inner: ReserveSigner;
-  readonly policy: ReservePolicy;
+  readonly policy: OperatorPolicy;
   readonly log: ActionLog;
   readonly evaluate: (
     request: TransactionRequest,
-    policy: ReservePolicy
+    policy: OperatorPolicy
   ) => { allowed: true; summary: string } | { allowed: false; violation: string };
 }
 

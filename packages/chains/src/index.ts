@@ -1,6 +1,6 @@
 import type { Address, Hash } from "viem";
 import { erc20Abi, getAddress } from "viem";
-import { isSkip, type AssetSpec, type Skip, type TokenBaseUnits, type UsdMicros } from "@staq/core";
+import { isSkip, skip, type AssetSpec, type Skip, type TokenBaseUnits, type UsdMicros } from "@staq/core";
 import { ALLOCATION_PRIORITY, BASE_CHAIN_ID, FEEDS, TOKENS } from "./addresses.ts";
 import { createBaseClient, type BaseClient, type ClientConfig } from "./client.ts";
 import { readAllowance, readBalances } from "./balances.ts";
@@ -86,24 +86,56 @@ export class BaseAdapter implements ChainAdapter {
   }
 
   /**
-   * Value the trade from what left the wallet.
+   * Value the trade.
    *
-   * Only outflows are valued, and only in supported assets: an unpriceable
-   * outflow makes the whole trade unpriceable rather than being quietly counted
-   * as zero, which would understate the save.
+   * Spec sections 5 and 8 are explicit that the asset being traded does not
+   * have to be one STAQ supports: what matters is whether the transaction has a
+   * determinable value. So this values whichever leg it can.
+   *
+   * Outflow first, because that is what the user spent. If any outflow is
+   * unpriceable (selling a memecoin, say) the whole outflow leg is abandoned
+   * rather than partially summed, since a partial sum would understate the
+   * trade and quietly save less than the user's rule. The inflow leg is then
+   * tried instead: selling an unsupported token for USDC is worth the USDC
+   * received.
+   *
+   * A transaction with neither leg priceable, such as sending an unsupported
+   * token to a friend, is a skip. Pricing arbitrary tokens needs a liquidity-
+   * aware price source, which is not something to guess at.
    */
   async valueTrade(tx: VerifiedTx, oracle: PriceOracle): Promise<UsdMicros | Skip> {
     const outflows = valuableOutflows(tx);
-    if (outflows.length === 0) return { kind: "skip", reason: "unpriceable", detail: "no outflow" };
+    if (outflows.length === 0) return skip("unpriceable", "no outflow");
 
+    const outflowValue = await this.sumLeg(outflows, oracle);
+    if (!isSkip(outflowValue)) return outflowValue;
+
+    const inflows = tx.deltas
+      .filter((delta) => delta.delta > 0n)
+      .map((delta) => ({ token: delta.token, delta: delta.delta }));
+
+    if (inflows.length === 0) return outflowValue;
+
+    const inflowValue = await this.sumLeg(inflows, oracle);
+    if (!isSkip(inflowValue)) return inflowValue;
+
+    return skip("unpriceable", "neither leg could be priced");
+  }
+
+  /** Sum one leg, or skip if any part of it cannot be priced. */
+  private async sumLeg(
+    movements: readonly { token: Address; delta: bigint }[],
+    oracle: PriceOracle
+  ): Promise<UsdMicros | Skip> {
     let total: UsdMicros = 0n;
-    for (const outflow of outflows) {
-      const value = await oracle.usdValueOf(outflow.token, outflow.delta);
+
+    for (const movement of movements) {
+      const value = await oracle.usdValueOf(movement.token, movement.delta);
       if (isSkip(value)) return value;
       total += value;
     }
 
-    return total;
+    return total > 0n ? total : skip("unpriceable", "leg valued at zero");
   }
 
   async balances(wallet: Address, blockNumber?: bigint): Promise<Map<Address, bigint>> {

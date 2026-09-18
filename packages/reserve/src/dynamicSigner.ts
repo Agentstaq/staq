@@ -12,15 +12,15 @@ import type { TransactionRequest } from "./policy.ts";
 /**
  * Dynamic server wallet signer.
  *
- * Custody note, stated plainly because it decides what STAQ may claim to
- * users: with this implementation STAQ's backend holds the external MPC key
- * share for every reserve. Dynamic's own docs describe the model as "your
- * backend holds all key material". A full compromise of this service can move
- * every user's savings, bounded only by `PolicyEnforcingSigner`. That is a
- * backend-enforced boundary, not a chain-enforced one, and it must never be
- * described to users as non-custodial.
+ * Holds the operator wallet: the address authorised by `StaqReserve` to move
+ * funds between a reserve and an allowlisted vault. Dynamic's docs are explicit
+ * that with server wallets "your backend holds all key material", so treat this
+ * key as compromisable and keep it in a KMS rather than an env var.
  *
- * `DelegatedWalletSigner` is the non-custodial alternative.
+ * What that compromise buys an attacker is deliberately small. The operator is
+ * not an owner: it cannot call `claim`, cannot name a recipient, and cannot
+ * reach a vault outside the on-chain registry. Worst case it moves a user's
+ * savings into a yield vault in that user's own name.
  */
 export interface DynamicWalletClient {
   signTransaction(input: {

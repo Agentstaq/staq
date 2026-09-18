@@ -146,6 +146,25 @@ export class Repos {
     return nonce;
   }
 
+  /**
+   * Spend a nonce outside a rule write.
+   *
+   * A single conditional UPDATE, so two concurrent requests carrying the same
+   * signed authorisation cannot both win: the second updates zero rows.
+   */
+  async consumeNonce(nonce: string, wallet: Address): Promise<boolean> {
+    const consumed = await this.db`
+      UPDATE nonces
+      SET used_at = now()
+      WHERE nonce = ${nonce}
+        AND wallet = ${wallet.toLowerCase()}
+        AND used_at IS NULL
+        AND expires_at > now()
+      RETURNING nonce
+    `;
+    return consumed.length > 0;
+  }
+
   // --------------------------------------------------------------- quotes
 
   /**

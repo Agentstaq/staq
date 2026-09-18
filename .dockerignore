@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+.git
+.next
+apps/frontend
+contracts/lib
+contracts/out
+contracts/cache
+skill-extracted
+*.md
+.env

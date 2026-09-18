@@ -19,6 +19,11 @@ const addressSchema = z
  * those as missing is what lets `.env.example` ship with blank optional keys
  * without the process refusing to boot.
  */
+const optionalAddress = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  addressSchema.optional()
+);
+
 const optionalString = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
   z.string().min(1).optional()
@@ -48,6 +53,15 @@ const envSchema = z.object({
 
   BASE_RPC_PRIMARY: z.string().url(),
   BASE_RPC_FALLBACK: z.string().url(),
+
+  /**
+   * The deployed StaqHub. Every reserve address is derived from it.
+   *
+   * Optional so the service can run read-only before the contracts are
+   * deployed, but `/v1/health` reports its absence and quotes refuse rather
+   * than inventing a destination.
+   */
+  STAQ_HUB_ADDRESS: optionalAddress,
 
   /** Dynamic. Absent in read-only deployments, which simply cannot sign. */
   DYNAMIC_ENVIRONMENT_ID: optionalString,
@@ -87,6 +101,7 @@ export interface Config {
   readonly maxPerDayUsdMicros: bigint;
   readonly minGasBufferWei: bigint;
   readonly canSign: boolean;
+  readonly hubAddress?: Address;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -118,6 +133,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     maxPerDayUsdMicros: usdToMicros(env.MAX_PER_DAY_USD),
     minGasBufferWei: env.MIN_GAS_BUFFER_WEI,
     canSign: Boolean(env.DYNAMIC_ENVIRONMENT_ID && env.DYNAMIC_AUTH_TOKEN),
+    ...(env.STAQ_HUB_ADDRESS === undefined ? {} : { hubAddress: env.STAQ_HUB_ADDRESS }),
   };
 }
 
@@ -127,6 +143,9 @@ export function publicConfig(config: Config) {
     chainId: 8453,
     custodyModel: config.env.RESERVE_CUSTODY,
     signingAvailable: config.canSign,
+    // Published so a misconfigured deployment is visible from outside rather
+    // than presenting as "every quote skips" with no explanation.
+    hubAddress: config.hubAddress ?? null,
     limits: {
       maxPerTxUsdMicros: config.maxPerTxUsdMicros.toString(),
       maxPerDayUsdMicros: config.maxPerDayUsdMicros.toString(),

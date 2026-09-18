@@ -20,9 +20,20 @@ async function main() {
   const db = createDb(config.env.DATABASE_URL);
   await migrate(db);
 
+  if (!config.hubAddress) {
+    // Not fatal: rules and reads still work. But say so loudly, because the
+    // symptom otherwise is every quote skipping with no reason a user can see.
+    console.warn(
+      JSON.stringify({ event: "hub_address_missing", detail: "quotes will refuse to allocate" })
+    );
+  }
+
   const adapter = new BaseAdapter({
     rpcUrls: config.rpcUrls,
-    staqAddresses: [], // filled from the reserve registry as reserves are created
+    // The hub is STAQ's own address on this chain. Each caller's reserve is
+    // added per request, since every wallet has a different one.
+    staqAddresses: config.hubAddress ? [config.hubAddress] : [],
+    ...(config.hubAddress === undefined ? {} : { hubAddress: config.hubAddress }),
   });
 
   const pinned = await adapter.verifyPinnedAddresses();

@@ -2,3 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
   - "contracts"
+
+# protobufjs ships a postinstall script. It arrives as a transitive dependency
+# and nothing here needs what that script produces, so it is declared ignored
+# rather than approved: a build script is arbitrary code running at install
+# time, and the safe default is not to run one we do not need.
+#
+# Declared here rather than in package.json because pnpm 10 reads workspace
+# settings from this file. Without it, installs fail in CI, where pnpm turns
+# an ignored build into an error rather than a warning.
+ignoredBuiltDependencies:
+  - protobufjs

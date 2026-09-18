@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAQ - Automatic saving and yield for your Bankr agent</title>
+<meta name="description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<link rel="canonical" href="https://agentstaq.xyz/">
+<meta name="theme-color" content="#FAF4E6">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/favicon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="STAQ">
+<meta property="og:title" content="STAQ - Automatic saving and yield for your Bankr agent">
+<meta property="og:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<meta property="og:url" content="https://agentstaq.xyz/">
+<meta property="og:image" content="https://agentstaq.xyz/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@agentSTAQ">
+<meta name="twitter:title" content="STAQ - Automatic saving and yield for your Bankr agent">
+<meta name="twitter:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<meta name="twitter:image" content="https://agentstaq.xyz/assets/og-image.png">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAF4E6;font-family:'Inter Tight',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:#A4FF00;text-decoration:none}
+a:hover{color:#D6FF76}
+::selection{background:#A4FF00;color:#080B08}
+@keyframes ditherDrift{0%{background-position:0 0}100%{background-position:0 -26px}}
+@keyframes ditherDrift2{0%{background-position:0 0}100%{background-position:-52px 40px}}
+@keyframes sweepBand{0%{-webkit-mask-position:-70% 0;mask-position:-70% 0}100%{-webkit-mask-position:170% 0;mask-position:170% 0}}
+@keyframes wordGlint{0%{background-position:-95% 0}100%{background-position:195% 0}}
+@keyframes flowTravel{0%,4%{top:0%;opacity:0}10%{opacity:1}90%{opacity:1}96%,100%{top:calc(100% - 7px);opacity:0}}
+@keyframes caret{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes rowIn{from{transform:translateY(14px)}to{transform:none}}
+@keyframes heroIn{from{opacity:0;transform:translateY(22px)}60%{opacity:1}to{opacity:1;transform:none}}
+@keyframes blockIn{from{transform:translateY(20px)}to{transform:none}}
+@keyframes markIn{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes fieldPulse{0%,100%{opacity:var(--dOp)}50%{opacity:calc(var(--dOp) * .74)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[id^="doc-"]{scroll-margin-top:88px}
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:#FAF4E6;display:flex;flex-direction:column">
+
+  <div style="{{ frameStyle }}">
+
+      <div style="{{ winStyle }}">
+
+        <!-- NAV -->
+        <div style="display:flex;align-items:center;gap:18px;padding:14px var(--pad);background:var(--navbg);border-bottom:1px solid var(--hair);position:sticky;top:0;z-index:30;backdrop-filter:blur(10px)">
+          <span onClick="{{ goHome }}" style="display:flex;align-items:center;flex:none;padding:8px 12px;border:1px solid var(--line2);background:var(--hover);cursor:pointer"><img src="assets/staq-lockup-ink.svg" alt="STAQ" style="{{ logoNavInk }}"><img src="assets/staq-lockup-t.svg" alt="STAQ" style="{{ logoNavPaper }}"></span>
+          <div style="flex:1"></div>
+          <div style="{{ navLinks }}">
+            <span onClick="{{ goHow }}" style="{{ mHow }}">How it works</span>
+            <span onClick="{{ goSec }}" style="{{ mSec }}">Security</span>
+            <span onClick="{{ goDocs }}" style="{{ mDocs }}">Docs</span>
+            <span onClick="{{ goRoad }}" style="{{ mRoad }}">Roadmap</span>
+          </div>
+          <div style="{{ navBurger }}">
+            <span style="display:block;width:16px;height:1px;background:var(--ink)"></span>
+            <span style="display:block;width:16px;height:1px;background:var(--ink)"></span>
+          </div>
+          <div style="flex:1;display:flex;justify-content:flex-end;align-items:center;gap:18px">
+            <span onClick="{{ toggleTheme }}" role="button" aria-label="Toggle dark mode" style="{{ themeToggle }}"><span style="{{ themeKnob }}"></span></span>
+            <span onClick="{{ goHow }}" style="{{ installChip }}">Install STAQ</span>
+          </div>
+        </div>
+
+        <!-- ================= HOME ================= -->
+        <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+        <div>
+
+          <!-- HERO -->
+          <div data-torch-host="1" onPointerMove="{{ torchMove }}" onPointerLeave="{{ torchOut }}" style="position:relative;padding:clamp(34px,5cqw,78px) var(--pad) clamp(30px,4cqw,54px);overflow:hidden">
+            <div style="{{ heroEdgeL }}"></div>
+            <div style="{{ heroEdgeLGlow }}"></div>
+            <div style="{{ heroEdgeR }}"></div>
+            <div style="{{ heroEdgeRGlow }}"></div>
+            <div data-torch-cover="1" ref="{{ coverRef }}" style="{{ heroCover }}"></div>
+            <div style="{{ heroPanel }}">
+
+            <h1 style="margin:0 auto;max-width:16ch;font:500 clamp(38px,8.2cqw,86px)/1.14 'Inter Tight';letter-spacing:-0.045em;color:var(--ink);text-wrap:balance">Your agent can spend.<br>Now it can STAQ.<span style="display:inline-block;width:.38em;height:.76em;margin-left:.12em;background:var(--lime);vertical-align:-.04em;animation:caret 1.05s step-end infinite"></span></h1>
+            <p style="margin:26px auto 0;max-width:58ch;font:400 clamp(15px,1.7cqw,19px)/1.55 'Inter Tight';color:var(--muted)">The allocation layer for onchain agents.</p>
+
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:34px;animation:heroIn .7s cubic-bezier(.16,1,.3,1) .16s both">
+              <span onClick="{{ goHow }}" style="{{ btnPrimary }}" style-hover="transform:translateY(-2px)">Install STAQ</span>
+            </div>
+            </div>
+
+            <!-- LEDGER WINDOW -->
+            <div style="{{ heroLedger }}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 10px;border-bottom:1px solid var(--ink);background:var(--hover)">
+                <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase">Transaction trace</span>
+                <span style="font:500 10px/1.4 'Inter Tight';letter-spacing:.12em;color:var(--dim);text-transform:uppercase">0x7f…a41c</span>
+              </div>
+              <div style="padding:clamp(16px,2.2cqw,26px)">
+                <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:baseline;padding-bottom:18px">
+                  <div>
+                    <div style="font:600 clamp(26px,3.6cqw,36px)/1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink);font-variant-numeric:tabular-nums">$200.00</div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-top:9px;font:400 10.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">Buy<img src="assets/logo-eth.svg" alt="ETH" style="width:24px;height:24px;display:block"><span style="display:inline-flex;align-items:center;gap:5px"><img src="assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:block"><span style="font:600 11px/1 'Inter Tight';letter-spacing:normal;text-transform:none;color:var(--ink)">Base</span></span></div>
+                  </div>
+                  <span style="padding:5px 10px;background:var(--lime);color:var(--onlime);font:600 10px/1.3 'Inter Tight';letter-spacing:.16em;text-transform:uppercase">Success</span>
+                </div>
+
+                <div style="position:relative;padding-left:22px;border-left:1px dashed var(--line2)">
+                  <div style="position:absolute;left:-3.5px;top:0;bottom:0;width:6px"><span style="position:absolute;left:0;top:0;width:6px;height:6px;border-radius:999px;background:var(--lime);box-shadow:0 0 8px rgba(164,255,0,.7);animation:flowTravel 3.6s cubic-bezier(.4,0,.2,1) infinite"></span></div>
+                  <sc-for list="{{ trace }}" as="t" hint-placeholder-count="3">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:11px 0;position:relative">
+                      <span style="position:absolute;left:-22px;width:14px;height:1px;background:var(--line2)"></span>
+                      <span style="{{ t.labelStyle }}">{{ t.label }}</span>
+                      <span style="{{ t.valStyle }}">{{ t.val }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+
+                <div style="margin-top:18px;border:1px solid var(--ink);background:var(--hover)">
+                  <div style="padding:16px 18px">
+                    <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Destination</div>
+                    <div style="margin-top:10px;font:600 clamp(17px,2.2cqw,21px)/1.25 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">Your own reserve</div>
+                    <div style="margin-top:8px;font:400 12px/1.55 'Inter Tight';color:var(--dim)">Ask your agent for the balance. STAQ never holds it.</div>
+                    <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px">
+                      <div style="flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line2);background:var(--bg)">
+                        <img src="assets/logo-bankr.svg" alt="Bankr" style="width:28px;height:28px;border-radius:7px;flex:none;display:block">
+                        <div style="min-width:0"><div style="font:500 12.5px/1.2 'Inter Tight';color:var(--ink)">Bankr</div><div style="margin-top:2px;font:400 9.5px/1.3 'Inter Tight';color:var(--dim)">Agent host</div></div>
+                      </div>
+                      <div style="flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line2);background:var(--bg)">
+                        <img src="assets/logo-dynamic.svg" alt="Dynamic" style="width:28px;height:28px;border-radius:7px;flex:none;display:block">
+                        <div style="min-width:0"><div style="font:500 12.5px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:2px;font:400 9.5px/1.3 'Inter Tight';color:var(--dim)">Reserve wallet</div></div>
+                      </div>
+                      <div style="flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line2);background:var(--bg)">
+                        <img src="assets/logo-morpho.svg" alt="Morpho" style="width:28px;height:28px;border-radius:7px;flex:none;display:block">
+                        <div style="min-width:0"><div style="font:500 12.5px/1.2 'Inter Tight';color:var(--ink)">Morpho</div><div style="margin-top:2px;font:400 9.5px/1.3 'Inter Tight';color:var(--dim)">Yield vault</div></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- THE GAP -->
+          <div style="{{ sectionAlt }}">
+            <h2 style="margin:0;max-width:20ch;font:500 clamp(26px,4.6cqw,44px)/1.06 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Agents got good at moving money.</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin:30px 0 30px">
+              <sc-for list="{{ verbs }}" as="v" hint-placeholder-count="6">
+                <span style="{{ v.style }}" style-hover="transform:translateY(-2px)">{{ v.label }}</span>
+              </sc-for>
+            </div>
+            <h2 style="margin:0;font:500 clamp(26px,4.6cqw,44px)/1.06 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Saving was next.</h2>
+          </div>
+
+          <!-- HOW IT WORKS -->
+          <div style="{{ section }}">
+            <h2 style="margin:0 0 28px;font:500 clamp(23px,3.6cqw,36px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">One skill. One rule. Built quietly.</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+              <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3">
+                <div style="border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow);padding:clamp(16px,2cqw,22px);transition:transform .2s cubic-bezier(.2,.8,.2,1);animation:blockIn both;animation-timeline:view();animation-range:entry 0% entry 34%" style-hover="transform:translateY(-3px)">
+                  <div style="font:600 11px/1 'Inter Tight';letter-spacing:.18em;color:var(--limeInk)">{{ c.n }}</div>
+                  <div style="margin:14px 0 9px;font:500 17px/1.25 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">{{ c.title }}</div>
+                  <p style="margin:0;font:400 13.5px/1.6 'Inter Tight';color:var(--muted)">{{ c.body }}</p>
+                  <div style="margin-top:16px;padding:10px 12px;border:1px dashed var(--line2);font:500 12px/1.4 'Inter Tight';color:var(--ink);font-variant-numeric:tabular-nums">{{ c.chip }}</div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-top:24px">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+                <span style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Supported assets</span>
+                <div style="display:flex;align-items:flex-start;gap:16px">
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:7px">
+                    <img src="assets/logo-usdc.svg" alt="USDC" style="width:38px;height:38px;display:block">
+                    <span style="font:500 9px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">USDC</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:7px">
+                    <img src="assets/logo-eth.svg" alt="ETH" style="width:38px;height:38px;display:block">
+                    <span style="font:500 9px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">ETH</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:7px">
+                    <img src="assets/logo-weth.svg" alt="WETH" style="width:38px;height:38px;display:block">
+                    <span style="font:500 9px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">WETH</span>
+                  </div>
+                </div>
+              </div>
+              <span style="display:inline-flex;align-items:center;gap:6px;font:400 12px/1.5 'Inter Tight';color:var(--dim)">The assets STAQ can debit from, on <img src="assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:block"><span style="font:600 12px/1 'Inter Tight';color:var(--ink)">Base</span></span>
+            </div>
+          </div>
+
+          <!-- INSTALL -->
+          <div style="{{ sectionAlt }}">
+            <div style="display:flex;flex-wrap:wrap;gap:clamp(20px,3.4cqw,48px);align-items:flex-start">
+              <div style="flex:1 1 min(300px,100%);min-width:0">
+                <h2 style="margin:0;font:500 clamp(26px,4.6cqw,44px)/1.04 'Inter Tight';letter-spacing:-0.035em;color:var(--ink)">Small moves.<br>Bigger tomorrow.</h2>
+                <p style="margin:20px 0 0;max-width:44ch;font:400 14.5px/1.6 'Inter Tight';color:var(--muted)">STAQ lives in your agent, not on this site. Copy the skill link, paste it into Bankr, and set your rule there.</p>
+                <p style="margin:16px 0 0;max-width:44ch;font:400 13px/1.6 'Inter Tight';color:var(--dim)">Your reserve and your balances stay with your agent. There is nothing to log into here.</p>
+              </div>
+              <div style="flex:1 1 min(290px,100%);min-width:0;border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+                <div style="padding:5px 10px;border-bottom:1px solid var(--ink);background:var(--hover)">
+                  <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase">Install</span>
+                </div>
+                <div style="padding:clamp(16px,2.2cqw,24px)">
+                  <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Skill link</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+                    <div style="flex:1 1 170px;min-width:0;display:flex;align-items:center;padding:11px 13px;border:1px solid var(--line2);background:var(--hover);font:400 13px/1.3 'Inter Tight';color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">agentstaq.xyz/skill</div>
+                    <span style="{{ btnPrimary }}">Copy</span>
+                  </div>
+                  <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:11px">
+                    <sc-for list="{{ installSteps }}" as="s" hint-placeholder-count="3">
+                      <div style="display:flex;gap:11px;align-items:baseline">
+                        <span style="font:600 10.5px/1 'Inter Tight';letter-spacing:.14em;color:var(--limeInk);flex:none">{{ s.n }}</span>
+                        <span style="font:400 13px/1.5 'Inter Tight';color:var(--muted)">{{ s.t }}</span>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAIL CLOSED -->
+          <div style="{{ section }}">
+            <h2 style="margin:0 0 26px;font:500 clamp(23px,3.6cqw,36px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">When it can't be verified, nothing moves.</h2>
+            <div style="border:1px solid var(--ink)">
+              <sc-for list="{{ fails }}" as="f" hint-placeholder-count="5">
+                <div style="{{ f.row }}">
+                  <span style="font:400 clamp(13.5px,1.6cqw,16px)/1.4 'Inter Tight';color:var(--muted)">{{ f.q }}</span>
+                  <span style="font:600 clamp(13.5px,1.6cqw,16px)/1.4 'Inter Tight';letter-spacing:.04em;color:var(--ink)">{{ f.a }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <p style="margin:20px 0 0;max-width:54ch;font:400 13px/1.6 'Inter Tight';color:var(--dim)">&gt; no queue. no debt. no retry later. a skipped allocation is simply skipped.</p>
+          </div>
+
+          <!-- TRUST -->
+          <div style="{{ sectionAlt }}">
+            <h2 style="margin:0 0 28px;font:500 clamp(26px,4.6cqw,44px)/1.04 'Inter Tight';letter-spacing:-0.035em;color:var(--ink)">Your wallet. Your reserve.<br>Your control.</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+              <sc-for list="{{ trust }}" as="t" hint-placeholder-count="3">
+                <div style="border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow);padding:clamp(16px,2cqw,22px);transition:transform .2s cubic-bezier(.2,.8,.2,1);animation:blockIn both;animation-timeline:view();animation-range:entry 0% entry 34%" style-hover="transform:translateY(-3px)">
+                  <div style="font:600 10.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--limeInk);text-transform:uppercase">{{ t.k }}</div>
+                  <p style="margin:14px 0 0;font:400 13.5px/1.6 'Inter Tight';color:var(--muted)">{{ t.v }}</p>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+
+          <!-- WORDMARK -->
+          <div style="{{ wordWrap }}">
+            <div style="{{ wordBase }}">STAQ</div>
+            <div style="{{ wordLime }}">STAQ</div>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- ================= HOW ================= -->
+        <sc-if value="{{ isHow }}" hint-placeholder-val="{{ false }}">
+        <div>
+          <div style="padding:clamp(22px,3.2cqw,40px) var(--pad) clamp(20px,2.6cqw,30px)">
+            <h1 style="margin:0;max-width:17ch;font:600 clamp(30px,5.6cqw,54px)/1.02 'Inter Tight';letter-spacing:-0.035em;color:var(--ink)">Set it once. Then it just runs.</h1>
+            <p style="margin:18px 0 0;max-width:52ch;font:400 clamp(14.5px,1.5cqw,16.5px)/1.6 'Inter Tight';color:var(--muted)">Six steps from your instruction to your reserve. Every one of them is verified before anything moves.</p>
+            <div style="margin-top:clamp(26px,3.4cqw,40px);border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:7px 12px;border-bottom:1px solid var(--hair);background:var(--hover)">
+                <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase">Worked example</span>
+                <span style="font:500 10px/1.4 'Inter Tight';letter-spacing:.12em;color:var(--dim);text-transform:uppercase">Rule at 10%</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap">
+                <div style="flex:1 1 150px;min-width:0;padding:clamp(16px,2.2cqw,24px)">
+                  <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Your agent buys</div>
+                  <div style="margin-top:12px;font:600 clamp(22px,3cqw,30px)/1 'Inter Tight';letter-spacing:-0.035em;color:var(--ink);font-variant-numeric:tabular-nums">$200.00</div>
+                  <div style="margin-top:9px;font:400 11.5px/1.5 'Inter Tight';color:var(--dim)">Settles in full</div>
+                </div>
+                <div style="flex:1 1 150px;min-width:0;padding:clamp(16px,2.2cqw,24px);border-left:1px solid var(--hair)">
+                  <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Your rule sizes</div>
+                  <div style="margin-top:12px;font:600 clamp(22px,3cqw,30px)/1 'Inter Tight';letter-spacing:-0.035em;color:var(--ink);font-variant-numeric:tabular-nums">10%</div>
+                  <div style="margin-top:9px;font:400 11.5px/1.5 'Inter Tight';color:var(--dim)">Of verified value</div>
+                </div>
+                <div style="flex:1 1 150px;min-width:0;padding:clamp(16px,2.2cqw,24px);border-left:1px solid var(--hair)">
+                  <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Debited</div>
+                  <div style="margin-top:12px;font:600 clamp(22px,3cqw,30px)/1 'Inter Tight';letter-spacing:-0.035em;color:var(--ink);font-variant-numeric:tabular-nums">−$20.00</div>
+                  <div style="margin-top:9px;display:flex;align-items:center;gap:7px;font:400 11.5px/1.5 'Inter Tight';color:var(--dim)">From<img src="assets/logo-usdc.svg" alt="USDC" style="width:24px;height:24px;display:block">balance</div>
+                </div>
+                <div style="flex:1 1 150px;min-width:0;padding:clamp(16px,2.2cqw,24px);border-left:1px solid var(--hair);background:var(--hover)">
+                  <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--limeInk);text-transform:uppercase">Into your reserve</div>
+                  <div style="margin-top:12px;font:600 clamp(22px,3cqw,30px)/1 'Inter Tight';letter-spacing:-0.035em;color:var(--limeInk);font-variant-numeric:tabular-nums">+$20.00</div>
+                  <div style="margin-top:9px;font:400 11.5px/1.5 'Inter Tight';color:var(--dim)">Owner-only withdrawal</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:0 var(--pad) clamp(26px,3.4cqw,40px)">
+            <div style="position:relative;overflow:hidden;border:1px solid var(--lime);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+              <div style="position:absolute;inset:0;background-image:repeating-conic-gradient(var(--dith) 0% 25%,transparent 0% 50%);background-size:4px 4px;opacity:.55;mask-image:radial-gradient(70% 130% at 88% 30%,#000,transparent 70%);-webkit-mask-image:radial-gradient(70% 130% at 88% 30%,#000,transparent 70%);pointer-events:none"></div>
+              <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;border-bottom:1px solid var(--lime);background:var(--lime)">
+                <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--onlime);text-transform:uppercase">Start here · Install</span>
+                <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.14em;color:var(--onlime);text-transform:uppercase">One time · no keys</span>
+              </div>
+              <div style="position:relative;padding:clamp(20px,2.8cqw,34px)">
+                <h2 style="margin:0;max-width:24ch;font:600 clamp(24px,4cqw,40px)/1.06 'Inter Tight';letter-spacing:-0.04em;color:var(--ink)">Copy the skill link. Paste it into Bankr.</h2>
+                <div style="margin-top:clamp(20px,2.6cqw,28px);font:600 10px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase">Skill link</div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:stretch">
+                  <div style="flex:1 1 240px;min-width:0;display:flex;align-items:center;padding:16px 18px;border:1px solid var(--ink);background:var(--hover);font:500 clamp(15px,1.9cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.01em;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">agentstaq.xyz/skill</div>
+                  <span style="display:inline-flex;align-items:center;justify-content:center;padding:16px 34px;border-radius:999px;background:var(--lime);color:var(--onlime);font:600 clamp(14px,1.7cqw,17px)/1 'Inter Tight';letter-spacing:.02em;cursor:pointer;transition:transform .16s cubic-bezier(.2,.8,.2,1)" style-hover="transform:translateY(-2px)">Copy skill link</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:clamp(14px,2.4cqw,32px);margin-top:clamp(22px,2.8cqw,30px);padding-top:18px;border-top:1px solid var(--hair)">
+                  <sc-for list="{{ installSteps }}" as="s" hint-placeholder-count="3">
+                    <div style="flex:1 1 min(200px,100%);min-width:0;display:flex;gap:11px;align-items:baseline">
+                      <span style="font:600 10.5px/1.5 'Inter Tight';letter-spacing:.14em;color:var(--limeInk);flex:none">{{ s.n }}</span>
+                      <span style="font:400 13px/1.55 'Inter Tight';color:var(--muted)">{{ s.t }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:0 var(--pad) clamp(26px,3.4cqw,44px)">
+            <div style="border-top:1px solid var(--line2)">
+              <sc-for list="{{ steps }}" as="s" hint-placeholder-count="6">
+                <div style="{{ s.row }}">
+                  <div style="flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid var(--line2);font:600 10.5px/1 'Inter Tight';letter-spacing:.08em;color:var(--limeInk);font-variant-numeric:tabular-nums">{{ s.n }}</div>
+                  <div style="flex:1 1 min(200px,100%);min-width:0">
+                    <div style="font:500 clamp(18px,2.6cqw,26px)/1.18 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">{{ s.title }}</div>
+                    <div style="margin-top:10px;font:500 10px/1.6 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">{{ s.meta }}</div>
+                  </div>
+                  <div style="flex:1.15 1 min(240px,100%);min-width:0">
+                    <p style="margin:0;max-width:46ch;font:400 13.5px/1.7 'Inter Tight';color:var(--muted)">{{ s.body }}</p>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="{{ sectionAlt }}">
+            <div style="display:flex;flex-wrap:wrap;gap:clamp(20px,3.4cqw,48px);align-items:flex-start">
+              <div style="flex:1 1 min(280px,100%);min-width:0">
+                <h2 style="margin:0;font:500 clamp(23px,3.6cqw,36px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">How do you want to STAQ?</h2>
+                <p style="margin:18px 0 0;max-width:44ch;font:400 13.5px/1.65 'Inter Tight';color:var(--muted)">Your rule sizes the allocation against transaction value. The amount is then debited from your supported-asset balance, never from the transaction itself. Change it or turn it off at any time.</p>
+              </div>
+              <div style="flex:1 1 min(290px,100%);min-width:0;border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+                <div style="padding:5px 10px;border-bottom:1px solid var(--ink);background:var(--hover)">
+                  <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase">Your rule</span>
+                </div>
+                <div style="padding:clamp(16px,2.2cqw,24px)">
+                  <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Allocation</div>
+                  <div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">
+                    <span style="{{ chipOn }}">10%</span>
+                    <span style="{{ chip }}">5%</span>
+                    <span style="{{ chip }}">20%</span>
+                    <span style="{{ chip }}">Fixed $</span>
+                  </div>
+                  <div style="margin-top:22px;font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Applies to</div>
+                  <div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">
+                    <span style="{{ chipOn }}">Buy</span>
+                    <span style="{{ chipOn }}">Sell</span>
+                    <span style="{{ chipOn }}">Send</span>
+                  </div>
+                  <div style="margin-top:22px;font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Debited from</div>
+                  <div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+                      <img src="assets/logo-usdc.svg" alt="USDC" style="width:36px;height:36px;display:block">
+                      <span style="font:500 8.5px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">USDC</span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+                      <img src="assets/logo-eth.svg" alt="ETH" style="width:36px;height:36px;display:block">
+                      <span style="font:500 8.5px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">ETH</span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+                      <img src="assets/logo-weth.svg" alt="WETH" style="width:36px;height:36px;display:block">
+                      <span style="font:500 8.5px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim)">WETH</span>
+                    </div>
+                    <span style="display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-top:8px"><img src="assets/logo-base.svg" alt="Base" style="height:14px;width:auto;display:block"><span style="font:600 12px/1 'Inter Tight';color:var(--ink)">Base</span></span>
+                  </div>
+                  <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--hair);font:400 12.5px/1.55 'Inter Tight';color:var(--muted)">&gt; 10% of every buy, sell and send, debited from your supported-asset balance.</div>
+                  <div style="margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:stretch">
+                    <div style="flex:1 1 150px;min-width:0;display:flex;align-items:center;padding:12px 14px;border:1px solid var(--ink);background:var(--hover);font:500 14px/1.2 'Inter Tight';color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">agentstaq.xyz/skill</div>
+                    <span style="{{ btnPrimary }}">Copy</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- ================= SECURITY ================= -->
+        <sc-if value="{{ isSec }}" hint-placeholder-val="{{ false }}">
+        <div>
+          <div style="position:relative;padding:clamp(22px,3.2cqw,40px) var(--pad) clamp(30px,3.8cqw,46px);overflow:hidden">
+            <div style="position:absolute;inset:0;background-image:repeating-conic-gradient(var(--dith) 0% 25%,transparent 0% 50%);background-size:4px 4px;opacity:.55;mask-image:radial-gradient(90% 120% at 12% 30%,#000,transparent 72%);-webkit-mask-image:radial-gradient(90% 120% at 12% 30%,#000,transparent 72%);pointer-events:none"></div>
+            <div style="position:relative">
+            <h1 style="margin:0;display:flex;flex-direction:column;gap:clamp(4px,0.7cqw,10px);font:600 clamp(38px,8.4cqw,88px)/0.93 'Inter Tight';letter-spacing:-0.05em;color:var(--ink)">
+              <span style="display:flex;align-items:center;gap:clamp(10px,1.6cqw,20px)"><span style="display:block;width:clamp(18px,2.6cqw,34px);height:2px;background:var(--lime);flex:none"></span>No key.</span>
+              <span style="padding-left:clamp(28px,4.2cqw,54px)">No custody.</span>
+              <span style="padding-left:clamp(56px,8.4cqw,108px);color:var(--limeInk)">Your reserve.</span>
+            </h1>
+            <p style="margin:clamp(24px,3cqw,36px) 0 0;max-width:46ch;font:400 clamp(15px,1.7cqw,19px)/1.55 'Inter Tight';color:var(--muted)">STAQ never holds your keys. Your agent is the only signer, and the reserve can only be emptied by its owner.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:clamp(18px,3cqw,44px);margin-top:clamp(26px,3.4cqw,40px)">
+              <div style="flex:0 1 auto">
+                <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--limeInk);font-variant-numeric:tabular-nums">0</div>
+                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Keys held by STAQ</div>
+              </div>
+              <div style="flex:0 1 auto">
+                <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--ink);font-variant-numeric:tabular-nums">1</div>
+                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Signer: your agent</div>
+              </div>
+              <div style="flex:0 1 auto">
+                <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--ink)">Owner</div>
+                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Only withdrawal path</div>
+              </div>
+            </div>
+            </div>
+          </div>
+
+          <!-- CUSTODY BOUNDARY -->
+          <div style="{{ sectionAlt }}">
+            <h2 style="margin:0;max-width:26ch;font:500 clamp(21px,3.2cqw,32px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">The key stays on your side of the line.</h2>
+            <div style="display:flex;flex-wrap:wrap;margin-top:clamp(22px,3cqw,34px);border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+              <div style="flex:1 1 min(260px,100%);min-width:0;padding:clamp(18px,2.4cqw,26px)">
+                <div style="display:flex;align-items:center;gap:9px">
+                  <span style="display:block;width:6px;height:6px;background:var(--lime)"></span>
+                  <span style="font:600 10px/1 'Inter Tight';letter-spacing:.2em;color:var(--ink);text-transform:uppercase">Your side</span>
+                </div>
+                <div style="margin-top:18px;display:flex;flex-direction:column;gap:14px">
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">Private key</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">Never leaves your agent</div>
+                  </div>
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">Your agent</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">Signs every transaction</div>
+                  </div>
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">Your reserve</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">Owner-only withdrawal</div>
+                  </div>
+                </div>
+              </div>
+              <div style="flex:0 0 auto;align-self:stretch;display:flex;align-items:center;justify-content:center;padding:10px 0;border-left:1px dashed var(--line2)">
+                <span style="writing-mode:vertical-rl;padding:14px 7px;font:500 9.5px/1 'Inter Tight';letter-spacing:.22em;color:var(--dim);text-transform:uppercase">No key crosses</span>
+              </div>
+              <div style="flex:1 1 min(260px,100%);min-width:0;padding:clamp(18px,2.4cqw,26px)">
+                <div style="display:flex;align-items:center;gap:9px">
+                  <span style="display:block;width:6px;height:6px;border:1px solid var(--line2)"></span>
+                  <span style="font:600 10px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase">STAQ side</span>
+                </div>
+                <div style="margin-top:18px;display:flex;flex-direction:column;gap:14px">
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--muted)">Reads the receipt</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">Success · sender · chain · value</div>
+                  </div>
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--muted)">Sizes the allocation</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">From your rule only</div>
+                  </div>
+                  <div>
+                    <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--muted)">Instructs the debit</div>
+                    <div style="margin-top:5px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">One allocation per transaction</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CAPABILITY LEDGER -->
+          <div style="{{ section }}">
+            <h2 style="margin:0 0 clamp(22px,3cqw,30px);max-width:24ch;font:500 clamp(21px,3.2cqw,32px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Exactly what STAQ can and cannot do.</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:clamp(16px,2.6cqw,34px)">
+              <div>
+                <div style="display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:1px solid var(--lime)">
+                  <span style="font:600 10px/1 'Inter Tight';letter-spacing:.2em;color:var(--limeInk);text-transform:uppercase">Can</span>
+                </div>
+                <div style="display:flex;flex-direction:column">
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Read a settled transaction receipt</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Size one allocation from your own rule</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Instruct a debit from a supported asset</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Provision your Dynamic-powered reserve</div>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:1px solid var(--line2)">
+                  <span style="font:600 10px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase">Cannot</span>
+                </div>
+                <div style="display:flex;flex-direction:column">
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Sign anything on your behalf</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Withdraw from your reserve</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Move funds to any address but yours</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Change your rule without you</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="{{ sectionAlt }}">
+            <div style="display:flex;flex-wrap:wrap;gap:clamp(20px,3.4cqw,48px);align-items:flex-start">
+              <div style="flex:1 1 min(250px,100%);min-width:0">
+                <div style="font:500 10.5px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin-bottom:20px">Signing path</div>
+                <div style="border-left:1px dashed var(--line2);padding-left:22px">
+                  <sc-for list="{{ chain }}" as="c" hint-placeholder-count="4">
+                    <div style="position:relative;padding:13px 0">
+                      <span style="position:absolute;left:-25px;top:19px;width:5px;height:5px;background:var(--lime)"></span>
+                      <div style="font:500 clamp(16px,2cqw,20px)/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">{{ c.label }}</div>
+                      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font:400 11.5px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--dim);text-transform:uppercase">{{ c.note }}<sc-if value="{{ c.base }}" hint-placeholder-val="{{ false }}"><span style="display:inline-flex;align-items:center;gap:5px"><img src="assets/logo-base.svg" alt="Base" style="height:11px;width:auto;display:block"><span style="font:600 11.5px/1 'Inter Tight';letter-spacing:normal;text-transform:none;color:var(--ink)">Base</span></span></sc-if></div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="flex:1 1 min(280px,100%);min-width:0">
+                <div style="font:500 10.5px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin-bottom:20px">Technical details</div>
+                <div style="border:1px solid var(--ink)">
+                  <sc-for list="{{ tech }}" as="t" hint-placeholder-count="6">
+                    <div style="{{ t.row }}">
+                      <span style="font:500 11px/1.5 'Inter Tight';color:var(--limeInk);flex:none">&gt;</span>
+                      <span style="font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">{{ t.text }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="{{ section }}">
+            <h2 style="margin:0 0 22px;font:500 clamp(21px,3.2cqw,32px)/1.1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">What STAQ will never claim</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+              <sc-for list="{{ never }}" as="n" hint-placeholder-count="4">
+                <div style="border:1px dashed var(--line2);padding:18px;font:400 13.5px/1.55 'Inter Tight';color:var(--dim);animation:blockIn both;animation-timeline:view();animation-range:entry 0% entry 34%">{{ n }}</div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- ================= DOCS ================= -->
+        <sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start">
+          <div style="{{ tocPane }}">
+            <sc-if value="{{ tocCollapsed }}" hint-placeholder-val="{{ false }}">
+              <span onClick="{{ toggleToc }}" role="button" aria-label="Show contents" style="{{ tocToggleBtn }}">
+                <span style="{{ tocToggleLine }}"></span>
+                <span style="{{ tocToggleLine }}"></span>
+                <span style="{{ tocToggleLine }}"></span>
+              </span>
+            </sc-if>
+            <sc-if value="{{ tocExpanded }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+                <span style="font:500 10.5px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase">Contents</span>
+                <sc-if value="{{ showTocClose }}" hint-placeholder-val="{{ false }}"><span onClick="{{ toggleToc }}" role="button" aria-label="Hide contents" style="{{ tocCloseBtn }}">✕</span></sc-if>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0">
+                <sc-for list="{{ toc }}" as="t" hint-placeholder-count="6">
+                  <span onClick="{{ t.onClick }}" style="{{ t.style }}">{{ t.label }}</span>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+          <div id="doc-overview" style="{{ docPane }}">
+            <h1 style="margin:0;max-width:22ch;font:600 clamp(30px,5.4cqw,54px)/1.0 'Inter Tight';letter-spacing:-0.045em;color:var(--ink)">One skill, documented end to end.</h1>
+            <p style="margin:18px 0 0;max-width:60ch;font:400 clamp(14.5px,1.6cqw,17px)/1.7 'Inter Tight';color:var(--muted)">STAQ is a Bankr skill that adds automatic saving and yield to your financial agent. After your agent completes a successful eligible transaction, STAQ sizes an allocation and your agent moves it into a reserve you own, held via Dynamic and earning yield through Morpho.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:22px">
+              <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
+                <img src="assets/logo-bankr.svg" alt="Bankr" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
+                <div style="min-width:0"><div style="font:500 14px/1.2 'Inter Tight';color:var(--ink)">Bankr</div><div style="margin-top:3px;font:400 11.5px/1.4 'Inter Tight';color:var(--dim)">Agent host</div></div>
+              </div>
+              <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
+                <img src="assets/logo-dynamic.svg" alt="Dynamic" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
+                <div style="min-width:0"><div style="font:500 14px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:3px;font:400 11.5px/1.4 'Inter Tight';color:var(--dim)">Reserve wallet</div></div>
+              </div>
+              <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
+                <img src="assets/logo-morpho.svg" alt="Morpho" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
+                <div style="min-width:0"><div style="font:500 14px/1.2 'Inter Tight';color:var(--ink)">Morpho</div><div style="margin-top:3px;font:400 11.5px/1.4 'Inter Tight';color:var(--dim)">Yield vault</div></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0;margin-top:clamp(24px,3cqw,32px);border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+              <div style="flex:1 1 120px;min-width:0;padding:14px 0">
+                <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Version</div>
+                <div style="margin-top:8px;font:500 13.5px/1.2 'Inter Tight';color:var(--ink)">V1</div>
+              </div>
+              <div style="flex:1 1 120px;min-width:0;padding:14px 0">
+                <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Chain</div>
+                <div style="margin-top:8px;display:flex;align-items:center;gap:7px"><img src="assets/logo-base.svg" alt="Base" style="height:15px;width:auto;display:block"><span style="font:500 13.5px/1.2 'Inter Tight';color:var(--ink)">Base</span></div>
+              </div>
+              <div style="flex:1 1 120px;min-width:0;padding:14px 0">
+                <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Host</div>
+                <div style="margin-top:8px;display:flex;align-items:center;gap:7px"><img src="assets/logo-bankr.svg" alt="Bankr" style="width:19px;height:19px;border-radius:5px;display:block"><span style="font:500 13.5px/1.2 'Inter Tight';color:var(--ink)">Bankr agent</span></div>
+              </div>
+              <div style="flex:1 1 120px;min-width:0;padding:14px 0">
+                <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Custody</div>
+                <div style="margin-top:8px;font:500 13.5px/1.2 'Inter Tight';color:var(--limeInk)">None</div>
+              </div>
+            </div>
+
+            <div id="doc-allocation" style="margin:clamp(30px,3.6cqw,44px) 0 0">
+              <div style="display:flex;gap:14px;align-items:baseline">
+                <span style="font:600 10.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--limeInk);flex:none;padding-top:4px">01</span>
+                <h2 style="margin:0;font:500 clamp(19px,2.6cqw,26px)/1.15 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">The allocation path</h2>
+              </div>
+              <div style="border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 10px;border-bottom:1px solid var(--hair);background:var(--hover)">
+                  <span style="font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase">Figure 01</span>
+                  <span style="font:500 10px/1.4 'Inter Tight';letter-spacing:.12em;color:var(--dim);text-transform:uppercase">Receipt → reserve</span>
+                </div>
+                <div style="position:relative;padding:24px 22px">
+                  <div style="position:absolute;left:26px;top:30px;bottom:30px;width:1px;background:var(--line2)">
+                    <span style="position:absolute;left:-3px;top:0;width:7px;height:7px;border-radius:999px;background:var(--lime);box-shadow:0 0 8px rgba(164,255,0,.7);animation:flowTravel 8.4s cubic-bezier(.4,0,.2,1) infinite"></span>
+                  </div>
+                  <sc-for list="{{ allocFlow }}" as="s" hint-placeholder-count="6">
+                    <div style="{{ s.row }}">
+                      <span style="{{ s.dot }}"></span>
+                      <div style="flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 20px">
+                        <div style="min-width:0">
+                          <div style="display:flex;align-items:center;gap:8px">
+                            <sc-if value="{{ s.icon }}" hint-placeholder-val="{{ false }}"><img src="{{ s.icon }}" alt="{{ s.label }}" style="width:18px;height:18px;border-radius:5px;display:block"></sc-if>
+                            <span style="font:500 15px/1.3 'Inter Tight';color:var(--ink)">{{ s.label }}</span>
+                          </div>
+                          <p style="margin:5px 0 0;max-width:42ch;font:400 12.5px/1.55 'Inter Tight';color:var(--muted)">{{ s.body }}</p>
+                          <div style="margin-top:8px;font:500 9.5px/1 'Inter Tight';letter-spacing:.14em;color:var(--dim);text-transform:uppercase">{{ s.caption }}</div>
+                        </div>
+                        <span style="{{ s.valStyle }}">{{ s.value }}</span>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <p style="margin:12px 0 0;max-width:58ch;font:400 12px/1.6 'Inter Tight';color:var(--dim)">The source transaction is never touched. It settles in full. STAQ only sizes the allocation; your agent executes the transfer into a reserve held via Dynamic.</p>
+            </div>
+
+            <div id="doc-rules" style="margin:clamp(30px,3.6cqw,44px) 0 0;padding-top:clamp(26px,3cqw,34px);border-top:1px solid var(--hair)">
+              <div style="display:flex;gap:14px;align-items:baseline">
+                <span style="font:600 10.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--limeInk);flex:none;padding-top:4px">02</span>
+                <h2 style="margin:0;font:500 clamp(19px,2.6cqw,26px)/1.15 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Rule parameters</h2>
+              </div>
+              <div style="margin-top:20px;display:flex;flex-direction:column">
+                <div style="display:flex;flex-wrap:wrap;gap:6px 20px;padding:15px 0;border-top:1px solid var(--hair)">
+                  <span style="flex:0 0 120px;font:500 12px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--ink);text-transform:uppercase">Rate</span>
+                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">1–50% of verified transaction value</span>
+                  <span style="flex:0 0 auto;font:500 12.5px/1.5 'Inter Tight';color:var(--limeInk);font-variant-numeric:tabular-nums">10% default</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 20px;padding:15px 0;border-top:1px solid var(--hair)">
+                  <span style="flex:0 0 120px;font:500 12px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--ink);text-transform:uppercase">Triggers</span>
+                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">Buy, sell and send, each one can be switched off</span>
+                  <span style="flex:0 0 auto;font:500 12.5px/1.5 'Inter Tight';color:var(--limeInk)">All on</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 20px;padding:15px 0;border-top:1px solid var(--hair)">
+                  <span style="flex:0 0 120px;font:500 12px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--ink);text-transform:uppercase">Debited from</span>
+                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">Your balance of a supported asset</span>
+                  <span style="flex:0 0 auto;display:flex;gap:6px;align-items:center">
+                    <img src="assets/logo-usdc.svg" alt="USDC" style="width:27px;height:27px;display:block">
+                    <img src="assets/logo-eth.svg" alt="ETH" style="width:27px;height:27px;display:block">
+                    <img src="assets/logo-weth.svg" alt="WETH" style="width:27px;height:27px;display:block">
+                  </span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 20px;padding:15px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+                  <span style="flex:0 0 120px;font:500 12px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--ink);text-transform:uppercase">Reserve</span>
+                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">Created via Dynamic once per owner, withdrawals to the owner only</span>
+                  <span style="flex:0 0 auto;font:500 12.5px/1.5 'Inter Tight';color:var(--limeInk)">Yours</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="doc-talking" style="margin:clamp(30px,3.6cqw,44px) 0 0;padding-top:clamp(26px,3cqw,34px);border-top:1px solid var(--hair)">
+              <div style="display:flex;gap:14px;align-items:baseline">
+                <span style="font:600 10.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--limeInk);flex:none;padding-top:4px">03</span>
+                <h2 style="margin:0;font:500 clamp(19px,2.6cqw,26px)/1.15 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Talking to your agent</h2>
+              </div>
+              <p style="margin:14px 0 0;max-width:58ch;font:400 13.5px/1.65 'Inter Tight';color:var(--muted)">There is no dashboard. Everything is said in the chat you already use.</p>
+              <div style="margin-top:18px;display:flex;flex-direction:column;gap:9px">
+                <div style="display:flex;gap:12px;align-items:baseline;padding:13px 15px;border:1px solid var(--line2);background:var(--hover)">
+                  <span style="font:600 12px/1.5 'Inter Tight';color:var(--limeInk);flex:none">&gt;</span>
+                  <span style="font:400 13.5px/1.55 'Inter Tight';color:var(--ink)">STAQ 10% of every buy, sell and send.</span>
+                </div>
+                <div style="display:flex;gap:12px;align-items:baseline;padding:13px 15px;border:1px solid var(--line2);background:var(--hover)">
+                  <span style="font:600 12px/1.5 'Inter Tight';color:var(--limeInk);flex:none">&gt;</span>
+                  <span style="font:400 13.5px/1.55 'Inter Tight';color:var(--ink)">What is my STAQ reserve balance?</span>
+                </div>
+                <div style="display:flex;gap:12px;align-items:baseline;padding:13px 15px;border:1px solid var(--line2);background:var(--hover)">
+                  <span style="font:600 12px/1.5 'Inter Tight';color:var(--limeInk);flex:none">&gt;</span>
+                  <span style="font:400 13.5px/1.55 'Inter Tight';color:var(--ink)">Pause STAQ until I say otherwise.</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="doc-faq" style="margin:clamp(30px,3.6cqw,44px) 0 0;padding-top:clamp(26px,3cqw,34px);border-top:1px solid var(--hair)">
+              <div style="display:flex;gap:14px;align-items:baseline;margin-bottom:18px">
+                <span style="font:600 10.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--limeInk);flex:none;padding-top:4px">04</span>
+                <h2 style="margin:0;font:500 clamp(19px,2.6cqw,26px)/1.15 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Frequently asked</h2>
+              </div>
+              <div style="border:1px solid var(--line2)">
+                <sc-for list="{{ faq }}" as="f" hint-placeholder-count="7">
+                  <div style="{{ f.row }}">
+                    <div style="font:500 14.5px/1.4 'Inter Tight';color:var(--ink)">{{ f.q }}</div>
+                    <p style="margin:8px 0 0;max-width:64ch;font:400 13.5px/1.65 'Inter Tight';color:var(--muted)">{{ f.a }}</p>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div id="doc-install" style="position:relative;overflow:hidden;margin:clamp(30px,3.6cqw,44px) 0 0;padding:clamp(24px,3cqw,34px);border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+              <div style="position:absolute;inset:0;background-image:repeating-conic-gradient(var(--dith) 0% 25%,transparent 0% 50%);background-size:4px 4px;opacity:.5;mask-image:radial-gradient(80% 130% at 90% 40%,#000,transparent 70%);-webkit-mask-image:radial-gradient(80% 130% at 90% 40%,#000,transparent 70%);pointer-events:none"></div>
+              <div style="position:relative;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between">
+                <div>
+                  <div style="font:500 9.5px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase">05 · Install</div>
+                  <div style="margin-top:12px;max-width:24ch;font:500 clamp(18px,2.4cqw,24px)/1.2 'Inter Tight';letter-spacing:-0.025em;color:var(--ink)">Ready to give your agent one more ability?</div>
+                </div>
+                <span onClick="{{ goHow }}" style="{{ btnPrimary }}">Install STAQ</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- ================= ROADMAP ================= -->
+        <sc-if value="{{ isRoad }}" hint-placeholder-val="{{ false }}">
+        <div>
+          <div style="padding:clamp(22px,3.2cqw,40px) var(--pad) clamp(20px,2.6cqw,30px)">
+            <h1 style="margin:0;max-width:16ch;font:600 clamp(30px,5.6cqw,54px)/1.02 'Inter Tight';letter-spacing:-0.035em;color:var(--ink)">Reserve first. Chains next.</h1>
+            <p style="margin:18px 0 0;max-width:52ch;font:400 clamp(14.5px,1.5cqw,16.5px)/1.6 'Inter Tight';color:var(--muted)">Five phases, each with an exit condition. Nothing ships to mainnet until the phase before it is closed.</p>
+            <div style="margin-top:clamp(26px,3.4cqw,38px);border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow)">
+              <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:7px 12px;border-bottom:1px solid var(--hair);background:var(--hover)">
+                <span style="display:inline-flex;align-items:center;gap:9px;font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;color:var(--ink);text-transform:uppercase"><span style="display:block;width:6px;height:6px;background:var(--lime);animation:caret 1.4s step-end infinite"></span>Now building · Phase 2</span>
+                <span style="display:inline-flex;align-items:center;gap:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.12em;color:var(--dim);text-transform:uppercase">Target<span style="display:inline-flex;align-items:center;gap:5px"><img src="assets/logo-base.svg" alt="Base" style="height:11px;width:auto;display:block"><span style="font:600 10px/1 'Inter Tight';letter-spacing:normal;text-transform:none;color:var(--ink)">Base</span></span>V1</span>
+              </div>
+              <div style="padding:clamp(16px,2.2cqw,24px)">
+                <div style="display:flex;gap:5px">
+                  <div style="flex:1 1 0;min-width:0">
+                    <div style="height:8px;background:var(--limeInk)"></div>
+                    <div style="margin-top:10px;font:500 9px/1.3 'Inter Tight';letter-spacing:.14em;color:var(--dim);text-transform:uppercase">01 Reserve</div>
+                  </div>
+                  <div style="flex:1 1 0;min-width:0">
+                    <div style="height:8px;background:var(--lime)"></div>
+                    <div style="margin-top:10px;font:500 9px/1.3 'Inter Tight';letter-spacing:.14em;color:var(--ink);text-transform:uppercase">02 Engine</div>
+                  </div>
+                  <div style="flex:1 1 0;min-width:0">
+                    <div style="height:8px;border:1px solid var(--line2);box-sizing:border-box"></div>
+                    <div style="margin-top:10px;font:500 9px/1.3 'Inter Tight';letter-spacing:.14em;color:var(--dim);text-transform:uppercase">03 Ledger</div>
+                  </div>
+                  <div style="flex:1 1 0;min-width:0">
+                    <div style="height:8px;border:1px solid var(--line2);box-sizing:border-box"></div>
+                    <div style="margin-top:10px;font:500 9px/1.3 'Inter Tight';letter-spacing:.14em;color:var(--dim);text-transform:uppercase">04 Mainnet</div>
+                  </div>
+                  <div style="flex:1 1 0;min-width:0">
+                    <div style="height:8px;border:1px solid var(--line2);box-sizing:border-box"></div>
+                    <div style="margin-top:10px;font:500 9px/1.3 'Inter Tight';letter-spacing:.14em;color:var(--dim);text-transform:uppercase">05 Chains</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:clamp(18px,2.2cqw,24px);padding-top:16px;border-top:1px solid var(--hair)">
+                  <div><span style="font:600 20px/1 'Inter Tight';letter-spacing:-0.03em;color:var(--limeInk);font-variant-numeric:tabular-nums">1</span><span style="margin-left:8px;font:500 9.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">Phase closed</span></div>
+                  <div><span style="font:600 20px/1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink);font-variant-numeric:tabular-nums">4</span><span style="margin-left:8px;font:500 9.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">To go</span></div>
+                  <div><span style="font:600 20px/1 'Inter Tight';letter-spacing:-0.03em;color:var(--ink)">Phase 4</span><span style="margin-left:8px;font:500 9.5px/1 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">Before mainnet</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:0 var(--pad) clamp(26px,3.4cqw,44px)">
+            <div style="border-top:1px solid var(--line2)">
+              <sc-for list="{{ phases }}" as="p" hint-placeholder-count="5">
+                <div style="{{ p.row }}">
+                  <div style="flex:0 0 auto;font:600 clamp(30px,4.6cqw,52px)/0.9 'Inter Tight';letter-spacing:-0.05em;color:transparent;-webkit-text-stroke:1px var(--line2);font-variant-numeric:tabular-nums">{{ p.num }}</div>
+                  <div style="flex:1 1 min(170px,100%);min-width:0">
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span style="{{ p.dot }}"></span>
+                      <span style="font:600 11px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">{{ p.n }}</span>
+                    </div>
+                    <div style="margin-top:12px;font:500 clamp(18px,2.6cqw,26px)/1.14 'Inter Tight';letter-spacing:-0.025em;color:var(--ink)">{{ p.title }}</div>
+                    <div style="margin-top:10px;font:500 10px/1 'Inter Tight';letter-spacing:.16em;text-transform:uppercase;color:var(--dim)">{{ p.status }}</div>
+                  </div>
+                  <div style="flex:1.3 1 min(240px,100%);min-width:0">
+                    <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase;margin-bottom:12px">{{ p.verb }}</div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px">
+                      <sc-for list="{{ p.items }}" as="it" hint-placeholder-count="5">
+                        <span style="{{ chip }}">{{ it }}</span>
+                      </sc-for>
+                    </div>
+                  </div>
+                  <div style="flex:1 1 min(200px,100%);min-width:0">
+                    <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--limeInk);text-transform:uppercase;margin-bottom:12px">Exit</div>
+                    <p style="margin:0;font:400 13px/1.6 'Inter Tight';color:var(--muted)">{{ p.exit }}</p>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="margin-top:clamp(26px,3.4cqw,44px)">
+              <div style="font:500 10.5px/1 'Inter Tight';letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin-bottom:18px">Phase 5 · chain targets</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+                <sc-for list="{{ chains }}" as="c" hint-placeholder-count="3">
+                  <div style="border:1px solid var(--panelEdge);background-color:var(--panel);background-image:var(--panelImg);background-size:2px 2px;backdrop-filter:var(--panelBlur);box-shadow:var(--panelShadow);padding:clamp(16px,2cqw,22px);transition:transform .2s cubic-bezier(.2,.8,.2,1);animation:blockIn both;animation-timeline:view();animation-range:entry 0% entry 34%" style-hover="transform:translateY(-3px)">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between">
+                      <div style="font:600 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--limeInk)">{{ c.idx }}</div>
+                      <img src="{{ c.icon }}" alt="{{ c.name }}" style="width:36px;height:36px;border-radius:999px;display:block">
+                    </div>
+                    <div style="margin-top:13px;font:500 17px/1.2 'Inter Tight';letter-spacing:-0.02em;color:var(--ink)">{{ c.name }}</div>
+                    <p style="margin:12px 0 0;font:400 13px/1.6 'Inter Tight';color:var(--muted)">{{ c.note }}</p>
+                    <div style="margin-top:14px;font:500 10px/1 'Inter Tight';letter-spacing:.16em;color:var(--dim);text-transform:uppercase">{{ c.tag }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- FOOTER -->
+        <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:space-between;padding:28px var(--pad);border-top:1px solid var(--hair)">
+          <div>
+            <div style="display:flex;align-items:center;gap:9px">
+              <span style="display:block;width:8px;height:8px;background:var(--lime);flex:none"></span>
+              <span style="font:600 14px/1.2 'Inter Tight';color:var(--ink)">All systems operational</span>
+            </div>
+            <p style="margin:10px 0 0;font:400 13px/1.5 'Inter Tight';color:var(--dim)">The allocation layer for onchain agents.</p>
+            <div style="display:flex;gap:8px;margin-top:16px">
+              <a href="https://x.com/agentSTAQ" target="_blank" rel="noopener noreferrer" aria-label="X" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+              <a href="https://github.com/Agentstaq" target="_blank" rel="noopener noreferrer" aria-label="GitHub" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.089-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.775.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+              <a href="mailto:agentstaq01@gmail.com" aria-label="Email" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg></a>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div style="font:500 10px/1 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Built on</div>
+            <span style="display:inline-flex;align-items:center;gap:7px;margin-top:10px"><img src="assets/logo-base.svg" alt="Base" style="height:15px;width:auto;display:block"><span style="font:600 14px/1 'Inter Tight';color:var(--ink)">Base</span></span>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1400,&quot;height&quot;:900},&quot;ditherDensity&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:1.6,&quot;min&quot;:0,&quot;max&quot;:1.6,&quot;step&quot;:0.1,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Mosaic&quot;},&quot;panelSurface&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;screen&quot;,&quot;frosted&quot;,&quot;solid&quot;],&quot;default&quot;:&quot;screen&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Panels&quot;}}">
+class Component extends DCLogic {
+  state = { page: 'home', mobile: typeof window !== 'undefined' && window.innerWidth < 760, light: true, docSection: 0, tocOpen: false };
+
+  componentDidMount() {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    this.mobileQuery = window.matchMedia('(max-width: 760px)');
+    this.onMobileChange = (e) => this.setState({ mobile: e.matches });
+    this.mobileQuery.addEventListener('change', this.onMobileChange);
+  }
+
+  componentWillUnmount() {
+    if (this.mobileQuery) this.mobileQuery.removeEventListener('change', this.onMobileChange);
+  }
+
+  coverRef = React.createRef();
+
+  torchMove = (e) => {
+    const cover = this.coverRef.current;
+    if (!cover) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    cover.style.setProperty('--mx', (e.clientX - b.left) + 'px');
+    cover.style.setProperty('--my', (e.clientY - b.top) + 'px');
+  };
+
+  torchOut = () => {
+    const cover = this.coverRef.current;
+    if (!cover) return;
+    cover.style.setProperty('--mx', '-999px');
+    cover.style.setProperty('--my', '-999px');
+  };
+
+  scrollToDoc = (i, id) => {
+    this.setState({ docSection: i });
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const targetY = el.getBoundingClientRect().top + window.pageYOffset - 88;
+    const startY = window.pageYOffset;
+    const dist = targetY - startY;
+    const dur = 480;
+    const t0 = Date.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 3);
+    const step = () => {
+      const p = Math.min(1, (Date.now() - t0) / dur);
+      window.scrollTo(0, startY + dist * ease(p));
+      if (p < 1) setTimeout(step, 16);
+    };
+    step();
+  };
+
+  surface(light) {
+    const mode = this.props.panelSurface ?? 'screen';
+    const sheet = light ? '245,247,242' : '8,11,8';
+    const edge = light ? 'rgba(8,11,8,.30)' : 'rgba(245,247,242,.26)';
+    const lift = light
+      ? '0 1px 0 rgba(255,255,255,.55) inset, 0 10px 30px rgba(8,11,8,.10)'
+      : '0 1px 0 rgba(245,247,242,.10) inset, 0 10px 30px rgba(0,0,0,.45)';
+    if (mode === 'solid') {
+      return { '--panel': 'var(--bg)', '--panelImg': 'none', '--panelBlur': 'none',
+               '--panelEdge': 'var(--ink)', '--panelShadow': 'none' };
+    }
+    if (mode === 'frosted') {
+      return { '--panel': 'rgba(' + sheet + ',.62)', '--panelImg': 'none',
+               '--panelBlur': 'blur(16px) saturate(1.15)',
+               '--panelEdge': edge, '--panelShadow': lift };
+    }
+    // screen-door: quantized translucency, no blur — keeps the dither crisp
+    return {
+      '--panel': 'rgba(' + sheet + ',.78)',
+      '--panelImg': 'repeating-conic-gradient(rgba(' + sheet + ',1) 0% 25%, rgba(' + sheet + ',0) 0% 50%)',
+      '--panelBlur': 'none',
+      '--panelEdge': edge,
+      '--panelShadow': lift
+    };
+  }
+
+  palette(light) {
+    const d = this.props.ditherDensity ?? 1;
+    return light ? {
+      '--bg': '#FAF4E6', '--bgDim': '#8D948A', '--ink': '#080B08', '--muted': '#3F463E', '--dim': '#4F564D',
+      '--line2': '#B0AB96', '--line': '#E3DECE', '--hair': 'rgba(8,11,8,.055)', '--hover': '#F2ECDC', '--navbg': 'rgba(250,244,230,.9)',
+      '--lime': '#A4FF00', '--limeInk': '#3F6200', '--onlime': '#080B08',
+      '--dith': '#080B08', '--dOp': 1 * d,
+      '--plate': '#080B08', '--platePad': '6px 10px', '--platePadLg': '14px 20px'
+    } : {
+      '--bg': '#080B08', '--bgDim': '#5A625A', '--ink': '#F5F7F2', '--muted': '#B8C0B4', '--dim': '#8A9288',
+      '--line2': '#3A423A', '--line': '#1A201A', '--hair': 'rgba(245,247,242,.055)', '--hover': '#0D110D', '--navbg': 'rgba(8,11,8,.9)',
+      '--lime': '#A4FF00', '--limeInk': '#A4FF00', '--onlime': '#080B08',
+      '--dith': '#F5F7F2', '--dOp': 0.55 * d,
+      '--plate': 'transparent', '--platePad': '0', '--platePadLg': '0'
+    };
+  }
+
+  tab(active) {
+    return {
+      padding: '7px 13px',
+      background: active ? '#A4FF00' : 'transparent',
+      color: active ? '#080B08' : '#B8C0B4',
+      border: '1px solid ' + (active ? '#A4FF00' : '#1A201A'),
+      font: "500 12px/1 'Inter Tight', system-ui, sans-serif",
+      cursor: 'pointer', borderRadius: 0
+    };
+  }
+
+  menu(active) {
+    return {
+      padding: '7px 12px',
+      color: active ? 'var(--ink)' : 'var(--muted)',
+      borderBottom: '2px solid ' + (active ? 'var(--lime)' : 'transparent'),
+      font: (active ? 500 : 400) + " 13px/1.3 'Inter Tight', system-ui, sans-serif",
+      cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap',
+      transition: 'color .18s ease'
+    };
+  }
+
+  renderVals() {
+    const p = this.state.page, m = this.state.mobile, light = this.state.light, docSection = this.state.docSection;
+    const set = (page) => () => this.setState({ page });
+    const pad = 'clamp(16px,2.6cqw,34px)';
+
+    const btnBase = {
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      padding: '15px 28px', borderRadius: '999px',
+      font: "600 13.5px/1.2 'Inter Tight', system-ui, sans-serif",
+      letterSpacing: '.01em', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap',
+      transition: 'transform .16s cubic-bezier(.2,.8,.2,1), border-color .18s ease'
+    };
+    const btnPrimary = Object.assign({}, btnBase, {
+      background: 'var(--lime)', color: 'var(--onlime)'
+    });
+    const btnGhost = Object.assign({}, btnBase, {
+      background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line2)'
+    });
+
+    const chip = {
+      display: 'block', padding: '8px 13px', border: '1px solid var(--line2)',
+      font: "400 12px/1.4 'Inter Tight', system-ui, sans-serif", color: 'var(--ink)', whiteSpace: 'nowrap'
+    };
+    const chipOn = {
+      display: 'block', padding: '8px 13px', border: '1px solid var(--ink)',
+      background: 'var(--lime)', color: 'var(--onlime)', whiteSpace: 'nowrap',
+      font: "600 12px/1.4 'Inter Tight', system-ui, sans-serif", letterSpacing: '.04em'
+    };
+
+    const revealScroll = {
+      animation: 'blockIn both',
+      animationTimeline: 'view()',
+      animationRange: 'entry 0% entry 38%'
+    };
+    const section = Object.assign({
+      padding: 'clamp(30px,4cqw,56px) ' + pad, borderTop: '1px solid var(--hair)'
+    }, revealScroll);
+    const sectionAlt = Object.assign({}, section, { background: 'var(--hover)' });
+
+    const reveal = (i) => ({
+      animation: 'rowIn both', animationTimeline: 'view()',
+      animationRange: 'entry 0% entry 35%'
+    });
+    const listRow = (i, extra) => Object.assign({
+      display: 'flex', flexWrap: 'wrap', gap: '12px',
+      borderTop: i === 0 ? 'none' : '1px solid var(--hair)',
+      background: i % 2 ? 'transparent' : 'var(--hover)'
+    }, extra, reveal(i));
+
+    const files = { home: 'INDEX.EXE', how: 'HOWITWORKS.EXE', sec: 'SECURITY.EXE', docs: 'DOCS.EXE', road: 'ROADMAP.EXE' };
+
+    return {
+      isHome: p === 'home', isHow: p === 'how', isSec: p === 'sec', isDocs: p === 'docs', isRoad: p === 'road',
+      goHome: set('home'), goHow: set('how'), goSec: set('sec'), goDocs: set('docs'), goRoad: set('road'),
+      tabHome: this.tab(p === 'home'), tabHow: this.tab(p === 'how'), tabSec: this.tab(p === 'sec'),
+      tabDocs: this.tab(p === 'docs'), tabRoad: this.tab(p === 'road'),
+      mHome: this.menu(p === 'home'), mHow: this.menu(p === 'how'), mSec: this.menu(p === 'sec'),
+      mDocs: this.menu(p === 'docs'), mRoad: this.menu(p === 'road'),
+      toggleTheme: () => this.setState({ light: !light }),
+      themeToggle: {
+        position: 'relative', display: 'inline-flex', alignItems: 'center', flex: 'none',
+        width: '38px', height: '21px', padding: '2px', boxSizing: 'border-box',
+        background: light ? '#DADED2' : '#1A201A', border: '1px solid var(--line2)',
+        borderRadius: '999px', cursor: 'pointer', transition: 'background .18s ease'
+      },
+      themeKnob: {
+        display: 'block', width: '15px', height: '15px', borderRadius: '999px',
+        background: 'var(--lime)',
+        transform: light ? 'translateX(0)' : 'translateX(17px)',
+        transition: 'transform .18s cubic-bezier(.2,.8,.2,1)'
+      },
+      coverRef: this.coverRef,
+      torchMove: this.torchMove,
+      torchOut: this.torchOut,
+      wordWrap: {
+        position: 'relative',
+        padding: 'clamp(24px,3.4cqw,60px) 0 clamp(10px,2.4cqw,30px)',
+        borderTop: '1px solid var(--hair)',
+        overflow: 'hidden'
+      },
+      wordBase: {
+        margin: 0,
+        font: "600 38.4cqw/0.88 'Inter Tight', system-ui, sans-serif",
+        letterSpacing: '-0.055em',
+        textAlign: 'center',
+        color: light ? '#EFE7D4' : '#151A12',
+        userSelect: 'none'
+      },
+      wordLime: {
+        position: 'absolute',
+        top: 'clamp(24px,3.4cqw,60px)', left: 0, right: 0,
+        font: "600 38.4cqw/0.88 'Inter Tight', system-ui, sans-serif",
+        letterSpacing: '-0.055em',
+        textAlign: 'center',
+        color: 'transparent',
+        backgroundImage: 'linear-gradient(100deg, rgba(164,255,0,0) 0%, rgba(164,255,0,.55) 34%, #A4FF00 46%, #A4FF00 54%, rgba(164,255,0,.55) 66%, rgba(164,255,0,0) 100%)',
+        backgroundSize: '230% 100%',
+        backgroundRepeat: 'no-repeat',
+        WebkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+        animation: 'wordGlint 3.2s ease-in-out infinite',
+        pointerEvents: 'none',
+        userSelect: 'none'
+      },
+      logoNavInk: { height: '22px', width: 'auto', display: light ? 'block' : 'none' },
+      logoNavPaper: { height: '22px', width: 'auto', display: light ? 'none' : 'block' },
+      logoCtaInk: { height: 'clamp(30px,4.2cqw,46px)', width: 'auto', display: light ? 'block' : 'none' },
+      logoCtaPaper: { height: 'clamp(30px,4.2cqw,46px)', width: 'auto', display: light ? 'none' : 'block' },
+      winFile: files[p],
+      objCount: { home: 34, how: 18, sec: 21, docs: 26, road: 29 }[p],
+
+      frameStyle: Object.assign({
+        position: 'relative',
+        width: '100%',
+        flex: '1',
+        display: 'flex',
+        flexDirection: 'column',
+        containerType: 'inline-size',
+        background: 'var(--bg)',
+        overflow: 'clip',
+        paddingTop: 0,
+        '--pad': pad
+      }, this.palette(light), this.surface(light)),
+
+      heroEdgeL: {
+        position: 'absolute', top: 0, left: 0, width: '46%', height: '900px',
+        backgroundImage: 'url(assets/field-lime-edge.svg)',
+        backgroundSize: 'auto', backgroundPosition: 'left top', backgroundRepeat: 'no-repeat',
+        opacity: 'var(--dOp)',
+        animation: 'ditherDrift 180s ease-in-out infinite alternate, fieldPulse 26s ease-in-out infinite',
+        pointerEvents: 'none'
+      },
+      heroEdgeLGlow: {
+        position: 'absolute', top: 0, left: 0, width: '46%', height: '900px',
+        backgroundImage: 'url(assets/field-lime-edge.svg)',
+        backgroundSize: 'auto', backgroundPosition: 'left top', backgroundRepeat: 'no-repeat',
+        WebkitMaskImage: 'linear-gradient(100deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 34%, rgba(0,0,0,.95) 46%, rgba(0,0,0,.95) 54%, rgba(0,0,0,0) 66%, rgba(0,0,0,0) 100%)',
+        maskImage: 'linear-gradient(100deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 34%, rgba(0,0,0,.95) 46%, rgba(0,0,0,.95) 54%, rgba(0,0,0,0) 66%, rgba(0,0,0,0) 100%)',
+        WebkitMaskSize: '300% 100%', maskSize: '300% 100%',
+        WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
+        filter: 'brightness(2.8) saturate(1.3)',
+        opacity: 'var(--dOp)',
+        mixBlendMode: 'screen',
+        animation: 'sweepBand 9s ease-in-out infinite',
+        pointerEvents: 'none'
+      },
+      heroEdgeR: {
+        position: 'absolute', top: 0, right: 0, width: '46%', height: '900px',
+        backgroundImage: 'url(assets/field-lime-edge.svg)',
+        backgroundSize: 'auto', backgroundPosition: 'left top', backgroundRepeat: 'no-repeat',
+        transform: 'scaleX(-1)',
+        opacity: 'var(--dOp)',
+        animation: 'ditherDrift 210s ease-in-out infinite alternate, fieldPulse 31s ease-in-out infinite',
+        pointerEvents: 'none'
+      },
+      heroEdgeRGlow: {
+        position: 'absolute', top: 0, right: 0, width: '46%', height: '900px',
+        backgroundImage: 'url(assets/field-lime-edge.svg)',
+        backgroundSize: 'auto', backgroundPosition: 'left top', backgroundRepeat: 'no-repeat',
+        transform: 'scaleX(-1)',
+        WebkitMaskImage: 'linear-gradient(100deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 34%, rgba(0,0,0,.95) 46%, rgba(0,0,0,.95) 54%, rgba(0,0,0,0) 66%, rgba(0,0,0,0) 100%)',
+        maskImage: 'linear-gradient(100deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 34%, rgba(0,0,0,.95) 46%, rgba(0,0,0,.95) 54%, rgba(0,0,0,0) 66%, rgba(0,0,0,0) 100%)',
+        WebkitMaskSize: '300% 100%', maskSize: '300% 100%',
+        WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
+        filter: 'brightness(2.8) saturate(1.3)',
+        opacity: 'var(--dOp)',
+        mixBlendMode: 'screen',
+        animation: 'sweepBand 9s ease-in-out infinite',
+        animationDelay: '.4s',
+        pointerEvents: 'none'
+      },
+      heroCover: {
+        position: 'absolute', top: 0, left: 0, right: 0, height: '900px',
+        background: 'radial-gradient(circle at var(--mx, -999px) var(--my, -999px), rgba(0,0,0,0) 0px, rgba(0,0,0,0) var(--r1, 120px), var(--bg) var(--r2, 250px))',
+        transition: 'opacity .45s ease',
+        pointerEvents: 'none'
+      },
+      heroPanel: {
+        position: 'relative',
+        textAlign: 'center',
+        maxWidth: '940px',
+        margin: '0 auto',
+        padding: m ? '10px 0 0' : 'clamp(14px,2.4cqw,40px) 0 0',
+        animation: 'heroIn .7s cubic-bezier(.16,1,.3,1) both'
+      },
+      heroLedger: {
+        position: 'relative',
+        marginTop: m ? '26px' : 'clamp(34px,4.4cqw,64px)',
+        marginLeft: 'auto', marginRight: 'auto',
+        backgroundColor: 'var(--panel)', backgroundImage: 'var(--panelImg)', backgroundSize: '2px 2px',
+        backdropFilter: 'var(--panelBlur)', boxShadow: 'var(--panelShadow)',
+        border: '1px solid var(--panelEdge)',
+        maxWidth: m ? 'none' : '940px',
+        animation: 'heroIn .8s cubic-bezier(.16,1,.3,1) .22s both'
+      },
+
+      navLinks: {
+        display: m ? 'none' : 'flex', gap: '4px', alignItems: 'center'
+      },
+      navBurger: {
+        display: m ? 'flex' : 'none', flexDirection: 'column', gap: '5px',
+        padding: '8px 2px', cursor: 'pointer'
+      },
+
+      winStyle: {
+        position: 'relative', zIndex: 5,
+        width: '100%',
+        background: 'var(--bg)'
+      },
+
+      installChip: {
+        padding: '10px 18px', borderRadius: '999px', background: 'var(--lime)', color: 'var(--onlime)',
+        font: "600 12px/1.2 'Inter Tight', system-ui, sans-serif",
+        letterSpacing: '.02em', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap',
+        flex: 'none',
+        transition: 'transform .14s cubic-bezier(.2,.8,.2,1)'
+      },
+
+      btnPrimary, btnGhost, chip, chipOn, section, sectionAlt,
+      btnBlock: Object.assign({}, btnPrimary, { width: '100%' }),
+      tocCollapsed: !m && !this.state.tocOpen,
+      tocExpanded: m || this.state.tocOpen,
+      showTocClose: !m,
+      toggleToc: () => this.setState({ tocOpen: !this.state.tocOpen }),
+      tocPane: {
+        flex: (!m && !this.state.tocOpen) ? '0 0 auto' : '1 1 190px',
+        maxWidth: m ? 'none' : (this.state.tocOpen ? '250px' : 'none'),
+        minWidth: m ? '0' : (this.state.tocOpen ? '170px' : '0'),
+        width: m ? '100%' : 'auto',
+        padding: (!m && !this.state.tocOpen) ? 'clamp(20px,2.8cqw,34px) 0 clamp(16px,2cqw,24px) ' + pad : 'clamp(20px,2.8cqw,34px) ' + (m ? pad : '0') + ' clamp(16px,2cqw,24px) ' + pad,
+        borderBottom: m ? '1px dashed var(--line2)' : 'none'
+      },
+      tocToggleBtn: {
+        display: 'inline-flex', flexDirection: 'column', gap: '5px', alignItems: 'center',
+        padding: '11px 10px', border: '1px solid var(--line2)', background: 'var(--hover)',
+        cursor: 'pointer'
+      },
+      tocToggleLine: { display: 'block', width: '15px', height: '1px', background: 'var(--ink)' },
+      tocCloseBtn: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: '20px', height: '20px', cursor: 'pointer', color: 'var(--dim)',
+        font: "400 13px/1 'Inter Tight', system-ui, sans-serif"
+      },
+      docPane: {
+        flex: '1 1 min(400px,100%)', minWidth: 0,
+        padding: 'clamp(20px,2.8cqw,34px) ' + pad,
+        borderLeft: m ? 'none' : '1px dashed var(--line2)'
+      },
+
+      secHead: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' },
+      secNum: { font: "600 10.5px/1 'Inter Tight', system-ui, sans-serif", letterSpacing: '.16em', color: 'var(--limeInk)' },
+      secName: { font: "500 10.5px/1 'Inter Tight', system-ui, sans-serif", letterSpacing: '.2em', color: 'var(--dim)', textTransform: 'uppercase' },
+      secRule: { flex: 1, height: '1px', backgroundImage: 'linear-gradient(90deg, var(--hair), transparent)' },
+
+      trace: [
+        { label: 'Transaction settles in full', val: '$200.00', dim: true },
+        { label: 'Your rule · 10% of value', val: '$20.00', lime: true },
+        { label: 'Debited · USDC balance', val: '−$20.00' }
+      ].map(t => ({
+        label: t.label, val: t.val,
+        labelStyle: {
+          font: (t.lime ? 600 : 400) + " 12px/1.35 'Inter Tight', system-ui, sans-serif",
+          letterSpacing: '.1em', textTransform: 'uppercase',
+          color: t.lime ? 'var(--limeInk)' : 'var(--dim)'
+        },
+        valStyle: {
+          font: "600 13.5px/1.2 'Inter Tight', system-ui, sans-serif",
+          fontVariantNumeric: 'tabular-nums',
+          color: t.lime ? 'var(--limeInk)' : (t.dim ? 'var(--dim)' : 'var(--ink)')
+        }
+      })),
+
+      verbs: ['Buy', 'Sell', 'Send', 'Spend', 'Trade', 'STAQ'].map((label, i) => ({
+        label,
+        style: Object.assign({
+          transition: 'transform .18s cubic-bezier(.2,.8,.2,1)',
+          animation: 'blockIn both',
+          animationTimeline: 'view()',
+          animationRange: 'entry ' + (2 + i * 4) + '% entry ' + (30 + i * 4) + '%'
+        }, i === 5 ? {
+          padding: '10px 18px', background: 'var(--lime)', color: 'var(--onlime)',
+          border: '1px solid var(--ink)',
+          font: "600 clamp(18px,2.8cqw,28px)/1 'Inter Tight', system-ui, sans-serif",
+          letterSpacing: '-0.01em'
+        } : {
+          padding: '10px 18px', border: '1px dashed var(--line2)', color: 'var(--dim)',
+          font: "400 clamp(18px,2.8cqw,28px)/1 'Inter Tight', system-ui, sans-serif",
+          letterSpacing: '-0.01em'
+        })
+      })),
+
+      cards: [
+        { n: '01', title: 'Set your rule', body: 'Size your allocation against transaction value, and choose which transaction types count.', chip: '10% of every buy, sell and send' },
+        { n: '02', title: 'Keep using your agent', body: 'Nothing changes. Your agent signs and executes exactly as it did before.', chip: '“Buy $200 of ETH.”' },
+        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, ETH or WETH on Base) into your own reserve, held via Dynamic and earning yield through Morpho.', chip: 'USDC −$20.00 → reserve' }
+      ],
+
+      installSteps: [
+        { n: '01', t: 'Copy the skill link.' },
+        { n: '02', t: 'Paste it into Bankr to install the skill.' },
+        { n: '03', t: 'Tell your agent: “Enable STAQ. 10% of every buy, sell and send.”' }
+      ],
+
+      fails: [
+        { q: 'The transaction fails', a: 'NO STAQ.' },
+        { q: 'The price can’t be verified', a: 'NO STAQ.' },
+        { q: 'Not enough supported balance', a: 'NO STAQ.' },
+        { q: 'The STAQ service is unavailable', a: 'NO STAQ.' },
+        { q: 'A duplicate allocation is attempted', a: 'REJECTED.' }
+      ].map((f, i) => ({ q: f.q, a: f.a, row: listRow(i, { padding: '15px 18px', justifyContent: 'space-between', alignItems: 'baseline' }) })),
+
+      trust: [
+        { k: 'Automatic', v: 'Set your rule once. Your agent handles the rest. Transactions settle untouched.' },
+        { k: 'Non-custodial', v: 'STAQ holds no private key and no Bankr API key. Your own agent signs.' },
+        { k: 'Yours', v: 'The reserve belongs to you and can be claimed directly by you.' }
+      ],
+
+      steps: [
+        { n: '01', title: 'Install STAQ', body: 'Copy the skill link and paste it into Bankr. One-time install, no keys handed over.', meta: 'Skill link · Bankr' },
+        { n: '02', title: 'Confirm your rule', body: 'Your agent reads the rule back to you before anything is armed.', meta: '10% · buy · sell · send' },
+        { n: '03', title: 'Your agent transacts', body: 'Your agent signs and executes exactly as it always has. The transaction itself is never touched. It settles in full.', meta: 'Your agent is the only signer' },
+        { n: '04', title: 'STAQ verifies', body: 'Success, sender, chain, transaction type, value, pricing and your supported-asset balance are all checked.', meta: 'Fail-closed at every step' },
+        { n: '05', title: 'Allocation sized', body: 'The allocation is calculated from your rule against the verified transaction value.', meta: 'One source transaction · one allocation' },
+        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, ETH or WETH on Base) into your own reserve, held via Dynamic and earning yield through Morpho.', meta: 'Silent by design' }
+      ].map((s, i) => Object.assign({}, s, {
+        row: Object.assign({
+          display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
+          gap: 'clamp(12px,2.4cqw,40px)',
+          padding: 'clamp(20px,2.6cqw,30px) 0',
+          borderTop: i === 0 ? 'none' : '1px solid var(--hair)'
+        }, reveal(i))
+      })),
+
+      chain: [
+        { label: 'Your agent', note: 'Holds the key · signs' },
+        { label: 'Transaction', note: 'Executes onchain · settles in full', base: true },
+        { label: 'STAQ', note: 'Verifies · sizes · instructs the debit' },
+        { label: 'Your reserve', note: 'Held via Dynamic · owner-only withdrawal' }
+      ],
+
+      allocFlow: [
+        { label: 'Your agent', body: 'Holds the key and signs. Nothing about this changes.', value: '', caption: 'Signs', lit: false },
+        { label: 'Transaction', body: 'Executes onchain on Base and settles in full. STAQ never touches it.', value: '$200.00', caption: 'Verified', lit: false },
+        { label: 'STAQ', body: 'Verifies success, sender, chain, type, value and balance, then sizes the allocation from your rule.', value: '10%', caption: 'Instructs the debit', lit: true },
+        { label: 'Your agent', body: 'Executes the transfer for the sized allocation.', value: '−$20.00', caption: 'Routes to reserve', lit: true },
+        { label: 'Dynamic', body: 'Holds your reserve. Owner-only withdrawal, STAQ never touches it.', value: '+$20.00', caption: 'Reserve created', lit: true, icon: 'assets/logo-dynamic.svg' },
+        { label: 'Morpho', body: 'Deposits into an approved vault from a fixed allowlist, never an arbitrary one.', value: 'Earning', caption: 'Yield accrues', lit: true, icon: 'assets/logo-morpho.svg' }
+      ].map((s, i, arr) => ({
+        label: s.label, body: s.body, caption: s.caption, icon: s.icon || false,
+        value: s.value || false,
+        row: {
+          position: 'relative', display: 'flex', gap: '14px',
+          padding: i === 0 ? '0 0 22px' : (i === arr.length - 1 ? '22px 0 0' : '22px 0')
+        },
+        dot: {
+          display: 'block', flex: 'none', marginTop: '5px', width: '9px', height: '9px', borderRadius: '999px',
+          background: s.lit ? 'var(--lime)' : 'var(--bg)',
+          border: '1px solid ' + (s.lit ? 'var(--lime)' : 'var(--line2)')
+        },
+        valStyle: {
+          flex: 'none', font: "600 15px/1.3 'Inter Tight', system-ui, sans-serif",
+          fontVariantNumeric: 'tabular-nums',
+          color: s.lit ? 'var(--limeInk)' : 'var(--ink)'
+        }
+      })),
+
+      tech: [
+        'The user’s agent is the signer.',
+        'STAQ has no private key.',
+        'STAQ has no Bankr API key.',
+        'STAQ Hub never receives the Dynamic signing credential.',
+        'Reserve withdrawals go only to the owner.',
+        'An allocation reference prevents duplicate use.'
+      ].map((text, i) => ({ text, row: listRow(i, { padding: '13px 16px', gap: '11px', alignItems: 'baseline', flexWrap: 'nowrap' }) })),
+
+      never: ['Risk-free', 'Guaranteed returns', 'Impossible to compromise', 'Silent bridging or swapping'],
+
+      toc: [
+        { label: 'Overview', id: 'doc-overview' },
+        { label: 'The allocation path', id: 'doc-allocation' },
+        { label: 'Rule parameters', id: 'doc-rules' },
+        { label: 'Talking to your agent', id: 'doc-talking' },
+        { label: 'Frequently asked', id: 'doc-faq' },
+        { label: 'Install', id: 'doc-install' }
+      ].map((t, i) => ({
+        label: t.label,
+        onClick: () => this.scrollToDoc(i, t.id),
+        style: {
+          padding: '9px 0 9px 13px',
+          font: (docSection === i ? '500' : '400') + " 13px/1.35 'Inter Tight', system-ui, sans-serif",
+          color: docSection === i ? 'var(--ink)' : 'var(--dim)',
+          borderLeft: '1px solid ' + (docSection === i ? 'var(--lime)' : 'var(--hair)'),
+          cursor: 'pointer',
+          transition: 'color .18s ease'
+        }
+      })),
+
+      faq: [
+        { q: 'Does STAQ hold my funds?', a: 'No. Allocations go into your own reserve.' },
+        { q: 'Does STAQ have my private key?', a: 'No. Your agent signs every transaction.' },
+        { q: 'What transactions can STAQ use?', a: 'V1 supports buy, sell and send on Base.' },
+        { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your balance of a supported asset: USDC, ETH or WETH on Base.' },
+        { q: 'Does my reserve earn yield?', a: 'Yes. Your reserve is held via Dynamic and routed into an approved Morpho vault. STAQ picks from a fixed allowlist, never an arbitrary vault.' },
+        { q: 'What if a transaction fails?', a: 'No allocation happens. There is no queue and no debt.' },
+        { q: 'Can I see my reserve on this site?', a: 'No. There is nothing to log into here. Ask your agent for your reserve balance.' },
+        { q: 'Can I disable STAQ?', a: 'Yes, at any time. Your reserve is still yours.' }
+      ].map((f, i) => Object.assign({}, f, { row: listRow(i, { padding: '16px 18px', flexDirection: 'column', flexWrap: 'nowrap', gap: 0 }) })),
+
+      phases: [
+        { n: 'Phase 1', title: 'Reserve foundations', status: 'Complete', verb: 'Build and test', done: true, items: ['SKILL.md scaffold', 'Dynamic Server Wallet integration', 'Per-user credential provisioning POC', 'STAQ Hub API skeleton', 'Reserve creation POC'], exit: 'A Bankr user gets a unique Dynamic reserve, with zero signing credential ever touching STAQ Hub.' },
+        { n: 'Phase 2', title: 'Core engine, API and skill', status: 'In progress', verb: 'Build', current: true, items: ['Allocation engine', 'STAQ Hub API', 'Morpho vault integration', 'Bankr Skill scripts', 'Small-amount live test on Base'], exit: 'A real qualifying transaction produces a save into the Dynamic reserve and a Morpho deposit.' },
+        { n: 'Phase 3', title: 'Ledger and observability', status: 'Next', verb: 'Add', items: ['Ponder indexer', 'Allocation / history ledger', 'Summary endpoint', 'Missed-trigger watcher', 'Monitoring and alerts'], exit: 'STAQ is measurably triggering reliably in production.' },
+        { n: 'Phase 4', title: 'Mainnet', status: 'Planned', verb: 'Before launch', items: ['Bankr credential-boundary review', 'Production Dynamic wallet config', 'Morpho vault allowlist finalized', 'Production skill release', 'Deployment runbook'], exit: 'The credential-isolation model is verified in production and the runbook is signed off.' },
+        { n: 'Phase 5', title: 'Multi-chain expansion', status: 'Planned', verb: 'After Base', items: ['Robinhood Chain', 'Solana', 'Hyperliquid'], exit: 'Each chain ships behind its own adapter, on its own timeline.' }
+      ].map((ph, i) => Object.assign({}, ph, {
+        num: '0' + (i + 1),
+        row: listRow(i, { padding: 'clamp(20px,2.6cqw,30px) clamp(14px,2cqw,22px)', gap: 'clamp(12px,2.4cqw,36px)' }),
+        dot: {
+          display: 'block', width: '8px', height: '8px',
+          background: ph.current ? 'var(--lime)' : (ph.done ? 'var(--limeInk)' : 'transparent'),
+          border: '1px solid ' + (ph.current || ph.done ? 'var(--ink)' : 'var(--line2)')
+        }
+      })),
+
+      chains: [
+        { idx: '01', name: 'Robinhood Chain', icon: 'assets/chain-robinhood.svg', note: 'Same EVM-compatible setup: adapter plus USDG, WETH and ETH configuration.', tag: 'EVM · adapter only' },
+        { idx: '02', name: 'Solana', icon: 'assets/chain-solana.svg', note: 'New Anchor reserve and PDA implementation.', tag: 'New implementation' },
+        { idx: '03', name: 'Hyperliquid', icon: 'assets/chain-hyperliquid.svg', note: 'Research HyperEVM versus HyperCore before committing to an approach.', tag: 'Research first' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

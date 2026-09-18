@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "slug": "staq",
   "provider": "STAQ",
-  "providerUrl": "https://staq.bot",
+  "providerUrl": "https://agentstaq.xyz",
   "logo": "logo.svg",
   "demo": {
     "title": "staq.txt",

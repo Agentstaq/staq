@@ -58,3 +58,6 @@ contracts/lib/**/*.md
 contracts/cache/
 contracts/out/
 contracts/broadcast/
+
+# Operator wallet metadata and key shares. Secret.
+.dynamic-operator.json

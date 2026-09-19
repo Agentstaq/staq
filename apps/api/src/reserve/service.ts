@@ -14,7 +14,12 @@ import {
   type OperatorPolicy,
   type ReserveSigner,
 } from "@staq/reserve";
-import type { BaseAdapter } from "@staq/chains";
+import {
+  computeActivationRef,
+  NATIVE_TOKEN,
+  staqHubAbi,
+  type BaseAdapter,
+} from "@staq/chains";
 import type { Repos } from "../db/repos.ts";
 
 /**
@@ -29,6 +34,20 @@ import type { Repos } from "../db/repos.ts";
  *    why a compromise of this service cannot take anyone's savings: it holds no
  *    key that the reserve would obey for a withdrawal.
  */
+
+/** Just enough ERC-20 to grant the hub a one-unit allowance for activation. */
+const erc20ApproveAbi = [
+  {
+    type: "function",
+    name: "approve",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
 
 export const reserveAbi = [
   {
@@ -91,7 +110,23 @@ export interface ReserveServiceDeps {
   readonly signers: SignerFactory;
   readonly maxPerTxUsdMicros: bigint;
   readonly maxPerDayUsdMicros: bigint;
+  /** The hub's own floor, so activation can predict whether it would revert. */
+  readonly minGasBufferWei: bigint;
   readonly yieldTrigger: YieldTrigger;
+}
+
+/**
+ * One transaction the user's own wallet must send.
+ *
+ * Every step targets an address the skill pins: the hub, or a supported token.
+ * The agent is expected to check that before submitting, the same way it
+ * checks a save destination.
+ */
+export interface CallStep {
+  readonly to: Address;
+  readonly data: Hex;
+  readonly value: string;
+  readonly description: string;
 }
 
 export interface ClaimInstruction {
@@ -143,6 +178,99 @@ export class ReserveService {
         "call to it would do nothing. It is created by the first allocate() " +
         "call from the owner's wallet."
     );
+  }
+
+  /**
+   * The calls that deploy a user's reserve.
+   *
+   * Saving is a plain ERC-20 transfer, which moves tokens to the reserve
+   * address without deploying anything: the clone is created only inside
+   * `StaqHub._prepare`, reached from `allocate` and `allocateNative` alone. So
+   * a reserve can hold real money at an address with no contract, and every
+   * call to it silently does nothing. This is how a user gets out of that
+   * state, and there is no way to do it on their behalf: `_prepare` derives
+   * the reserve from `msg.sender`, so only the owner can deploy their own.
+   *
+   * Two shapes, because the cheap one is not always available:
+   *
+   *   - `allocateNative` is a single call and needs no approval, but the hub
+   *     requires the caller to still hold `minGasBuffer` afterwards, so that
+   *     saving ETH can never leave someone unable to pay for a transaction.
+   *   - otherwise, `approve` then `allocate` for one base unit of the token,
+   *     which has no balance floor at all.
+   *
+   * Neither can be redirected. The hub sends to `reserveOf(msg.sender)`, so
+   * the destination is not in the calldata.
+   */
+  async prepareActivation(input: {
+    wallet: Address;
+    token: Address;
+  }): Promise<{ reserve: Address; steps: readonly CallStep[] } | Skip> {
+    const hub = this.deps.adapter.hub;
+    if (!hub) return skip("invalid_request", "no hub configured");
+
+    const reserve = await this.deps.repos.findReserve(input.wallet);
+    if (!reserve) return skip("no_rule", "no reserve registered");
+
+    const code = await this.deps.adapter.client.getCode({
+      address: reserve.reserveAddress,
+    });
+    if (code !== undefined && code !== "0x") {
+      return skip("dust", "this reserve is already deployed; nothing to activate");
+    }
+
+    const ref = computeActivationRef(this.deps.adapter.chainId, input.wallet);
+    const balances = await this.deps.adapter.balances(input.wallet);
+    const native = balances.get(NATIVE_TOKEN) ?? 0n;
+
+    // Enough to satisfy the hub's floor after sending a wei and paying gas.
+    // The slack is deliberate: a caller who squeaks past the check here and
+    // fails it on chain has spent gas to learn nothing.
+    const nativeHeadroom = this.deps.minGasBufferWei + 100_000_000_000_000n; // + 0.0001 ETH
+
+    if (native >= nativeHeadroom) {
+      return {
+        reserve: reserve.reserveAddress,
+        steps: [
+          {
+            to: hub,
+            data: encodeFunctionData({
+              abi: staqHubAbi,
+              functionName: "allocateNative",
+              args: [ref],
+            }),
+            value: "1",
+            description: "deploy your reserve by saving one wei into it",
+          },
+        ],
+      };
+    }
+
+    return {
+      reserve: reserve.reserveAddress,
+      steps: [
+        {
+          to: input.token,
+          data: encodeFunctionData({
+            abi: erc20ApproveAbi,
+            functionName: "approve",
+            args: [hub, 1n],
+          }),
+          value: "0",
+          description: "allow STAQ to move one base unit of this token, and no more",
+        },
+        {
+          to: hub,
+          data: encodeFunctionData({
+            abi: staqHubAbi,
+            functionName: "allocate",
+            args: [input.token, 1n, ref],
+          }),
+          value: "0",
+          description: "deploy your reserve by saving one base unit into it",
+        },
+      ],
+    };
   }
 
   async depositIdle(input: {

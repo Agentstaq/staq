@@ -130,6 +130,7 @@ async function main() {
     signers,
     maxPerTxUsdMicros: config.maxPerTxUsdMicros,
     maxPerDayUsdMicros: config.maxPerDayUsdMicros,
+    minGasBufferWei: config.minGasBufferWei,
     yieldTrigger: { kind: "threshold", minIdleUsdMicros: config.yieldMinIdleUsdMicros },
   });
 

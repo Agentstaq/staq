@@ -91,6 +91,7 @@ async function main() {
       signers: new ReadOnlySignerFactory(),
       maxPerTxUsdMicros: config.maxPerTxUsdMicros,
       maxPerDayUsdMicros: config.maxPerDayUsdMicros,
+    minGasBufferWei: config.minGasBufferWei,
       yieldTrigger: DEFAULT_YIELD_TRIGGER,
     }),
   });

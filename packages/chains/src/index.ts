@@ -41,7 +41,20 @@ export interface ChainAdapter {
   ref(txHash: Hash): Hash;
 }
 
-/** Minimal StaqHub ABI: the reserve address derivation. */
+/**
+ * Minimal StaqHub ABI.
+ *
+ * `allocate` and `allocateNative` are here for activation, not for saving:
+ * saving is a plain transfer so that it works under Bankr's default security
+ * settings. These are the only calls that deploy a user's reserve clone, so a
+ * reserve that has only ever received transfers needs one of them before any
+ * call to it can do anything.
+ *
+ * Neither takes a destination. The hub sends to `reserveOf(msg.sender)`,
+ * derived on chain from the caller, so no calldata this service produces can
+ * point either of them at another address. That is the same property that
+ * makes `claim()` safe.
+ */
 export const staqHubAbi = [
   {
     type: "function",
@@ -49,6 +62,24 @@ export const staqHubAbi = [
     stateMutability: "view",
     inputs: [{ name: "owner", type: "address" }],
     outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "allocate",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+      { name: "ref", type: "bytes32" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "allocateNative",
+    stateMutability: "payable",
+    inputs: [{ name: "ref", type: "bytes32" }],
+    outputs: [],
   },
 ] as const;
 
@@ -172,6 +203,11 @@ export class BaseAdapter implements ChainAdapter {
    * local CREATE2 prediction that drifted from the deployed hub would point
    * savings at an address nobody controls.
    */
+  /** The deployed hub, for callers that must build a call to it. */
+  get hub(): Address | undefined {
+    return this.config.hubAddress;
+  }
+
   async reserveOf(wallet: Address): Promise<Address> {
     if (!this.config.hubAddress) throw new Error("hubAddress is not configured");
     return this.client.readContract({

@@ -40,6 +40,7 @@ function serviceWith(code: `0x${string}`) {
     signers: new ReadOnlySignerFactory(),
     maxPerTxUsdMicros: 1_000_000_000n,
     maxPerDayUsdMicros: 5_000_000_000n,
+    minGasBufferWei: 2_000_000_000_000_000n,
     yieldTrigger: { kind: "threshold", minIdleUsdMicros: 100_000n },
   });
 }
@@ -68,4 +69,72 @@ test("a deployed reserve is not blocked by the guard", async () => {
 
   // It may still skip for another reason, but never for this one.
   if (isSkip(result)) assert.notEqual(result.reason, "not_deployed");
+});
+
+function serviceForActivation(nativeBalance: bigint, code: `0x${string}` = "0x") {
+  return new ReserveService({
+    adapter: {
+      chainId: 8453,
+      hub: "0x85329369F9be75d43878495Ff033EA16ba2fb55C",
+      client: { getCode: async () => code, readContract: async () => 0n },
+      balances: async () =>
+        new Map([
+          [USDC, 200_000n],
+          ["0x0000000000000000000000000000000000000000", nativeBalance],
+        ]),
+      oracleAt: () => ({ usdValueOf: async () => 200_000n }),
+    } as never,
+    repos: {
+      findReserve: async () => ({
+        wallet: WALLET,
+        reserveAddress: RESERVE,
+        chainId: 8453,
+        custodyModel: "delegated" as const,
+      }),
+    } as never,
+    signers: new ReadOnlySignerFactory(),
+    maxPerTxUsdMicros: 1_000_000_000n,
+    maxPerDayUsdMicros: 5_000_000_000n,
+    minGasBufferWei: 2_000_000_000_000_000n,
+    yieldTrigger: { kind: "threshold", minIdleUsdMicros: 100_000n },
+  });
+}
+
+test("a funded wallet activates in one call, with no approval", async () => {
+  // Comfortably over the hub's 0.002 ETH floor.
+  const result = await serviceForActivation(10_000_000_000_000_000n).prepareActivation({
+    wallet: WALLET,
+    token: USDC,
+  });
+
+  assert.ok(!isSkip(result));
+  assert.equal(result.steps.length, 1);
+  assert.equal(result.steps[0]!.value, "1");
+  assert.equal(result.steps[0]!.to, "0x85329369F9be75d43878495Ff033EA16ba2fb55C");
+});
+
+test("a wallet below the hub's ETH floor gets the approve-and-allocate path", async () => {
+  // 0.0004 ETH: what the real agent wallet held. allocateNative would revert
+  // on GasBufferTooLow, having spent gas to find out.
+  const result = await serviceForActivation(400_000_000_000_000n).prepareActivation({
+    wallet: WALLET,
+    token: USDC,
+  });
+
+  assert.ok(!isSkip(result));
+  assert.equal(result.steps.length, 2);
+  assert.equal(result.steps[0]!.to, USDC, "first step approves the token");
+  assert.equal(result.steps[1]!.to, "0x85329369F9be75d43878495Ff033EA16ba2fb55C");
+  // The allowance is one base unit. An activation must never ask for more
+  // than it needs, least of all an unlimited approval.
+  assert.match(result.steps[0]!.data, /0{63}1$/);
+});
+
+test("activation is refused once the reserve is deployed", async () => {
+  const result = await serviceForActivation(10_000_000_000_000_000n, "0x6080604052").prepareActivation(
+    { wallet: WALLET, token: USDC }
+  );
+
+  assert.ok(isSkip(result));
+  assert.match(result.detail ?? "", /already deployed/);
 });

@@ -38,6 +38,9 @@ const quoteSchema = z
 
 const nonceSchema = z.object({ wallet: addressParam }).strict();
 
+/** Which token's allowance to use if activation needs the ERC-20 path. */
+const activateSchema = z.object({ token: addressParam }).strict();
+
 /**
  * Reserve actions carry a signed message rather than a session, so the
  * authority to move a user's savings always traces back to that user's key.
@@ -193,6 +196,13 @@ export function createApp(deps: AppDeps) {
               address: reserve.reserveAddress,
               custodyModel: reserve.custodyModel,
               chainId: reserve.chainId,
+              // The address exists before the contract does: it is a CREATE2
+              // prediction, and only an allocate() from the owner deploys the
+              // clone. Saving is a plain transfer, so a reserve can hold real
+              // money here while `deployed` is false, and every call to it
+              // would succeed and do nothing. Published so that state is
+              // visible rather than something a user discovers by claiming.
+              deployed: (await adapter.client.getCode({ address: reserve.reserveAddress })) !== "0x",
             }
           : null,
       })
@@ -388,6 +398,44 @@ export function createApp(deps: AppDeps) {
    * user's wallet. The contract pays `owner()` and takes no recipient argument,
    * so there is no field in this response that could redirect the money.
    */
+  /**
+   * The calls that deploy a reserve.
+   *
+   * Unauthenticated on purpose, and safe to be. Everything it returns is a
+   * call the *user's own wallet* must send, and the hub derives the
+   * destination from `msg.sender`, so no response from this service can point
+   * the funds anywhere but the caller's own reserve. There is no secret here
+   * and nothing to authorise: a stranger who asks for someone else's
+   * activation steps learns only what the chain already tells them.
+   */
+  app.post("/v1/wallets/:addr/activate", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = activateSchema.safeParse(body ?? {});
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const result = await reserveService.prepareActivation({
+      wallet,
+      token: getAddress(parsed.data.token),
+    });
+
+    if (isSkip(result)) {
+      return c.json(encode({ decision: "skip", reason: result.reason, detail: result.detail }));
+    }
+
+    return c.json(
+      encode({
+        decision: "execute",
+        hub: adapter.hub ?? null,
+        reserve: result.reserve,
+        steps: result.steps,
+      })
+    );
+  });
+
   app.post("/v1/wallets/:addr/claim", async (c) => {
     const addr = c.req.param("addr");
     if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);

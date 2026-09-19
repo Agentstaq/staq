@@ -191,16 +191,17 @@ export class ReserveService {
    * state, and there is no way to do it on their behalf: `_prepare` derives
    * the reserve from `msg.sender`, so only the owner can deploy their own.
    *
-   * Two shapes, because the cheap one is not always available:
+   * Always `approve` then `allocate` for one base unit of the token.
+   * `allocateNative` would be a single call needing no approval, and it is
+   * deliberately not used: it requires sending value, and `value` has no
+   * agreed unit across agent runtimes. A runtime that reads "1" as ether
+   * rather than wei would move a whole ETH. Every other instruction this
+   * service emits carries `value: "0"`, and that invariant is worth more than
+   * saving one transaction. The approval is one base unit, never more, and
+   * never unlimited.
    *
-   *   - `allocateNative` is a single call and needs no approval, but the hub
-   *     requires the caller to still hold `minGasBuffer` afterwards, so that
-   *     saving ETH can never leave someone unable to pay for a transaction.
-   *   - otherwise, `approve` then `allocate` for one base unit of the token,
-   *     which has no balance floor at all.
-   *
-   * Neither can be redirected. The hub sends to `reserveOf(msg.sender)`, so
-   * the destination is not in the calldata.
+   * Neither call can be redirected. The hub sends to `reserveOf(msg.sender)`,
+   * so the destination is not in the calldata.
    */
   async prepareActivation(input: {
     wallet: Address;
@@ -220,31 +221,6 @@ export class ReserveService {
     }
 
     const ref = computeActivationRef(this.deps.adapter.chainId, input.wallet);
-    const balances = await this.deps.adapter.balances(input.wallet);
-    const native = balances.get(NATIVE_TOKEN) ?? 0n;
-
-    // Enough to satisfy the hub's floor after sending a wei and paying gas.
-    // The slack is deliberate: a caller who squeaks past the check here and
-    // fails it on chain has spent gas to learn nothing.
-    const nativeHeadroom = this.deps.minGasBufferWei + 100_000_000_000_000n; // + 0.0001 ETH
-
-    if (native >= nativeHeadroom) {
-      return {
-        reserve: reserve.reserveAddress,
-        steps: [
-          {
-            to: hub,
-            data: encodeFunctionData({
-              abi: staqHubAbi,
-              functionName: "allocateNative",
-              args: [ref],
-            }),
-            value: "1",
-            description: "deploy your reserve by saving one wei into it",
-          },
-        ],
-      };
-    }
 
     return {
       reserve: reserve.reserveAddress,

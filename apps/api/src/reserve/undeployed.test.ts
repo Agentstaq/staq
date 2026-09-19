@@ -100,34 +100,34 @@ function serviceForActivation(nativeBalance: bigint, code: `0x${string}` = "0x")
   });
 }
 
-test("a funded wallet activates in one call, with no approval", async () => {
-  // Comfortably over the hub's 0.002 ETH floor.
+test("activation is approve then allocate, whatever ETH the wallet holds", async () => {
+  for (const native of [0n, 400_000_000_000_000n, 10_000_000_000_000_000n]) {
+    const result = await serviceForActivation(native).prepareActivation({
+      wallet: WALLET,
+      token: USDC,
+    });
+
+    assert.ok(!isSkip(result));
+    assert.equal(result.steps.length, 2);
+    assert.equal(result.steps[0]!.to, USDC, "first step approves the token");
+    assert.equal(result.steps[1]!.to, "0x85329369F9be75d43878495Ff033EA16ba2fb55C");
+    // The allowance is one base unit. An activation has no business holding
+    // an allowance larger than it needs, least of all an unlimited one.
+    assert.match(result.steps[0]!.data, /0{63}1$/);
+  }
+});
+
+test("no instruction ever asks the agent to send value", async () => {
+  // `value` has no agreed unit across agent runtimes: a runtime reading "1"
+  // as ether rather than wei would move a whole ETH. Every instruction this
+  // service emits is "0", and that is worth a test rather than a convention.
   const result = await serviceForActivation(10_000_000_000_000_000n).prepareActivation({
     wallet: WALLET,
     token: USDC,
   });
 
   assert.ok(!isSkip(result));
-  assert.equal(result.steps.length, 1);
-  assert.equal(result.steps[0]!.value, "1");
-  assert.equal(result.steps[0]!.to, "0x85329369F9be75d43878495Ff033EA16ba2fb55C");
-});
-
-test("a wallet below the hub's ETH floor gets the approve-and-allocate path", async () => {
-  // 0.0004 ETH: what the real agent wallet held. allocateNative would revert
-  // on GasBufferTooLow, having spent gas to find out.
-  const result = await serviceForActivation(400_000_000_000_000n).prepareActivation({
-    wallet: WALLET,
-    token: USDC,
-  });
-
-  assert.ok(!isSkip(result));
-  assert.equal(result.steps.length, 2);
-  assert.equal(result.steps[0]!.to, USDC, "first step approves the token");
-  assert.equal(result.steps[1]!.to, "0x85329369F9be75d43878495Ff033EA16ba2fb55C");
-  // The allowance is one base unit. An activation must never ask for more
-  // than it needs, least of all an unlimited approval.
-  assert.match(result.steps[0]!.data, /0{63}1$/);
+  for (const step of result.steps) assert.equal(step.value, "0");
 });
 
 test("activation is refused once the reserve is deployed", async () => {

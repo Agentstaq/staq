@@ -151,6 +151,16 @@ entry, Gauntlet USDC Prime `0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61`, a
 MetaMorpho V1 vault deployed by Morpho's own factory. Check both yourself with
 `vaultCount()` and `vaults(0)`.
 
+`GET /v1/wallets/:addr/summary` marks each balance `earning: true` or
+`earning: false`. **When a user asks about their savings and some balance is
+idle, say so**, and say why: that balance was funded from an asset with no
+pinned vault. Do not announce it on a save, which stays silent; volunteer it
+when they ask, so nobody has to work it out from a number that never grows.
+
+When someone is choosing a rule, it is fair to tell them that saving tends to
+land in USDC when they hold it, and that USDC is the asset that earns. Never
+put a figure on it as if it were owed to them.
+
 Deposits happen automatically once enough has accumulated. Yield is variable:
 never quote an APY as if it were promised, and never tell the user their savings
 are instantly withdrawable, because vault liquidity can fall short.

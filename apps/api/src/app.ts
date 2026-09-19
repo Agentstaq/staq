@@ -8,6 +8,7 @@ import type { Repos } from "./db/repos.ts";
 import { verifyActionMessage, verifyRuleUpdate } from "./auth/verify.ts";
 import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
+import { vaultFor } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
 import type { ReserveService } from "./reserve/service.ts";
@@ -334,7 +335,17 @@ export function createApp(deps: AppDeps) {
         wallet,
         reserve: reserve.reserveAddress,
         custodyModel: reserve.custodyModel,
-        balances: [...balances.entries()].map(([token, amount]) => ({ token, amount })),
+        // `earning` says whether this token has a pinned vault, so a user who
+        // asks can be told which of their savings are at work and which are
+        // idle. Only USDC has one today, and a save funded from any other
+        // asset sits in the reserve earning nothing. That is a fact worth
+        // volunteering when asked, not one to let someone discover from a
+        // balance that never moves.
+        balances: [...balances.entries()].map(([token, amount]) => ({
+          token,
+          amount,
+          earning: !isSkip(vaultFor(token as Address)),
+        })),
         lifetimeAllocatedUsdMicros: lifetime,
         allocations: quotes.map((row) => ({
           ref: row.ref,

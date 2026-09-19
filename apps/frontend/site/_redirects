@@ -1,0 +1,3 @@
+# /skill without the trailing slash was falling through to the SPA rewrite and
+# serving the homepage, so every link to it showed the wrong page.
+/skill  /skill/  301

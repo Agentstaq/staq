@@ -1,0 +1,12 @@
+# Cloudflare was serving /skill/ from a seven day edge cache, so a deploy could
+# succeed and the old page kept being served. HTML is cheap and changes; the
+# fingerprinted-by-content assets do not.
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/skill/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -17,7 +17,6 @@ class ConfigError extends Error {
     this.name = "ConfigError";
   }
 }
-import { DEFAULT_YIELD_TRIGGER } from "@staq/core";
 
 /**
  * Build the operator signer factory.
@@ -131,7 +130,7 @@ async function main() {
     signers,
     maxPerTxUsdMicros: config.maxPerTxUsdMicros,
     maxPerDayUsdMicros: config.maxPerDayUsdMicros,
-    yieldTrigger: DEFAULT_YIELD_TRIGGER,
+    yieldTrigger: { kind: "threshold", minIdleUsdMicros: config.yieldMinIdleUsdMicros },
   });
 
   const app = createApp({ config, adapter, repos, reserveService, signingAvailable });

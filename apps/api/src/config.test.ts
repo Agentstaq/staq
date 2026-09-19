@@ -148,3 +148,11 @@ test("a wildcard CORS origin is refused at boot, not silently honoured", () => {
     loadConfig({ ...base, CORS_ORIGINS: "https://agentstaq.xyz,*" } as NodeJS.ProcessEnv)
   );
 });
+
+test("the yield threshold is configurable and parsed without a float", () => {
+  const dflt = loadConfig(base as NodeJS.ProcessEnv);
+  assert.equal(dflt.yieldMinIdleUsdMicros, 25_000_000n);
+
+  const low = loadConfig({ ...base, YIELD_MIN_IDLE_USD: "0.10" } as NodeJS.ProcessEnv);
+  assert.equal(low.yieldMinIdleUsdMicros, 100_000n);
+});

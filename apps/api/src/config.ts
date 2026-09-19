@@ -129,6 +129,17 @@ const envSchema = z.object({
     )
     .refine((origins) => !origins.includes("*"), "a wildcard CORS origin is not allowed"),
 
+  /**
+   * How much idle value must sit in a reserve before it is worth depositing
+   * into the vault, as a decimal dollar amount.
+   *
+   * A knob rather than a constant because the right number depends on gas: a
+   * deposit costs the operator a transaction, and moving a dollar to earn a
+   * few basis points on it loses money. Lower it to exercise the vault path
+   * on a small balance.
+   */
+  YIELD_MIN_IDLE_USD: usdString.default("25"),
+
   /** How often expired nonces are swept, in seconds. */
   NONCE_SWEEP_SECONDS: z.coerce.number().int().positive().default(600),
 });
@@ -141,6 +152,7 @@ export interface Config {
   readonly maxPerTxUsdMicros: bigint;
   readonly maxPerDayUsdMicros: bigint;
   readonly minGasBufferWei: bigint;
+  readonly yieldMinIdleUsdMicros: bigint;
   readonly canSign: boolean;
   readonly hubAddress?: Address;
 }
@@ -173,6 +185,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     maxPerTxUsdMicros: usdToMicros(env.MAX_PER_TX_USD),
     maxPerDayUsdMicros: usdToMicros(env.MAX_PER_DAY_USD),
     minGasBufferWei: env.MIN_GAS_BUFFER_WEI,
+    yieldMinIdleUsdMicros: usdToMicros(env.YIELD_MIN_IDLE_USD),
     // Credentials alone are not enough to sign: without the operator wallet
     // and its shares the service can talk to Dynamic and still move nothing,
     // and reporting `signingAvailable: true` in that state would be a lie.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STAQ - Automatic saving and yield for your Bankr agent</title>
-<meta name="description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
+<meta name="description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, where USDC earns yield on Morpho.">
 <link rel="canonical" href="https://agentstaq.xyz/">
 <meta name="theme-color" content="#FAF4E6">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="STAQ">
 <meta property="og:title" content="STAQ - Automatic saving and yield for your Bankr agent">
-<meta property="og:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
+<meta property="og:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, where USDC earns yield on Morpho.">
 <meta property="og:url" content="https://agentstaq.xyz/">
 <meta property="og:image" content="https://agentstaq.xyz/assets/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@agentSTAQ">
 <meta name="twitter:title" content="STAQ - Automatic saving and yield for your Bankr agent">
-<meta name="twitter:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
+<meta name="twitter:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, where USDC earns yield on Morpho.">
 <meta name="twitter:image" content="https://agentstaq.xyz/assets/og-image.png">
 <script src="./support.js"></script>
 </head>
@@ -587,7 +587,7 @@ a:hover{color:#D6FF76}
           </div>
           <div id="doc-overview" style="{{ docPane }}">
             <h1 style="margin:0;max-width:22ch;font:600 clamp(30px,5.4cqw,54px)/1.0 'Inter Tight';letter-spacing:-0.045em;color:var(--ink)">One skill, documented end to end.</h1>
-            <p style="margin:18px 0 0;max-width:60ch;font:400 clamp(14.5px,1.6cqw,17px)/1.7 'Inter Tight';color:var(--muted)">STAQ is a Bankr skill that adds automatic saving and yield to your financial agent. After your agent completes a successful eligible transaction, STAQ sizes an allocation and your agent moves it into a reserve you own: a contract whose owner is derived on chain from your wallet, earning yield through Morpho.</p>
+            <p style="margin:18px 0 0;max-width:60ch;font:400 clamp(14.5px,1.6cqw,17px)/1.7 'Inter Tight';color:var(--muted)">STAQ is a Bankr skill that adds automatic saving and yield to your financial agent. After your agent completes a successful eligible transaction, STAQ sizes an allocation and your agent moves it into a reserve you own: a contract whose owner is derived on chain from your wallet, where USDC earns yield on Morpho.</p>
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:22px">
               <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
                 <img src="assets/logo-bankr.svg" alt="Bankr" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
@@ -1266,7 +1266,7 @@ class Component extends DCLogic {
       cards: [
         { n: '01', title: 'Set your rule', body: 'Size your allocation against transaction value, and choose which transaction types count.', chip: '10% of every buy, sell and send' },
         { n: '02', title: 'Keep using your agent', body: 'Nothing changes. Your agent signs and executes exactly as it did before.', chip: '“Buy $200 of ETH.”' },
-        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, ETH or WETH on Base) into a reserve only you can withdraw from, earning yield through Morpho.', chip: 'USDC −$20.00 → reserve' }
+        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, USDT, WETH or ETH on Base) into a reserve only you can withdraw from, where USDC earns yield on Morpho.', chip: 'USDC −$20.00 → reserve' }
       ],
 
       installSteps: [
@@ -1295,7 +1295,7 @@ class Component extends DCLogic {
         { n: '03', title: 'Your agent transacts', body: 'Your agent signs and executes exactly as it always has. The transaction itself is never touched. It settles in full.', meta: 'Your agent is the only signer' },
         { n: '04', title: 'STAQ verifies', body: 'Success, sender, chain, transaction type, value, pricing and your supported-asset balance are all checked.', meta: 'Fail-closed at every step' },
         { n: '05', title: 'Allocation sized', body: 'The allocation is calculated from your rule against the verified transaction value.', meta: 'One source transaction · one allocation' },
-        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, ETH or WETH on Base) into a reserve only you can withdraw from, earning yield through Morpho.', meta: 'Silent by design' }
+        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, USDT, WETH or ETH on Base) into a reserve only you can withdraw from, where USDC earns yield on Morpho.', meta: 'Silent by design' }
       ].map((s, i) => Object.assign({}, s, {
         row: Object.assign({
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
@@ -1374,7 +1374,7 @@ class Component extends DCLogic {
         { q: 'Does STAQ have my private key?', a: 'No. Your agent signs every transaction.' },
         { q: 'What transactions can STAQ use?', a: 'V1 supports buy, sell and send on Base.' },
         { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your balance of a supported asset: USDC, ETH or WETH on Base.' },
-        { q: 'Does my reserve earn yield?', a: 'Yes. Idle savings are routed into an approved Morpho vault. The allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. Only you can withdraw.' },
+        { q: 'Does my reserve earn yield?', a: 'USDC savings do. They are routed into an approved Morpho vault whose allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. Savings in USDT, WETH or ETH sit in your reserve earning nothing until a vault for that asset is pinned. They stay just as safe and just as withdrawable. Only you can withdraw, in every case.' },
         { q: 'What if a transaction fails?', a: 'No allocation happens. There is no queue and no debt.' },
         { q: 'Can I see my reserve on this site?', a: 'No. There is nothing to log into here. Ask your agent for your reserve balance.' },
         { q: 'Can I disable STAQ?', a: 'Yes, at any time. Your reserve is still yours.' }

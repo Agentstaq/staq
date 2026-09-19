@@ -46,7 +46,6 @@ yarn-error.log*
 /CLAUDE.md
 /GEMINI.md
 /handoff.md
-/README.md
 *.skill
 skill-extracted/
 

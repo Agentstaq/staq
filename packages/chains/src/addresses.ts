@@ -43,7 +43,29 @@ export const TOKENS = {
 } as const;
 
 /** Allocation priority order, from the spec. */
+/**
+ * Everything a reserve can hold, and therefore everything balances are read
+ * for and everything a user can claim.
+ *
+ * Wider than what may fund a save on purpose. A reserve is an address: anyone
+ * can send anything to it, and earlier saves may have been funded from assets
+ * no longer eligible. Narrowing this list would not move those funds, it would
+ * only stop reporting them, and a balance that goes unreported is a balance
+ * the owner does not know to claim.
+ */
 export const ALLOCATION_PRIORITY = [TOKENS.USDC, TOKENS.USDT, TOKENS.WETH, TOKENS.ETH] as const;
+
+/**
+ * What may fund a save, in order of preference.
+ *
+ * Stablecoins first, because a save is money set aside and a dollar amount
+ * stays the amount that was set aside. WETH and native ETH follow so that a
+ * wallet holding no stablecoin can still save rather than skipping forever.
+ *
+ * Native ETH is last and needs the save plus `minGasBuffer`, so a save can
+ * never leave a wallet unable to pay for its next transaction.
+ */
+export const FUNDING_PRIORITY = [TOKENS.USDC, TOKENS.USDT, TOKENS.WETH, TOKENS.ETH] as const;
 
 export const FEEDS = {
   /** Chainlink ETH/USD on Base. 8 decimals. */

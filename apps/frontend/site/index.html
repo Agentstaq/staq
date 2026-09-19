@@ -1266,7 +1266,7 @@ class Component extends DCLogic {
       cards: [
         { n: '01', title: 'Set your rule', body: 'Size your allocation against transaction value, and choose which transaction types count.', chip: '10% of every buy, sell and send' },
         { n: '02', title: 'Keep using your agent', body: 'Nothing changes. Your agent signs and executes exactly as it did before.', chip: '“Buy $200 of ETH.”' },
-        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, USDT, WETH or ETH on Base) into a reserve only you can withdraw from, where USDC earns yield on Morpho.', chip: 'USDC −$20.00 → reserve' }
+        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your USDC, USDT, WETH or ETH balance on Base into a reserve only you can withdraw from, where USDC earns yield on Morpho.', chip: 'USDC −$20.00 → reserve' }
       ],
 
       installSteps: [
@@ -1295,7 +1295,7 @@ class Component extends DCLogic {
         { n: '03', title: 'Your agent transacts', body: 'Your agent signs and executes exactly as it always has. The transaction itself is never touched. It settles in full.', meta: 'Your agent is the only signer' },
         { n: '04', title: 'STAQ verifies', body: 'Success, sender, chain, transaction type, value, pricing and your supported-asset balance are all checked.', meta: 'Fail-closed at every step' },
         { n: '05', title: 'Allocation sized', body: 'The allocation is calculated from your rule against the verified transaction value.', meta: 'One source transaction · one allocation' },
-        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, USDT, WETH or ETH on Base) into a reserve only you can withdraw from, where USDC earns yield on Morpho.', meta: 'Silent by design' }
+        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your USDC, USDT, WETH or ETH balance on Base into a reserve only you can withdraw from, where USDC earns yield on Morpho.', meta: 'Silent by design' }
       ].map((s, i) => Object.assign({}, s, {
         row: Object.assign({
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',

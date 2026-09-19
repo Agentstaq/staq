@@ -1,7 +1,7 @@
 import type { Address, Hash } from "viem";
 import { erc20Abi, getAddress } from "viem";
 import { isSkip, skip, type AssetSpec, type Skip, type TokenBaseUnits, type UsdMicros } from "@staq/core";
-import { ALLOCATION_PRIORITY, BASE_CHAIN_ID, FEEDS, TOKENS } from "./addresses.ts";
+import { ALLOCATION_PRIORITY, BASE_CHAIN_ID, FEEDS, FUNDING_PRIORITY, TOKENS } from "./addresses.ts";
 import { createBaseClient, type BaseClient, type ClientConfig } from "./client.ts";
 import { readAllowance, readBalances } from "./balances.ts";
 import { BasePriceOracle, type PriceOracle } from "./pricing.ts";
@@ -94,6 +94,8 @@ export interface BaseAdapterConfig extends ClientConfig {
 export class BaseAdapter implements ChainAdapter {
   readonly chainId = BASE_CHAIN_ID;
   readonly assets: readonly AssetSpec[] = ALLOCATION_PRIORITY;
+  /** What may fund a save. Narrower than `assets`: stablecoins only. */
+  readonly fundingAssets: readonly AssetSpec[] = FUNDING_PRIORITY;
   readonly client: BaseClient;
 
   private readonly config: BaseAdapterConfig;

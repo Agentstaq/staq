@@ -60,7 +60,10 @@ export type QuoteDecision = AllocateDecision | SkipDecision;
  */
 export interface QuoteAdapter {
   readonly chainId: number;
+  /** Everything a reserve can hold, for balances and reporting. */
   readonly assets: readonly AssetSpec[];
+  /** The narrower list a save may be funded from: stablecoins only. */
+  readonly fundingAssets: readonly AssetSpec[];
   ref(txHash: Hash): Hash;
   verifySourceTx(
     wallet: Address,
@@ -165,7 +168,9 @@ async function compute(
   const balances = await deps.adapter.balances(request.wallet);
   const candidates: AssetCandidate[] = [];
 
-  for (const asset of deps.adapter.assets) {
+  // Funding assets, not every asset a reserve can hold: a save is funded from
+  // a stablecoin so that money set aside stays the amount that was set aside.
+  for (const asset of deps.adapter.fundingAssets) {
     const address = asset.address as Address;
     const required = await oracle.amountFor(address, allocation);
     candidates.push({

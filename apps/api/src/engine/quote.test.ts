@@ -46,6 +46,7 @@ function makeAdapter(overrides: Partial<QuoteAdapter> = {}): QuoteAdapter {
   return {
     chainId: CHAIN_ID,
     assets,
+    fundingAssets: assets,
     ref: (txHash) => computeRef(CHAIN_ID, txHash),
     verifySourceTx: async () => verifiedTx,
     valueTrade: async () => 200_000_000n as UsdMicros, // $200 trade
@@ -107,8 +108,14 @@ test("a $200 buy at 10% saves $20 of USDC", async () => {
 test("falling back to WETH converts into 18 decimals, not micro-dollars", async () => {
   // The bug this pins down: returning the USD micro amount as a token amount
   // would send 0.00000000002 WETH instead of 0.00666 WETH.
+  //
+  // WETH cannot fund a save in the shipped configuration, so this passes a
+  // wider funding list on purpose. The conversion is still live code, and a
+  // guard that only runs when a product decision happens to reach it is a
+  // guard that comes back to bite whoever reverses that decision.
   const { repos } = makeRepos(percentRule);
   const adapter = makeAdapter({
+    fundingAssets: assets,
     balances: async () => new Map([[USDC, 0n], [WETH, 10n ** 18n]]),
   });
 
@@ -198,7 +205,11 @@ test("native ETH keeps the gas buffer", async () => {
   const { repos } = makeRepos(percentRule);
   const required = (20_000_000n * 10n ** 18n) / ETH_PRICE_USD_MICROS;
 
+  // Same reasoning as the WETH test: native ETH cannot fund a save today, and
+  // the buffer rule is still the thing standing between a user and a wallet
+  // with no gas.
   const tooTight = makeAdapter({
+    fundingAssets: assets,
     balances: async () => new Map([[ETH, required + GAS_BUFFER - 1n]]),
   });
   const skipped = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(tooTight, repos));
@@ -206,6 +217,7 @@ test("native ETH keeps the gas buffer", async () => {
 
   const { repos: repos2 } = makeRepos(percentRule);
   const enough = makeAdapter({
+    fundingAssets: assets,
     balances: async () => new Map([[ETH, required + GAS_BUFFER]]),
   });
   const allocated = await quote(

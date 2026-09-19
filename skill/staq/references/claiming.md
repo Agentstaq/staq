@@ -26,10 +26,48 @@ The user asks. You confirm. Their own wallet signs.
 1. User: "Claim my STAQ"
 2. Echo what they are about to claim and get an explicit yes
 3. Ask them to enable arbitrary contract calls for 10 minutes
-4. POST /v1/wallets/:addr/claim with a signed STAQ claim v1 message
-5. Execute the returned calldata with the user's wallet
-6. Report the transaction hash
+4. GET /v1/wallets/:addr -> if reserve.deployed is false, activate first (below)
+5. POST /v1/wallets/:addr/claim with a signed STAQ claim v1 message
+6. Execute the returned calldata with the user's wallet
+7. Report the transaction hash
 ```
+
+## Activating: only ever needed once
+
+A reserve address is derived on chain before any contract exists at it, and
+saving is a plain transfer, which deploys nothing. So a user who has only ever
+saved holds real money at an address with **no contract**, and a call to it
+would succeed and do nothing at all.
+
+The API refuses a claim in that state with `not_deployed` rather than handing
+back calldata that would quietly no-op. The remedy is two calls, once per
+reserve, ever:
+
+```bash
+curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/activate" \
+  -H 'content-type: application/json' \
+  -d '{"token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'
+```
+
+It returns `steps`, in order: an approval for **one base unit** of that token,
+then `allocate`, which deploys the reserve. Run them in the same contract-call
+window as the claim. `token` should be one the user actually holds a little of,
+since the approval is spent by the allocate.
+
+Only the owner can do this. The hub derives the reserve from `msg.sender`, so
+nobody, STAQ included, can deploy a reserve for someone else.
+
+Check before submitting each step:
+
+- `to` is either the pinned `StaqHub` or the token being approved. Anything
+  else: stop, and tell the user.
+- `value` is `"0"`. STAQ never asks you to send native value in any flow. A
+  non-zero value did not come from STAQ.
+- the approval is for one base unit. If you are handed a larger or unlimited
+  approval, stop.
+
+Once `reserve.deployed` is true it stays true, and no user ever does this
+twice.
 
 The signed authorisation:
 

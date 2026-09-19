@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STAQ - Automatic saving and yield for your Bankr agent</title>
-<meta name="description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<meta name="description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
 <link rel="canonical" href="https://agentstaq.xyz/">
 <meta name="theme-color" content="#FAF4E6">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="STAQ">
 <meta property="og:title" content="STAQ - Automatic saving and yield for your Bankr agent">
-<meta property="og:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<meta property="og:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
 <meta property="og:url" content="https://agentstaq.xyz/">
 <meta property="og:image" content="https://agentstaq.xyz/assets/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@agentSTAQ">
 <meta name="twitter:title" content="STAQ - Automatic saving and yield for your Bankr agent">
-<meta name="twitter:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into your own reserve, held via Dynamic and earning yield through Morpho.">
+<meta name="twitter:description" content="STAQ is a Bankr skill that automatically saves a share of every trade into a reserve only you can withdraw from, earning yield through Morpho.">
 <meta name="twitter:image" content="https://agentstaq.xyz/assets/og-image.png">
 <script src="./support.js"></script>
 </head>
@@ -139,7 +139,7 @@ a:hover{color:#D6FF76}
                       </div>
                       <div style="flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line2);background:var(--bg)">
                         <img src="assets/logo-dynamic.svg" alt="Dynamic" style="width:28px;height:28px;border-radius:7px;flex:none;display:block">
-                        <div style="min-width:0"><div style="font:500 12.5px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:2px;font:400 9.5px/1.3 'Inter Tight';color:var(--dim)">Reserve wallet</div></div>
+                        <div style="min-width:0"><div style="font:500 12.5px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:2px;font:400 9.5px/1.3 'Inter Tight';color:var(--dim)">Yield operator</div></div>
                       </div>
                       <div style="flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line2);background:var(--bg)">
                         <img src="assets/logo-morpho.svg" alt="Morpho" style="width:28px;height:28px;border-radius:7px;flex:none;display:block">
@@ -483,7 +483,7 @@ a:hover{color:#D6FF76}
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Read a settled transaction receipt</div>
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Size one allocation from your own rule</div>
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Instruct a debit from a supported asset</div>
-                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Provision your Dynamic-powered reserve</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Provision your own on-chain reserve</div>
                 </div>
               </div>
               <div>
@@ -563,7 +563,7 @@ a:hover{color:#D6FF76}
           </div>
           <div id="doc-overview" style="{{ docPane }}">
             <h1 style="margin:0;max-width:22ch;font:600 clamp(30px,5.4cqw,54px)/1.0 'Inter Tight';letter-spacing:-0.045em;color:var(--ink)">One skill, documented end to end.</h1>
-            <p style="margin:18px 0 0;max-width:60ch;font:400 clamp(14.5px,1.6cqw,17px)/1.7 'Inter Tight';color:var(--muted)">STAQ is a Bankr skill that adds automatic saving and yield to your financial agent. After your agent completes a successful eligible transaction, STAQ sizes an allocation and your agent moves it into a reserve you own, held via Dynamic and earning yield through Morpho.</p>
+            <p style="margin:18px 0 0;max-width:60ch;font:400 clamp(14.5px,1.6cqw,17px)/1.7 'Inter Tight';color:var(--muted)">STAQ is a Bankr skill that adds automatic saving and yield to your financial agent. After your agent completes a successful eligible transaction, STAQ sizes an allocation and your agent moves it into a reserve you own: a contract whose owner is derived on chain from your wallet, earning yield through Morpho.</p>
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:22px">
               <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
                 <img src="assets/logo-bankr.svg" alt="Bankr" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
@@ -571,7 +571,7 @@ a:hover{color:#D6FF76}
               </div>
               <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
                 <img src="assets/logo-dynamic.svg" alt="Dynamic" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
-                <div style="min-width:0"><div style="font:500 14px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:3px;font:400 11.5px/1.4 'Inter Tight';color:var(--dim)">Reserve wallet</div></div>
+                <div style="min-width:0"><div style="font:500 14px/1.2 'Inter Tight';color:var(--ink)">Dynamic</div><div style="margin-top:3px;font:400 11.5px/1.4 'Inter Tight';color:var(--dim)">Yield operator</div></div>
               </div>
               <div style="flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid var(--line2);background:var(--hover)">
                 <img src="assets/logo-morpho.svg" alt="Morpho" style="width:38px;height:38px;border-radius:9px;flex:none;display:block">
@@ -629,7 +629,7 @@ a:hover{color:#D6FF76}
                   </sc-for>
                 </div>
               </div>
-              <p style="margin:12px 0 0;max-width:58ch;font:400 12px/1.6 'Inter Tight';color:var(--dim)">The source transaction is never touched. It settles in full. STAQ only sizes the allocation; your agent executes the transfer into a reserve held via Dynamic.</p>
+              <p style="margin:12px 0 0;max-width:58ch;font:400 12px/1.6 'Inter Tight';color:var(--dim)">The source transaction is never touched. It settles in full. STAQ only sizes the allocation; your agent executes the transfer into a reserve only you can withdraw from.</p>
             </div>
 
             <div id="doc-rules" style="margin:clamp(30px,3.6cqw,44px) 0 0;padding-top:clamp(26px,3cqw,34px);border-top:1px solid var(--hair)">
@@ -659,7 +659,7 @@ a:hover{color:#D6FF76}
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px 20px;padding:15px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
                   <span style="flex:0 0 120px;font:500 12px/1.5 'Inter Tight';letter-spacing:.1em;color:var(--ink);text-transform:uppercase">Reserve</span>
-                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">Created via Dynamic once per owner, withdrawals to the owner only</span>
+                  <span style="flex:1 1 200px;min-width:0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)">Derived on chain from your own wallet, withdrawals to the owner only</span>
                   <span style="flex:0 0 auto;font:500 12.5px/1.5 'Inter Tight';color:var(--limeInk)">Yours</span>
                 </div>
               </div>
@@ -1242,7 +1242,7 @@ class Component extends DCLogic {
       cards: [
         { n: '01', title: 'Set your rule', body: 'Size your allocation against transaction value, and choose which transaction types count.', chip: '10% of every buy, sell and send' },
         { n: '02', title: 'Keep using your agent', body: 'Nothing changes. Your agent signs and executes exactly as it did before.', chip: '“Buy $200 of ETH.”' },
-        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, ETH or WETH on Base) into your own reserve, held via Dynamic and earning yield through Morpho.', chip: 'USDC −$20.00 → reserve' }
+        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your supported-asset balance (USDC, ETH or WETH on Base) into a reserve only you can withdraw from, earning yield through Morpho.', chip: 'USDC −$20.00 → reserve' }
       ],
 
       installSteps: [
@@ -1271,7 +1271,7 @@ class Component extends DCLogic {
         { n: '03', title: 'Your agent transacts', body: 'Your agent signs and executes exactly as it always has. The transaction itself is never touched. It settles in full.', meta: 'Your agent is the only signer' },
         { n: '04', title: 'STAQ verifies', body: 'Success, sender, chain, transaction type, value, pricing and your supported-asset balance are all checked.', meta: 'Fail-closed at every step' },
         { n: '05', title: 'Allocation sized', body: 'The allocation is calculated from your rule against the verified transaction value.', meta: 'One source transaction · one allocation' },
-        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, ETH or WETH on Base) into your own reserve, held via Dynamic and earning yield through Morpho.', meta: 'Silent by design' }
+        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your balance of a supported asset (USDC, ETH or WETH on Base) into a reserve only you can withdraw from, earning yield through Morpho.', meta: 'Silent by design' }
       ].map((s, i) => Object.assign({}, s, {
         row: Object.assign({
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
@@ -1285,7 +1285,7 @@ class Component extends DCLogic {
         { label: 'Your agent', note: 'Holds the key · signs' },
         { label: 'Transaction', note: 'Executes onchain · settles in full', base: true },
         { label: 'STAQ', note: 'Verifies · sizes · instructs the debit' },
-        { label: 'Your reserve', note: 'Held via Dynamic · owner-only withdrawal' }
+        { label: 'Your reserve', note: 'A contract you own · owner-only withdrawal' }
       ],
 
       allocFlow: [
@@ -1293,7 +1293,7 @@ class Component extends DCLogic {
         { label: 'Transaction', body: 'Executes onchain on Base and settles in full. STAQ never touches it.', value: '$200.00', caption: 'Verified', lit: false },
         { label: 'STAQ', body: 'Verifies success, sender, chain, type, value and balance, then sizes the allocation from your rule.', value: '10%', caption: 'Instructs the debit', lit: true },
         { label: 'Your agent', body: 'Executes the transfer for the sized allocation.', value: '−$20.00', caption: 'Routes to reserve', lit: true },
-        { label: 'Dynamic', body: 'Holds your reserve. Owner-only withdrawal, STAQ never touches it.', value: '+$20.00', caption: 'Reserve created', lit: true, icon: 'assets/logo-dynamic.svg' },
+        { label: 'Your reserve', body: 'A contract whose owner is your wallet. Owner-only withdrawal, and STAQ holds no key that could move it.', value: '+$20.00', caption: 'Reserve created', lit: true, icon: 'assets/logo-dynamic.svg' },
         { label: 'Morpho', body: 'Deposits into an approved vault from a fixed allowlist, never an arbitrary one.', value: 'Earning', caption: 'Yield accrues', lit: true, icon: 'assets/logo-morpho.svg' }
       ].map((s, i, arr) => ({
         label: s.label, body: s.body, caption: s.caption, icon: s.icon || false,
@@ -1350,7 +1350,7 @@ class Component extends DCLogic {
         { q: 'Does STAQ have my private key?', a: 'No. Your agent signs every transaction.' },
         { q: 'What transactions can STAQ use?', a: 'V1 supports buy, sell and send on Base.' },
         { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your balance of a supported asset: USDC, ETH or WETH on Base.' },
-        { q: 'Does my reserve earn yield?', a: 'Yes. Your reserve is held via Dynamic and routed into an approved Morpho vault. STAQ picks from a fixed allowlist, never an arbitrary vault.' },
+        { q: 'Does my reserve earn yield?', a: 'Yes. Idle savings are routed into an approved Morpho vault. The allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. Only you can withdraw.' },
         { q: 'What if a transaction fails?', a: 'No allocation happens. There is no queue and no debt.' },
         { q: 'Can I see my reserve on this site?', a: 'No. There is nothing to log into here. Ask your agent for your reserve balance.' },
         { q: 'Can I disable STAQ?', a: 'Yes, at any time. Your reserve is still yours.' }

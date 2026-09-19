@@ -51,9 +51,15 @@ Every skip is silent. None of them is an error, and none is retried.
 | `not_wallet_tx` | The sender is not this wallet | No |
 | `staq_tx` | This was a STAQ transaction, not a trade | No |
 | `unsupported_chain` | Not Base | No |
+| `not_deployed` | The reserve holds funds but its contract is not deployed | **Yes**, on a claim: it needs activating first |
 
 For `insufficient_balance`, say something specific and useful: "your wallet
 doesn't have enough USDC for this save", not "something went wrong".
+
+`not_deployed` never appears on a save, only on a claim or a deposit: saving is
+a plain transfer and works whether or not the contract exists. It means the
+money is there and the contract that pays it out is not, which is fixed once
+per reserve by `POST /v1/wallets/:addr/activate`. See `claiming.md`.
 
 ## Idempotency
 

@@ -5,3 +5,11 @@ libs = ["lib"]
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
 remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
+
+# Source verification. Named so `forge script --verify --chain base-sepolia`
+# and `forge verify-contract --chain base` both resolve without extra flags.
+# The key comes from the environment: never write it here, this file is
+# committed.
+[etherscan]
+base = { key = "${BASESCAN_API_KEY}", chain = 8453 }
+base-sepolia = { key = "${BASESCAN_API_KEY}", chain = 84532 }

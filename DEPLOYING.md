@@ -76,8 +76,12 @@ from the Dockerfile rather than guessing how a pnpm workspace starts.
 ### Create it
 
 1. **railway.app** → New Project → Deploy from GitHub repo → `Agentstaq/staq`.
-2. Add a **PostgreSQL** database to the same project. Railway injects
-   `DATABASE_URL` into the service automatically.
+2. Add a **PostgreSQL** database to the same project. Railway does **not**
+   inject `DATABASE_URL` into the API service automatically: Postgres exposes
+   it on itself, and the API has to reference it. Set
+   `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the API service. Use that, not
+   `DATABASE_PUBLIC_URL`, so the connection stays on the private network
+   instead of routing out over the internet and billing egress per query.
 3. Set the remaining variables under the service's Variables tab:
 
 ```

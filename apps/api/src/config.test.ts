@@ -91,3 +91,28 @@ test("the public config exposes limits and no secrets", () => {
   assert.match(published, /custodyModel/);
   assert.equal(config.canSign, true);
 });
+
+test("CORS origins default to none, so no browser origin is allowed", () => {
+  const config = loadConfig(base as NodeJS.ProcessEnv);
+  assert.deepEqual(config.env.CORS_ORIGINS, []);
+});
+
+test("CORS origins are split, trimmed and emptied entries dropped", () => {
+  const config = loadConfig({
+    ...base,
+    CORS_ORIGINS: "https://agentstaq.xyz, https://www.agentstaq.xyz ,",
+  } as NodeJS.ProcessEnv);
+  assert.deepEqual(config.env.CORS_ORIGINS, [
+    "https://agentstaq.xyz",
+    "https://www.agentstaq.xyz",
+  ]);
+});
+
+test("a wildcard CORS origin is refused at boot, not silently honoured", () => {
+  // Any page on the internet could otherwise script a visitor's browser into
+  // calling this API. The refusal has to happen here, where it is visible.
+  assert.throws(() => loadConfig({ ...base, CORS_ORIGINS: "*" } as NodeJS.ProcessEnv));
+  assert.throws(() =>
+    loadConfig({ ...base, CORS_ORIGINS: "https://agentstaq.xyz,*" } as NodeJS.ProcessEnv)
+  );
+});

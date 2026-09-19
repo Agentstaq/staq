@@ -90,6 +90,31 @@ const envSchema = z.object({
   MIN_GAS_BUFFER_WEI: z.coerce.bigint().default(2_000_000_000_000_000n), // 0.002 ETH
 
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
+
+  /**
+   * Browser origins allowed to call this API, comma separated.
+   *
+   * Empty by default, which sends no CORS headers at all and so allows no
+   * browser origin. That is the right default for a service whose only other
+   * caller is a server-side agent: a wildcard here would let any page on the
+   * internet make authenticated-looking calls on a visitor's behalf.
+   *
+   * Credentials are never allowed, so nothing here can leak a cookie. The
+   * authority to move funds is a signed message, not an origin.
+   */
+  CORS_ORIGINS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0)
+    )
+    .refine((origins) => !origins.includes("*"), "a wildcard CORS origin is not allowed"),
+
+  /** How often expired nonces are swept, in seconds. */
+  NONCE_SWEEP_SECONDS: z.coerce.number().int().positive().default(600),
 });
 
 export type Env = z.infer<typeof envSchema>;

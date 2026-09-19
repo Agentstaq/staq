@@ -89,6 +89,37 @@ export function createApp(deps: AppDeps) {
 
   app.use("/v1/*", rateLimit(config.env.RATE_LIMIT_PER_MINUTE));
 
+  /**
+   * CORS, for the browser screen that lets a user set their rule.
+   *
+   * An explicit allowlist, echoed back only on an exact match. No wildcard and
+   * no credentials: a request either comes from an origin that was configured
+   * or it gets no CORS headers and the browser refuses it. Server-side callers
+   * such as the Bankr agent send no `Origin` and are unaffected either way,
+   * which is why this is not a security control, only a browser one.
+   */
+  if (config.env.CORS_ORIGINS.length > 0) {
+    const allowed = new Set(config.env.CORS_ORIGINS);
+
+    app.use("/v1/*", async (c, next) => {
+      const origin = c.req.header("origin");
+
+      if (origin !== undefined && allowed.has(origin)) {
+        c.header("Access-Control-Allow-Origin", origin);
+        // The response differs by origin, so a shared cache must not serve one
+        // origin's response to another.
+        c.header("Vary", "Origin");
+        c.header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+        c.header("Access-Control-Allow-Headers", "Content-Type");
+        c.header("Access-Control-Max-Age", "600");
+      }
+
+      if (c.req.method === "OPTIONS") return c.body(null, 204);
+
+      await next();
+    });
+  }
+
   // Errors never leak internals: no stack traces, no provider URLs, no secrets.
   app.onError((error, c) => {
     console.error("request_failed", { path: c.req.path, name: error.name });

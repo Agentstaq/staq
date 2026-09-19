@@ -58,6 +58,22 @@ async function main() {
 
   const app = createApp({ config, adapter, repos, reserveService });
 
+  // Sweep spent and expired nonces. `/v1/auth/nonce` is unauthenticated, so
+  // the table is the one thing an anonymous caller can make grow without
+  // bound. `unref` so the timer never holds the process open on shutdown.
+  const sweep = async () => {
+    try {
+      const removed = await repos.pruneNonces();
+      if (removed > 0) console.log(JSON.stringify({ event: "nonces_pruned", removed }));
+    } catch (error: unknown) {
+      // A failed sweep is not worth refusing traffic over: the next one runs
+      // in a few minutes and nothing about correctness depends on it.
+      console.error("nonce_sweep_failed", error instanceof Error ? error.name : "unknown");
+    }
+  };
+  await sweep();
+  setInterval(sweep, config.env.NONCE_SWEEP_SECONDS * 1_000).unref();
+
   serve({ fetch: app.fetch, port: config.env.PORT });
   console.log(
     JSON.stringify({

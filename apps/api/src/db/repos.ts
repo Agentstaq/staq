@@ -165,6 +165,29 @@ export class Repos {
     return consumed.length > 0;
   }
 
+  /**
+   * Delete nonces that can no longer be used.
+   *
+   * `/v1/auth/nonce` is unauthenticated and writes a row per call, so without
+   * this the table grows for as long as the service runs and anyone can make
+   * it grow. An expired or spent nonce has no audit value: what it authorised
+   * is recorded in `rules`, which is the audit trail.
+   *
+   * Spent rows are kept for a grace period rather than deleted the moment they
+   * are used, so that a replay inside that window still fails on `used_at`
+   * rather than being indistinguishable from a nonce that never existed.
+   */
+  async pruneNonces(spentGraceSeconds = 3_600): Promise<number> {
+    const deleted = await this.db`
+      DELETE FROM nonces
+      WHERE (used_at IS NULL AND expires_at < now())
+         OR (used_at IS NOT NULL
+             AND used_at < now() - make_interval(secs => ${spentGraceSeconds}))
+      RETURNING nonce
+    `;
+    return deleted.length;
+  }
+
   // --------------------------------------------------------------- quotes
 
   /**

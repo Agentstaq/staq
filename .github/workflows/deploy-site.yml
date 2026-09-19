@@ -49,4 +49,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 pages deploy apps/frontend/site --project-name=agentstaq
+        # --branch is explicit, and must match the project's production branch.
+        # Without it wrangler infers the branch from the git context, gets
+        # "master", and Cloudflare treats anything that is not the production
+        # branch as a preview. Every deploy before this one landed on
+        # master.agentstaq.pages.dev while agentstaq.xyz kept serving the old
+        # Direct Upload build. It looked like it worked because the repo had
+        # been made byte-identical to the live site, so there was nothing to
+        # see until the content actually changed.
+        run: npx --yes wrangler@4 pages deploy apps/frontend/site --project-name=agentstaq --branch=main

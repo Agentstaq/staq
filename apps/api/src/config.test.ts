@@ -78,11 +78,19 @@ test("the public config exposes limits and no secrets", () => {
     DATABASE_URL: "postgres://user:hunter2@db.internal/staq",
     DYNAMIC_AUTH_TOKEN: "super-secret-token",
     DYNAMIC_ENVIRONMENT_ID: "env-id",
+    DYNAMIC_OPERATOR_WALLET: '{"accountAddress":"0xdDbCA1ff9Af92E154ad1D676Df8fdF10F319F6c1"}',
+    DYNAMIC_OPERATOR_KEY_SHARES: '[{"secretShare":"super-secret-share"}]',
   } as NodeJS.ProcessEnv);
 
   const published = JSON.stringify(publicConfig(config));
 
-  for (const secret of ["hunter2", "super-secret-token", "env-id", "db.internal"]) {
+  for (const secret of [
+    "hunter2",
+    "super-secret-token",
+    "env-id",
+    "db.internal",
+    "super-secret-share",
+  ]) {
     assert.ok(!published.includes(secret), `publicConfig leaked ${secret}`);
   }
 
@@ -90,6 +98,30 @@ test("the public config exposes limits and no secrets", () => {
   assert.match(published, /maxPerTxUsdMicros/);
   assert.match(published, /custodyModel/);
   assert.equal(config.canSign, true);
+});
+
+test("credentials without an operator wallet do not count as being able to sign", () => {
+  // Measured against the live SDK: signing needs the key shares passed in, so
+  // an environment id and a token alone move nothing. Reporting
+  // `signingAvailable: true` there would be a lie a user only discovers when
+  // their deposit silently never happens.
+  const config = loadConfig({
+    ...base,
+    DYNAMIC_AUTH_TOKEN: "token",
+    DYNAMIC_ENVIRONMENT_ID: "env-id",
+  } as NodeJS.ProcessEnv);
+
+  assert.equal(config.canSign, false);
+});
+
+test("an operator wallet without credentials does not count either", () => {
+  const config = loadConfig({
+    ...base,
+    DYNAMIC_OPERATOR_WALLET: '{"accountAddress":"0xdDbCA1ff9Af92E154ad1D676Df8fdF10F319F6c1"}',
+    DYNAMIC_OPERATOR_KEY_SHARES: '[{"secretShare":"aa"}]',
+  } as NodeJS.ProcessEnv);
+
+  assert.equal(config.canSign, false);
 });
 
 test("CORS origins default to none, so no browser origin is allowed", () => {

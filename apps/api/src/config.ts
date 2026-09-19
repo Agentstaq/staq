@@ -68,6 +68,22 @@ const envSchema = z.object({
   DYNAMIC_AUTH_TOKEN: optionalString,
 
   /**
+   * The operator server wallet: its non-sensitive metadata as JSON, its key
+   * shares as JSON, and the password protecting them.
+   *
+   * The shares are key material on this server. `backUpToDynamic` makes them
+   * recoverable, not remote: signing requires passing them, measured against
+   * the live SDK. What they authorise is bounded on chain to moving a user's
+   * savings between that user's own reserve and the single allowlisted vault,
+   * never a withdrawal, so this is not a custody credential.
+   *
+   * All three must be present together or signing stays off.
+   */
+  DYNAMIC_OPERATOR_WALLET: optionalString,
+  DYNAMIC_OPERATOR_KEY_SHARES: optionalString,
+  DYNAMIC_WALLET_PASSWORD: optionalString,
+
+  /**
    * How the reserve signs. `delegated` is the non-custodial path: the user owns
    * the Dynamic wallet and grants a scoped delegation. `server_wallet` means
    * this backend holds key material for every reserve, so it is refused in
@@ -157,7 +173,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     maxPerTxUsdMicros: usdToMicros(env.MAX_PER_TX_USD),
     maxPerDayUsdMicros: usdToMicros(env.MAX_PER_DAY_USD),
     minGasBufferWei: env.MIN_GAS_BUFFER_WEI,
-    canSign: Boolean(env.DYNAMIC_ENVIRONMENT_ID && env.DYNAMIC_AUTH_TOKEN),
+    // Credentials alone are not enough to sign: without the operator wallet
+    // and its shares the service can talk to Dynamic and still move nothing,
+    // and reporting `signingAvailable: true` in that state would be a lie.
+    canSign: Boolean(
+      env.DYNAMIC_ENVIRONMENT_ID &&
+        env.DYNAMIC_AUTH_TOKEN &&
+        env.DYNAMIC_OPERATOR_WALLET &&
+        env.DYNAMIC_OPERATOR_KEY_SHARES
+    ),
     ...(env.STAQ_HUB_ADDRESS === undefined ? {} : { hubAddress: env.STAQ_HUB_ADDRESS }),
   };
 }

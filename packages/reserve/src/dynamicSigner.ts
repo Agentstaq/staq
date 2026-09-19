@@ -74,9 +74,13 @@ export class DynamicServerWalletSigner implements ReserveSigner {
       walletMetadata: this.deps.walletMetadata,
       externalServerKeyShares,
       ...(password === undefined ? {} : { password }),
+      // A viem `TransactionSerializable`, which is what Dynamic signs. It
+      // carries `chainId`, not an `account` or a `chain` object: the signing
+      // account is the wallet being signed with, and a transaction with no
+      // chain id would be replayable on any other chain.
       transaction: {
-        account: this.address,
-        chain: this.deps.chain,
+        type: "eip1559",
+        chainId: this.deps.chain.id,
         to: request.to,
         data: request.data,
         value: request.value,
@@ -150,9 +154,13 @@ export class DelegatedWalletSigner implements ReserveSigner {
 
     const serialized = await this.deps.client.delegatedSignTransaction({
       walletId: this.deps.walletId,
+      // A viem `TransactionSerializable`, which is what Dynamic signs. It
+      // carries `chainId`, not an `account` or a `chain` object: the signing
+      // account is the wallet being signed with, and a transaction with no
+      // chain id would be replayable on any other chain.
       transaction: {
-        account: this.address,
-        chain: this.deps.chain,
+        type: "eip1559",
+        chainId: this.deps.chain.id,
         to: request.to,
         data: request.data,
         value: request.value,

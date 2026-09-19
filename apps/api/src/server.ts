@@ -5,7 +5,53 @@ import { loadConfig } from "./config.ts";
 import { createDb, migrate } from "./db/client.ts";
 import { Repos } from "./db/repos.ts";
 import { ReadOnlySignerFactory, ReserveService } from "./reserve/service.ts";
+import { DynamicOperatorSignerFactory } from "./reserve/dynamicFactory.ts";
+import { createDynamicSigningClient, EnvKeyShareStore } from "@staq/reserve";
+import type { Address, PublicClient } from "viem";
 import { DEFAULT_YIELD_TRIGGER } from "@staq/core";
+
+/**
+ * Build the operator signer factory.
+ *
+ * Separate from `main` so a misconfigured operator produces one clear error
+ * rather than a stack trace from inside the SDK. It refuses rather than
+ * degrading: a deployment that says it can sign and then cannot is worse than
+ * one that says it cannot, because the first is only discovered when a user's
+ * deposit silently never happens.
+ */
+async function createOperatorSignerFactory(
+  config: ReturnType<typeof loadConfig>,
+  adapter: BaseAdapter
+): Promise<DynamicOperatorSignerFactory> {
+  let walletMetadata: { accountAddress: Address };
+  try {
+    walletMetadata = JSON.parse(config.env.DYNAMIC_OPERATOR_WALLET!);
+  } catch {
+    throw new Error("DYNAMIC_OPERATOR_WALLET is not valid JSON");
+  }
+
+  if (!walletMetadata?.accountAddress) {
+    throw new Error("DYNAMIC_OPERATOR_WALLET has no accountAddress");
+  }
+
+  const keyShares = new EnvKeyShareStore({
+    sharesJson: config.env.DYNAMIC_OPERATOR_KEY_SHARES!,
+    ...(config.env.DYNAMIC_WALLET_PASSWORD === undefined
+      ? {}
+      : { password: config.env.DYNAMIC_WALLET_PASSWORD }),
+  });
+
+  const client = await createDynamicSigningClient(config.env.DYNAMIC_ENVIRONMENT_ID!);
+
+  return new DynamicOperatorSignerFactory({
+    client,
+    authToken: config.env.DYNAMIC_AUTH_TOKEN!,
+    walletMetadata,
+    keyShares,
+    publicClient: adapter.client as unknown as PublicClient,
+    rpcUrl: config.rpcUrls[0]!,
+  });
+}
 
 /**
  * Boot.
@@ -44,13 +90,17 @@ async function main() {
 
   const repos = new Repos(db);
 
-  // Signing is opt-in. Without Dynamic credentials the service still verifies
+  // Signing is opt-in. Without the operator wallet the service still verifies
   // transactions, quotes saves and reports balances; it simply cannot move
   // anything, which is the right default for a process that does not need to.
+  const signers = config.canSign
+    ? await createOperatorSignerFactory(config, adapter)
+    : new ReadOnlySignerFactory();
+
   const reserveService = new ReserveService({
     adapter,
     repos,
-    signers: new ReadOnlySignerFactory(),
+    signers,
     maxPerTxUsdMicros: config.maxPerTxUsdMicros,
     maxPerDayUsdMicros: config.maxPerDayUsdMicros,
     yieldTrigger: DEFAULT_YIELD_TRIGGER,

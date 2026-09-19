@@ -16,7 +16,7 @@ import {
 } from "@staq/reserve";
 import {
   computeActivationRef,
-  NATIVE_TOKEN,
+  hasCode,
   staqHubAbi,
   type BaseAdapter,
 } from "@staq/chains";
@@ -169,8 +169,7 @@ export class ReserveService {
    * an undeployed reserve holding 200000 USDC returned `0x`.
    */
   private async requireDeployed(reserve: Address): Promise<Skip | undefined> {
-    const code = await this.deps.adapter.client.getCode({ address: reserve });
-    if (code !== undefined && code !== "0x") return undefined;
+    if (await hasCode(this.deps.adapter.client, reserve)) return undefined;
 
     return skip(
       "not_deployed",
@@ -213,10 +212,7 @@ export class ReserveService {
     const reserve = await this.deps.repos.findReserve(input.wallet);
     if (!reserve) return skip("no_rule", "no reserve registered");
 
-    const code = await this.deps.adapter.client.getCode({
-      address: reserve.reserveAddress,
-    });
-    if (code !== undefined && code !== "0x") {
+    if (await hasCode(this.deps.adapter.client, reserve.reserveAddress)) {
       return skip("dust", "this reserve is already deployed; nothing to activate");
     }
 

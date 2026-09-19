@@ -266,3 +266,4 @@ export class BaseAdapter implements ChainAdapter {
 
 export { classify, getAddress };
 export type { VerifiedTx, PriceOracle, TokenBaseUnits };
+export * from "./code.ts";

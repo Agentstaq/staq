@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getAddress, isAddress, type Address, type Hash, type Hex } from "viem";
 import { z } from "zod";
 import { isSkip, TX_TYPES, type TxType } from "@staq/core";
-import { BaseAdapter } from "@staq/chains";
+import { BaseAdapter, hasCode } from "@staq/chains";
 import { publicConfig, type Config } from "./config.ts";
 import type { Repos } from "./db/repos.ts";
 import { verifyActionMessage, verifyRuleUpdate } from "./auth/verify.ts";
@@ -202,7 +202,7 @@ export function createApp(deps: AppDeps) {
               // money here while `deployed` is false, and every call to it
               // would succeed and do nothing. Published so that state is
               // visible rather than something a user discovers by claiming.
-              deployed: (await adapter.client.getCode({ address: reserve.reserveAddress })) !== "0x",
+              deployed: await hasCode(adapter.client, reserve.reserveAddress),
             }
           : null,
       })

@@ -7,7 +7,16 @@ import { Repos } from "./db/repos.ts";
 import { ReadOnlySignerFactory, ReserveService } from "./reserve/service.ts";
 import { DynamicOperatorSignerFactory } from "./reserve/dynamicFactory.ts";
 import { createDynamicSigningClient, EnvKeyShareStore } from "@staq/reserve";
+import type { SignerFactory } from "./reserve/service.ts";
 import type { Address, PublicClient } from "viem";
+
+/** A configuration problem, whose message is safe to log: it names no secret. */
+class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConfigError";
+  }
+}
 import { DEFAULT_YIELD_TRIGGER } from "@staq/core";
 
 /**
@@ -27,11 +36,11 @@ async function createOperatorSignerFactory(
   try {
     walletMetadata = JSON.parse(config.env.DYNAMIC_OPERATOR_WALLET!);
   } catch {
-    throw new Error("DYNAMIC_OPERATOR_WALLET is not valid JSON");
+    throw new ConfigError("DYNAMIC_OPERATOR_WALLET is not valid JSON");
   }
 
   if (!walletMetadata?.accountAddress) {
-    throw new Error("DYNAMIC_OPERATOR_WALLET has no accountAddress");
+    throw new ConfigError("DYNAMIC_OPERATOR_WALLET has no accountAddress");
   }
 
   const keyShares = new EnvKeyShareStore({
@@ -93,9 +102,28 @@ async function main() {
   // Signing is opt-in. Without the operator wallet the service still verifies
   // transactions, quotes saves and reports balances; it simply cannot move
   // anything, which is the right default for a process that does not need to.
-  const signers = config.canSign
-    ? await createOperatorSignerFactory(config, adapter)
-    : new ReadOnlySignerFactory();
+  // A broken operator must not take the service down with it. Saving and
+  // claiming do not involve the operator at all, and refusing to boot would
+  // stop a user reaching their own money because a *yield* credential was
+  // malformed. So it degrades, loudly, and `/v1/health` stops claiming it can
+  // sign. That is the honest failure: available, and visibly without yield.
+  let signers: SignerFactory = new ReadOnlySignerFactory();
+  let signingAvailable = false;
+
+  if (config.canSign) {
+    try {
+      signers = await createOperatorSignerFactory(config, adapter);
+      signingAvailable = true;
+    } catch (error: unknown) {
+      console.error(
+        JSON.stringify({
+          event: "operator_unavailable",
+          detail: "yield deposits are disabled; saving and claiming are unaffected",
+          reason: error instanceof ConfigError ? error.message : (error as Error)?.name,
+        })
+      );
+    }
+  }
 
   const reserveService = new ReserveService({
     adapter,
@@ -106,7 +134,7 @@ async function main() {
     yieldTrigger: DEFAULT_YIELD_TRIGGER,
   });
 
-  const app = createApp({ config, adapter, repos, reserveService });
+  const app = createApp({ config, adapter, repos, reserveService, signingAvailable });
 
   // Sweep spent and expired nonces. `/v1/auth/nonce` is unauthenticated, so
   // the table is the one thing an anonymous caller can make grow without
@@ -130,13 +158,19 @@ async function main() {
       event: "listening",
       port: config.env.PORT,
       custody: config.env.RESERVE_CUSTODY,
-      signing: config.canSign,
+      signing: signingAvailable,
     })
   );
 }
 
 main().catch((error: unknown) => {
-  // Name only: the message can carry a connection string.
-  console.error("boot_failed", error instanceof Error ? error.name : "unknown");
+  // `ConfigError` messages are written here and name no secrets, so they are
+  // printed. Anything else gets its name only, because a driver error can
+  // carry a connection string. A crashloop whose only log line is the word
+  // "Error" costs more than it protects.
+  console.error(
+    "boot_failed",
+    error instanceof ConfigError ? error.message : error instanceof Error ? error.name : "unknown"
+  );
   process.exit(1);
 });

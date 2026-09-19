@@ -187,11 +187,16 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
 }
 
 /** The only configuration a response may contain. */
-export function publicConfig(config: Config) {
+/**
+ * @param signingAvailable what the process can actually do, which is not the
+ *   same as what it was configured to do: an operator that failed to build
+ *   leaves the service running without yield, and this must say so.
+ */
+export function publicConfig(config: Config, signingAvailable = config.canSign) {
   return {
     chainId: 8453,
     custodyModel: config.env.RESERVE_CUSTODY,
-    signingAvailable: config.canSign,
+    signingAvailable,
     // Published so a misconfigured deployment is visible from outside rather
     // than presenting as "every quote skips" with no explanation.
     hubAddress: config.hubAddress ?? null,

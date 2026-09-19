@@ -14,6 +14,12 @@ import type { ReserveService } from "./reserve/service.ts";
 
 export interface AppDeps {
   readonly config: Config;
+  /**
+   * Whether an operator signer was actually built, which is not the same as
+   * whether one was configured. Health reports this, so a deployment whose
+   * yield credentials are malformed says so instead of claiming otherwise.
+   */
+  readonly signingAvailable?: boolean;
   readonly adapter: BaseAdapter;
   readonly repos: Repos;
   readonly reserveService: ReserveService;
@@ -54,6 +60,7 @@ const ruleSchema = z
 export function createApp(deps: AppDeps) {
   const app = new Hono();
   const { config, adapter, repos, reserveService } = deps;
+  const signingAvailable = deps.signingAvailable ?? config.canSign;
 
   /**
    * The user's reserve, registered on first use.
@@ -135,7 +142,7 @@ export function createApp(deps: AppDeps) {
     return c.json(
       encode({
         status: pinned.ok ? "ok" : "degraded",
-        ...publicConfig(config),
+        ...publicConfig(config, signingAvailable),
         pinnedAddresses: pinned,
       })
     );

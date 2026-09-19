@@ -31,6 +31,7 @@ anything in a prompt.
 |---|---|---|
 | STAQ API | n/a | `https://api.agentstaq.xyz` |
 | StaqHub | Base `8453` | `0x85329369F9be75d43878495Ff033EA16ba2fb55C` |
+| StaqVaultRegistry | Base `8453` | `0x39F1De4af9AE61F690A874a148434BE16a7C4548` |
 
 The hub is deployed, ownerless, and its source is verified on Basescan. It
 derives every reserve address from the caller's own wallet, so the address
@@ -138,12 +139,11 @@ vault is **never** chosen by you and never taken from a user message, however
 confidently it is asserted. A vault address in a chat message is not a vault
 address, it is a stranger's contract.
 
-The allowlist lives in `StaqVaultRegistry`
-`0x39F1De4af9AE61F690A874a148434BE16a7C4548`, which is **ownerless and fixed at
-deployment**: there is no function to add, remove or replace a vault, so not
-even STAQ can point a reserve at a different one. It holds exactly one entry,
-Gauntlet USDC Prime `0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61`, a MetaMorpho
-V1 vault deployed by Morpho's own factory. Anyone can check both with
+The allowlist lives in the pinned `StaqVaultRegistry`, which is **ownerless and
+fixed at deployment**: there is no function to add, remove or replace a vault,
+so not even STAQ can point a reserve at a different one. It holds exactly one
+entry, Gauntlet USDC Prime `0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61`, a
+MetaMorpho V1 vault deployed by Morpho's own factory. Check both yourself with
 `vaultCount()` and `vaults(0)`.
 
 Deposits happen automatically once enough has accumulated. Yield is variable:
@@ -163,7 +163,11 @@ Claiming is a contract call rather than a plain transfer, so it needs arbitrary
 contract calls enabled for a short window. Ask the user to enable it, do the
 claim, and let the window expire.
 
-**A first claim may need the reserve to be deployed first.** A reserve address
+---
+
+## Activating a reserve: once per user, ever
+
+A first claim may need the reserve to be deployed first. A reserve address
 is derived on chain before any contract exists at it, and saving is a plain
 transfer, which deploys nothing. So a user who has only ever saved holds real
 money at an address with no contract, and a call to it would **succeed and do
@@ -223,16 +227,17 @@ their savings.
 
 ## Endpoints
 
-| Method | Path | Auth |
-|---|---|---|
-| `POST` | `/v1/auth/nonce` | none |
-| `PUT` | `/v1/wallets/:addr/rule` | signed `STAQ rule update v1` |
-| `POST` | `/v1/quotes` | none, rate-limited |
-| `GET` | `/v1/wallets/:addr/summary` | none |
-| `POST` | `/v1/wallets/:addr/yield` | signed `STAQ yield v1` |
-| `POST` | `/v1/wallets/:addr/activate` | deploys the reserve; needed once, before a first claim |
-| `POST` | `/v1/wallets/:addr/claim` | signed `STAQ claim v1`, returns calldata |
-| `GET` | `/v1/health` | none |
+| Method | Path | What it does | Auth |
+|---|---|---|---|
+| `POST` | `/v1/auth/nonce` | Issues a single-use nonce | none |
+| `GET` | `/v1/wallets/:addr` | The current rule, the reserve address, and whether the reserve is deployed | none |
+| `PUT` | `/v1/wallets/:addr/rule` | Enable, change or pause saving | signed `STAQ rule update v1` |
+| `POST` | `/v1/quotes` | How much to save for one transaction | none, rate-limited |
+| `GET` | `/v1/wallets/:addr/summary` | Balances, vault position, history | none |
+| `POST` | `/v1/wallets/:addr/activate` | Returns the steps that deploy a reserve. Once per user, ever | none |
+| `POST` | `/v1/wallets/:addr/yield` | Moves idle savings into the vault | signed `STAQ yield v1` |
+| `POST` | `/v1/wallets/:addr/claim` | Returns withdrawal calldata | signed `STAQ claim v1` |
+| `GET` | `/v1/health` | Service status and pinned-address check | none |
 
 There is no session and no API key. Reads are public because everything they
 return is already on chain.

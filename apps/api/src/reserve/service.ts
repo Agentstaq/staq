@@ -116,6 +116,35 @@ export class ReserveService {
    * request: a caller does not get to say how much is idle, so it cannot ask
    * for more than there is.
    */
+  /**
+   * Refuse to act on a reserve whose contract does not exist yet.
+   *
+   * The address exists before the contract does: it is a CREATE2 prediction,
+   * and the clone is only deployed inside `StaqHub._prepare`, which nothing
+   * but `allocate` and `allocateNative` reach. Saving is a plain transfer, so
+   * a reserve funded only by saves holds real tokens at an address with no
+   * code.
+   *
+   * This is the difference between a refusal and a lie. A call to an address
+   * with no code SUCCEEDS and does nothing, so without this check the service
+   * hands back a claim the agent broadcasts: the transaction is mined, gas is
+   * spent, no funds move, and the user is told they withdrew their savings.
+   * The same holds for a vault deposit, which would report success having
+   * moved nothing. Verified against the live contract: eth_call of `claim` on
+   * an undeployed reserve holding 200000 USDC returned `0x`.
+   */
+  private async requireDeployed(reserve: Address): Promise<Skip | undefined> {
+    const code = await this.deps.adapter.client.getCode({ address: reserve });
+    if (code !== undefined && code !== "0x") return undefined;
+
+    return skip(
+      "not_deployed",
+      "this reserve holds funds but its contract is not deployed yet, so a " +
+        "call to it would do nothing. It is created by the first allocate() " +
+        "call from the owner's wallet."
+    );
+  }
+
   async depositIdle(input: {
     wallet: Address;
     token: Address;
@@ -123,6 +152,9 @@ export class ReserveService {
   }): Promise<{ txHash: Hash; summary: string } | Skip> {
     const reserve = await this.deps.repos.findReserve(input.wallet);
     if (!reserve) return skip("no_rule", "no reserve registered");
+
+    const undeployed = await this.requireDeployed(reserve.reserveAddress);
+    if (undeployed) return undeployed;
 
     const vault = vaultFor(input.token);
     if (isSkip(vault)) return vault;
@@ -208,6 +240,9 @@ export class ReserveService {
   }): Promise<ClaimInstruction | Skip> {
     const reserve = await this.deps.repos.findReserve(input.wallet);
     if (!reserve) return skip("no_rule", "no reserve registered");
+
+    const undeployed = await this.requireDeployed(reserve.reserveAddress);
+    if (undeployed) return undeployed;
 
     const vault = vaultFor(input.token);
 

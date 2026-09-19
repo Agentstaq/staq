@@ -16,6 +16,12 @@ export const SKIP_REASONS = [
   "dust",
   "insufficient_balance",
   "no_rule",
+  // The reserve address holds funds but its contract is not deployed. The
+  // address is a CREATE2 prediction and the clone is created by the first
+  // allocate() from the owner, so a reserve funded only by plain transfers
+  // has no code. Calls to it succeed and do nothing, which is why this is a
+  // distinct reason and not folded into "dust" or "no_rule".
+  "not_deployed",
   "rule_out_of_bounds",
   "invalid_request",
 ] as const;

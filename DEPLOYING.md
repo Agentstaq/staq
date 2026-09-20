@@ -52,6 +52,61 @@ It prints the registry, the reserve implementation and the hub. **Keep the hub
 address**: it is `STAQ_HUB_ADDRESS` for the API and the pinned value in the
 skill.
 
+### Verify on Blockscout as well, not just Basescan
+
+**`--verify` covers Basescan only, and that is not enough to ship.** Bankr's
+transaction security scanner reads **Blockscout**, which is a separate index with
+its own verification records. A contract verified on Basescan and not on Blockscout
+is refused with `unverified_contract`, so **every Bankr agent is blocked from
+approving or calling it**. This is not cosmetic: it stopped reserve deployment dead
+on 2026-09-20, and nothing about it is visible from Basescan, where everything
+looked finished.
+
+So after deploying, verify all four again against Blockscout:
+
+```bash
+V="--verifier blockscout --verifier-url https://base.blockscout.com/api/ \
+   --skip-is-verified-check --retries 8 --delay 30 --watch"
+
+forge verify-contract $HUB src/StaqHub.sol:StaqHub $V \
+  --constructor-args "$(cast abi-encode 'constructor(address,uint256)' $IMPL 2000000000000000)"
+
+forge verify-contract $FEE_CONFIG src/v2/StaqFeeConfig.sol:StaqFeeConfig $V \
+  --constructor-args "$(cast abi-encode 'constructor(uint16,address)' 1000 $FEE_RECIPIENT)"
+
+forge verify-contract $REGISTRY src/StaqVaultRegistry.sol:StaqVaultRegistry $V \
+  --constructor-args "$(cast abi-encode 'constructor(address[])' "[$VAULT]")"
+
+forge verify-contract $IMPL src/v2/StaqReserveV2.sol:StaqReserveV2 $V \
+  --constructor-args "$(cast abi-encode 'constructor(address,address,address)' $OPERATOR $REGISTRY $FEE_CONFIG)"
+```
+
+Three things learned doing this the hard way:
+
+- **Read the constructor arguments off chain** rather than from the deploy script,
+  with `feeBps()`, `feeRecipient()`, `vaults(0)`, `operator()`, `vaultRegistry()`,
+  `feeConfig()`, `reserveImpl()` and `minGasBuffer()`. A script that has since been
+  edited will produce args that do not match the bytecode, and verification fails
+  with nothing useful to say about why.
+- **Blockscout rate-limits hard.** Four submissions in a minute got throttled for
+  well over ten minutes. `--skip-is-verified-check` matters because forge otherwise
+  pre-checks whether the contract is already verified, and it is that read which
+  gets throttled first, so the submission never happens.
+- **`BASESCAN_API_KEY` must still be set** even for a Blockscout run, because forge
+  resolves the `[etherscan]` block in `foundry.toml` regardless of `--verifier`.
+
+Confirm with the read API, which is not throttled:
+
+```bash
+curl -s https://base.blockscout.com/api/v2/smart-contracts/$HUB | jq .is_verified
+```
+
+**A reserve is a clone**, made with `Clones.cloneDeterministicWithImmutableArgs`, so
+each user's reserve has its own minimal-proxy bytecode rather than the
+implementation's. Verifying the implementation is what lets Blockscout resolve the
+proxy; whether a given scanner accepts that is worth testing before a demo rather
+than during one.
+
 ### Check before moving on
 
 ```bash

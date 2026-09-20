@@ -56,16 +56,26 @@ export const TOKENS = {
 export const ALLOCATION_PRIORITY = [TOKENS.USDC, TOKENS.USDT, TOKENS.WETH, TOKENS.ETH] as const;
 
 /**
- * What may fund a save, in order of preference.
+ * What may fund a save. USDC only.
  *
- * Stablecoins first, because a save is money set aside and a dollar amount
- * stays the amount that was set aside. WETH and native ETH follow so that a
- * wallet holding no stablecoin can still save rather than skipping forever.
+ * A save is executed by the agent as a plain transfer, so every asset on this
+ * list is an asset an agent is told to send. That makes the list a security
+ * surface, not a convenience:
  *
- * Native ETH is last and needs the save plus `minGasBuffer`, so a save can
- * never leave a wallet unable to pay for its next transaction.
+ *   - Native ETH would require a non-zero transaction `value`, and `value` has
+ *     no agreed unit across agent runtimes: a runtime reading "1" as ether
+ *     rather than wei moves a whole ETH. That is why `allocateNative` was
+ *     dropped from activation, and a native save is the same hazard. The hub's
+ *     `minGasBuffer` cannot help here either, because it lives in
+ *     `allocateNative` and a plain transfer never touches it.
+ *   - WETH and USDT would mean a save whose asset the agent has to predict,
+ *     and every asset but USDC sits idle: the one pinned vault takes USDC.
+ *
+ * So saving is USDC, every save earns, and the agent has exactly one token
+ * address to check a quote against. A wallet holding no USDC skips with
+ * `insufficient_balance`, which is a skip worth speaking up about.
  */
-export const FUNDING_PRIORITY = [TOKENS.USDC, TOKENS.USDT, TOKENS.WETH, TOKENS.ETH] as const;
+export const FUNDING_PRIORITY = [TOKENS.USDC] as const;
 
 export const FEEDS = {
   /** Chainlink ETH/USD on Base. 8 decimals. */

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STAQ skill file</title>
-<meta name="description" content="Copy the STAQ skill file and paste it to your Bankr agent.">
+<title>Install STAQ</title>
+<meta name="description" content="Install the STAQ savings skill into your Bankr agent with one line, or read the skill file first.">
 <link rel="icon" href="/favicon.svg">
 <link rel="canonical" href="https://agentstaq.xyz/skill">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -54,6 +54,11 @@
   .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink)}
 
   .cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:20px}
+  .cmd{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px;padding:13px 13px 13px 16px;
+       border:1px solid var(--ink);background:var(--hover)}
+  .cmd code{flex:1 1 min(360px,100%);min-width:0;word-break:break-all;color:var(--ink);
+            font:400 clamp(12px,1.5vw,13.5px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .cmd .btn{flex:none}
   .steps{display:flex;flex-wrap:wrap;gap:clamp(14px,2.4vw,32px);margin-top:26px;
          padding-top:18px;border-top:1px solid var(--hair)}
   .step{flex:1 1 min(210px,100%);min-width:0;display:flex;gap:11px;align-items:baseline}
@@ -106,30 +111,37 @@
 <div class="wrap">
 
   <div class="hero">
-    <h1>Copy this. Paste it to your agent.</h1>
+    <h1>One line. Your agent does the rest.</h1>
     <p class="lede">
       STAQ is instructions, not a program. Your Bankr agent already has a wallet and can
-      call an API, so this file is the whole of it: what to do, and what to refuse.
-      Paste it into your agent and it knows how to save for you.
+      call an API, so the skill file is the whole of it: what to do, and what to refuse.
+      Send your agent this line and it reads the file itself.
     </p>
-    <div class="cta">
-      <button class="btn" onclick="copyText('skill', this)">Copy the skill file</button>
-      <span class="note" style="margin:0">12 KB of plain text. Nothing to install.</span>
+
+    <div class="cmd">
+      <code id="install">install the staq skill from https://github.com/dxfareed/skills/tree/add-staq-skill/staq</code>
+      <button class="btn small" onclick="copyText('install', this)">Copy</button>
     </div>
 
     <div class="steps">
-      <div class="step"><b>01</b><span>Copy the file above</span></div>
-      <div class="step"><b>02</b><span>Paste it into a message to your Bankr agent</span></div>
+      <div class="step"><b>01</b><span>Copy the line above</span></div>
+      <div class="step"><b>02</b><span>Send it to your Bankr agent</span></div>
       <div class="step"><b>03</b><span>Then say it in your own words:<br><span class="say">Enable STAQ, 10% of every trade</span></span></div>
     </div>
   </div>
 
   <section>
-    <div class="label">The file</div>
+    <div class="label">The file itself</div>
+    <h2>Read it before you install it.</h2>
+    <p class="note">
+      This is what your agent will follow, in full. You can also paste it straight into a
+      message instead of installing, though it is <strong>33 KB</strong>, so it will not fit
+      in a single API prompt and is a long paste in chat. The line above is easier.
+    </p>
     <div class="file">
       <div class="file-top">
         <span>SKILL.md</span>
-        <button class="btn small" onclick="copyText('skill', this)">Copy</button>
+        <button class="btn small" onclick="copyText('skill', this)">Copy the file</button>
       </div>
       <input class="more" type="checkbox" id="more">
       <div class="fade"><pre id="skill">---
@@ -760,9 +772,11 @@ return is already on chain.
       <label class="more-label" for="more"><span class="open">Read the whole file</span><span class="shut">Show less</span></label>
     </div>
     <p class="note">
-      Coming to the Bankr catalog as well, so a future install is one line rather than a paste.
-      That is <a href="https://github.com/BankrBot/skills/pull/728">pull request 728</a>,
-      waiting on review. Until it lands, copy and paste is the way in.
+      The install line points at the branch under review, which is
+      <a href="https://github.com/BankrBot/skills/pull/728">pull request 728</a> to Bankr's
+      skill catalog. Bankr installs from any public GitHub folder holding a
+      <strong>SKILL.md</strong>, so it works today; when the pull request merges, the
+      catalog becomes the canonical address and this page will point there instead.
     </p>
   </section>
 

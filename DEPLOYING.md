@@ -81,7 +81,39 @@ forge verify-contract $IMPL src/v2/StaqReserveV2.sol:StaqReserveV2 $V \
   --constructor-args "$(cast abi-encode 'constructor(address,address,address)' $OPERATOR $REGISTRY $FEE_CONFIG)"
 ```
 
-Three things learned doing this the hard way:
+**With a Blockscout API key, skip forge entirely.** Neither `--verifier-api-key`
+nor appending `?apikey=` to the verifier URL got past the rate limit, so the key
+was not reaching Blockscout in a form it recognised. The v2 endpoint accepts it as
+a bearer token and went through on the first attempt:
+
+```bash
+forge verify-contract $IMPL src/v2/StaqReserveV2.sol:StaqReserveV2 \
+  --show-standard-json-input > stdjson.json
+
+curl -X POST \
+  "https://base.blockscout.com/api/v2/smart-contracts/$IMPL/verification/via/standard-input" \
+  -H "Authorization: Bearer $BLOCKSCOUT_API_KEY" \
+  -F "compiler_version=v0.8.28+commit.7893614a" \
+  -F "license_type=mit" \
+  -F "autodetect_constructor_args=false" \
+  -F "constructor_args=$ARGS_WITHOUT_0x" \
+  -F "files[0]=@stdjson.json;type=application/json"
+# -> {"message":"Smart-contract verification started"}
+```
+
+`constructor_args` here is the ABI encoding **without** the `0x` prefix. Get a free
+key at dev.blockscout.com.
+
+**Check status on `api/v2/addresses/{address}`, not `api/v2/smart-contracts/{address}`.**
+The latter omits `is_verified` for some contracts, so polling it reports a verified
+contract as unverified indefinitely. That cost real time here: two watchers sat
+waiting on a field that was never going to appear.
+
+```bash
+curl -s https://base.blockscout.com/api/v2/addresses/$IMPL | jq .is_verified
+```
+
+Three more things learned doing this the hard way:
 
 - **Read the constructor arguments off chain** rather than from the deploy script,
   with `feeBps()`, `feeRecipient()`, `vaults(0)`, `operator()`, `vaultRegistry()`,

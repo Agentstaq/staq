@@ -194,7 +194,7 @@ a:hover{color:#D6FF76}
                   </div>
                 </div>
               </div>
-              <span style="display:inline-flex;align-items:center;gap:6px;font:400 12px/1.5 'Inter Tight';color:var(--dim)">The assets STAQ can debit from, on <img src="assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:block"><span style="font:600 12px/1 'Inter Tight';color:var(--ink)">Base</span></span>
+              <span style="display:inline-flex;align-items:center;gap:6px;font:400 12px/1.5 'Inter Tight';color:var(--dim)">STAQ debits USDC. Your reserve can hold and claim any of these, on <img src="assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:block"><span style="font:600 12px/1 'Inter Tight';color:var(--ink)">Base</span></span>
             </div>
           </div>
 
@@ -1271,7 +1271,7 @@ class Component extends DCLogic {
       cards: [
         { n: '01', title: 'Set your rule', body: 'Size your allocation against transaction value, and choose which transaction types count.', chip: '10% of every buy, sell and send' },
         { n: '02', title: 'Keep using your agent', body: 'Nothing changes. Your agent signs and executes exactly as it did before.', chip: '“Buy $200 of ETH.”' },
-        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your USDC, USDT, WETH or ETH balance on Base into a reserve only you can withdraw from, where USDC earns yield on Morpho.', chip: 'USDC −$20.00 → reserve' }
+        { n: '03', title: 'STAQ builds the reserve', body: 'The allocation is debited from your USDC balance on Base into a reserve only you can withdraw from, where it earns yield on Morpho.', chip: 'USDC −$20.00 → reserve' }
       ],
 
       installSteps: [
@@ -1300,7 +1300,7 @@ class Component extends DCLogic {
         { n: '03', title: 'Your agent transacts', body: 'Your agent signs and executes exactly as it always has. The transaction itself is never touched. It settles in full.', meta: 'Your agent is the only signer' },
         { n: '04', title: 'STAQ verifies', body: 'Success, sender, chain, transaction type, value, pricing and your supported-asset balance are all checked.', meta: 'Fail-closed at every step' },
         { n: '05', title: 'Allocation sized', body: 'The allocation is calculated from your rule against the verified transaction value.', meta: 'One source transaction · one allocation' },
-        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your USDC, USDT, WETH or ETH balance on Base into a reserve only you can withdraw from, where USDC earns yield on Morpho.', meta: 'Silent by design' }
+        { n: '06', title: 'Debited to reserve', body: 'Your agent debits that amount from your USDC balance on Base into a reserve only you can withdraw from, where it earns yield on Morpho.', meta: 'Silent by design' }
       ].map((s, i) => Object.assign({}, s, {
         row: Object.assign({
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
@@ -1378,9 +1378,9 @@ class Component extends DCLogic {
         { q: 'Does STAQ hold my funds?', a: 'No. Allocations go into your own reserve.' },
         { q: 'Does STAQ have my private key?', a: 'No. Your agent signs every transaction.' },
         { q: 'What transactions can STAQ use?', a: 'V1 supports buy, sell and send on Base.' },
-        { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your balance of a supported asset: USDC, ETH or WETH on Base.' },
+        { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your USDC balance on Base. USDC only, because a save is a plain transfer and USDC is the asset the vault earns in. No USDC, no save that time.' },
         { q: 'What does STAQ cost?', a: 'A 10% share of what a Morpho vault earns, and nothing else. It comes out of the gain, never out of what you saved: on $100 saved for a year at about 4.4%, the vault earns roughly $4.40, STAQ takes about $0.44, and you keep your $100 plus the rest. Savings that never entered a vault are never charged, and a vault that loses value is never charged. The rate is fixed in the contract and cannot be raised.' },
-        { q: 'Does my reserve earn yield?', a: 'USDC savings do. They are routed into an approved Morpho vault whose allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. Savings in USDT, WETH or ETH sit in your reserve earning nothing until a vault for that asset is pinned. They stay just as safe and just as withdrawable. Only you can withdraw, in every case.' },
+        { q: 'Does my reserve earn yield?', a: 'Yes. Saves are made in USDC and USDC is what the vault earns in, so a save you make is a save that earns. It is routed into an approved Morpho vault whose allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. A reserve can also hold USDT, WETH or ETH, because anyone can send anything to an address; those sit there earning nothing, just as safe and just as withdrawable. Only you can withdraw, in every case. Yield is not a guarantee: a vault lends into markets and can lose value, so what you claim can be less than what went in.' },
         { q: 'What if a transaction fails?', a: 'No allocation happens. There is no queue and no debt.' },
         { q: 'Can I see my reserve on this site?', a: 'No. There is nothing to log into here. Ask your agent for your reserve balance.' },
         { q: 'Can I disable STAQ?', a: 'Yes, at any time. Your reserve is still yours.' }

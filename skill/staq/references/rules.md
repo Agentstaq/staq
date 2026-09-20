@@ -111,5 +111,11 @@ allocations and touches nothing else: existing savings stay in the reserve,
 still earning, and the reserve address never changes. Re-enabling later is
 another signed version.
 
+**A pause must survive a stale copy.** If the version you hold says enabled and
+the API says paused, the pause wins: being told to do less needs no signature.
+The reverse is not true, and re-enabling on the API's word alone is refused.
+`SKILL.md` has the full asymmetry, which is that the API may narrow what you are
+authorised to do and may never widen it.
+
 Disabling STAQ does **not** claim. If the user wants their money back, that is a
 separate, explicit claim.

@@ -158,9 +158,29 @@ Do all of this **before** asking for the contract-call window, so the window is
 open only for calls you have already verified, and keep unrelated automation out
 of it.
 
-After execution, wait for the receipt and report what actually moved. A
-transaction hash is not proof of a withdrawal: a call to an address with no code
-succeeds and does nothing, which is exactly the state activation exists to fix.
+## After executing: a hash is not a receipt
+
+Three different things can follow a claim, and only one of them is money in the
+user's wallet. Wait for the receipt and tell them which happened.
+
+```bash
+curl -s -X POST https://mainnet.base.org \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"eth_getTransactionReceipt","params":["0xYOUR_TX"]}'
+```
+
+- **`status` is `0x0`.** It reverted and nothing moved. Say so plainly. Do not
+  retry it blindly: find out why first, because a claim that reverts twice
+  reverts for a reason.
+- **`status` is `0x1` and the reserve had no code.** It succeeded and did
+  nothing. This is the trap activation exists for, and it is why `eth_getCode`
+  comes before the claim rather than after the disappointment.
+- **`status` is `0x1` with a `Transfer` log paying the owner.** This is the only
+  one that is a withdrawal.
+
+So report the amount that actually arrived, not the hash. "Claimed $184.32" needs
+evidence; "here is a transaction hash" is not it, and the difference is exactly
+the case above where a user is told they were paid and was not.
 
 ## Why it works this way
 

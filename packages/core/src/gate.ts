@@ -49,6 +49,10 @@ export const REFUSAL_REASONS = [
   "wallet_mismatch",
   "no_authorized_rule",
   "rule_disabled",
+  /** The API reports more authority than the signature on record grants. */
+  "rule_widened",
+  /** The API is ahead of the rule on record, so the signed copy is out of date. */
+  "rule_stale",
   "ineligible_type",
   /** A token that is not the single pinned funding asset. */
   "unsupported_token",
@@ -445,6 +449,69 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     to: normalizeHex(quote.to),
     usdMicros: usd as UsdMicros,
   };
+}
+
+/** What the API currently says the rule is. Evidence, like everything else. */
+export interface ReportedRule {
+  readonly rule: Rule;
+  readonly version: number;
+}
+
+/**
+ * Reconcile the rule on record with the one the API reports.
+ *
+ * One asymmetry decides every case: **the API may narrow what the agent is
+ * authorised to do, and may never widen it.** Being told to do less needs no
+ * signature, so a pause or a lower rate can be adopted immediately, and a stale
+ * copy must never keep saving after the user has stopped it. Being told to do
+ * more is a claim about a signature that is not on record, so it is refused.
+ *
+ * A version ahead of the one held is refused even when the terms look narrower
+ * or identical: the agent does not hold the message the user signed for it, and
+ * the point of holding the rule locally is that the signature is what authorises
+ * the save.
+ */
+export function reconcileRule(
+  held: AuthorizedRule,
+  reported: ReportedRule | undefined
+): AuthorizedRule | Refusal {
+  // Nothing reported for a wallet that has a rule on record is narrower, not
+  // wider, so it is honoured rather than ignored.
+  if (!reported) return refuse("no_authorized_rule", "the API reports no rule for this wallet");
+
+  // A pause wins whatever the versions say. This is the case that matters most:
+  // a user who has stopped saving has stopped saving.
+  if (!reported.rule.enabled) {
+    return refuse("rule_disabled", "the API reports this rule paused");
+  }
+
+  if (reported.rule.mode !== held.rule.mode) {
+    return refuse("rule_stale", "the reported rule is a different mode from the one on record");
+  }
+
+  const widerTypes = reported.rule.types.filter((type) => !held.rule.types.includes(type));
+  if (widerTypes.length > 0) {
+    return refuse("rule_widened", `reported rule adds ${widerTypes.join(",")}`);
+  }
+
+  if (reported.rule.mode === "percent" && held.rule.mode === "percent") {
+    if (reported.rule.rateBps > held.rule.rateBps) {
+      return refuse("rule_widened", "reported rate is higher than the signed one");
+    }
+  }
+  if (reported.rule.mode === "fixed" && held.rule.mode === "fixed") {
+    if (reported.rule.fixedUsdMicros > held.rule.fixedUsdMicros) {
+      return refuse("rule_widened", "reported amount is larger than the signed one");
+    }
+  }
+
+  if (reported.version > held.version) {
+    return refuse("rule_stale", `holding version ${held.version}, API reports ${reported.version}`);
+  }
+
+  // Narrower or identical, and no newer version outstanding: act on the
+  // narrower of the two.
+  return { ...held, rule: reported.rule };
 }
 
 /** One call the API asked the agent to make. Strings, as they arrive. */

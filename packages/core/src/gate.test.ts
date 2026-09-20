@@ -11,6 +11,7 @@ import {
   encodeRedeemAndClaim,
   isRefusal,
   MAX_SAVE_USD_MICROS,
+  reconcileRule,
   type AuthorizedRule,
   type DerivedReserve,
   type ExecutionRecord,
@@ -355,6 +356,75 @@ test("a rule signed by another wallet cannot authorise this one", () => {
   const other: AuthorizedRule = { ...authorized(tenPercent), wallet: ATTACKER };
   const result = save({ authorized: other });
   assert.equal(reasonOf(result), "wallet_mismatch");
+});
+
+// ---------------------------------------------------------------------------
+// Stale rules. The API may narrow what the agent may do, never widen it.
+// ---------------------------------------------------------------------------
+
+test("a pause reported by the API wins over an enabled copy", () => {
+  // The case that matters most: a user who stopped saving has stopped saving,
+  // and a stale local copy must not keep going.
+  const result = reconcileRule(authorized(tenPercent), {
+    rule: { ...tenPercent, enabled: false },
+    version: 2,
+  });
+  assert.equal(reasonOf(result), "rule_disabled");
+});
+
+test("a lower reported rate is adopted without a new signature", () => {
+  // Being told to do less needs no signature, so this narrows rather than
+  // refusing, and the save that follows is bounded by the smaller rate.
+  const result = reconcileRule(authorized(tenPercent), {
+    rule: { ...tenPercent, rateBps: 500n },
+    version: 1,
+  });
+  assert.ok(!isRefusal(result));
+  if (isRefusal(result)) return;
+  assert.equal(result.rule.mode === "percent" && result.rule.rateBps, 500n);
+});
+
+test("a higher reported rate is refused, not adopted", () => {
+  const result = reconcileRule(authorized(tenPercent), {
+    rule: { ...tenPercent, rateBps: 5_000n },
+    version: 1,
+  });
+  assert.equal(reasonOf(result), "rule_widened");
+});
+
+test("reported types beyond the signed ones are refused", () => {
+  const result = reconcileRule(authorized({ ...tenPercent, types: ["buy"] }), {
+    rule: { ...tenPercent, types: ["buy", "sell", "send"] },
+    version: 1,
+  });
+  assert.equal(reasonOf(result), "rule_widened");
+});
+
+test("fewer reported types are adopted", () => {
+  const result = reconcileRule(authorized(tenPercent), {
+    rule: { ...tenPercent, types: ["sell"] },
+    version: 1,
+  });
+  assert.ok(!isRefusal(result));
+  if (isRefusal(result)) return;
+  assert.deepEqual(result.rule.types, ["sell"]);
+});
+
+test("a version ahead of the signed copy is refused even on identical terms", () => {
+  // The terms look the same, but the agent does not hold the message the user
+  // signed for that version, and the signature is what authorises the save.
+  const result = reconcileRule(authorized(tenPercent, 1), { rule: tenPercent, version: 2 });
+  assert.equal(reasonOf(result), "rule_stale");
+});
+
+test("no rule reported for a wallet that has one on record is refused", () => {
+  const result = reconcileRule(authorized(tenPercent), undefined);
+  assert.equal(reasonOf(result), "no_authorized_rule");
+});
+
+test("a reported change of mode is treated as stale, not reconciled", () => {
+  const result = reconcileRule(authorized(tenPercent), { rule: fixedOneDollar, version: 1 });
+  assert.equal(reasonOf(result), "rule_stale");
 });
 
 test("a deployed reserve owned by someone else is refused", () => {

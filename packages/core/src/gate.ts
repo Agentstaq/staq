@@ -73,6 +73,17 @@ export const REFUSAL_REASONS = [
   /** A step carrying non-zero native value. No STAQ flow has one. */
   "value_not_zero",
   "wrong_step_count",
+  /**
+   * `eth_call` from the user's wallet reverted, so the call cannot succeed.
+   * The RPC is the caller's job; this is the vocabulary for reporting it, so the
+   * skill and this module name the same refusals.
+   *
+   * Note what a simulation does *not* establish: a call to an address with no
+   * code returns "0x" and reads as success, which is the no-op an unactivated
+   * reserve produces. `eth_getCode` is what catches that, and simulation never
+   * replaces it.
+   */
+  "simulation_reverted",
 ] as const;
 
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];

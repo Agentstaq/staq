@@ -130,6 +130,21 @@ test("no instruction ever asks the agent to send value", async () => {
   for (const step of result.steps) assert.equal(step.value, "0");
 });
 
+test("activation states the amount as a number, not a unit", async () => {
+  // An agent relays these descriptions to the user. "One base unit" means
+  // nothing to them, and "1 USDC" would be a million times too much.
+  const result = await serviceForActivation(10_000_000_000_000_000n).prepareActivation({
+    wallet: WALLET,
+    token: USDC,
+  });
+
+  assert.ok(!isSkip(result));
+  for (const step of result.steps) {
+    assert.match(step.description, /0\.000001 USDC/);
+    assert.doesNotMatch(step.description, /base unit/);
+  }
+});
+
 test("activation is refused once the reserve is deployed", async () => {
   const result = await serviceForActivation(10_000_000_000_000_000n, "0x6080604052").prepareActivation(
     { wallet: WALLET, token: USDC }

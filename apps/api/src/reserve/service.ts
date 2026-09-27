@@ -1,6 +1,7 @@
 import {
   encodeAbiParameters,
   encodeFunctionData,
+  formatUnits,
   keccak256,
   type Address,
   type Hash,
@@ -18,6 +19,7 @@ import {
   computeActivationRef,
   hasCode,
   staqHubAbi,
+  TOKENS,
   type BaseAdapter,
 } from "@staq/chains";
 import type { Repos } from "../db/repos.ts";
@@ -217,6 +219,7 @@ export class ReserveService {
     }
 
     const ref = computeActivationRef(this.deps.adapter.chainId, input.wallet);
+    const amount = smallestAmount(input.token);
 
     return {
       reserve: reserve.reserveAddress,
@@ -229,7 +232,7 @@ export class ReserveService {
             args: [hub, 1n],
           }),
           value: "0",
-          description: "allow STAQ to move one base unit of this token, and no more",
+          description: `allow STAQ to move ${amount}, and no more`,
         },
         {
           to: hub,
@@ -239,7 +242,7 @@ export class ReserveService {
             args: [input.token, 1n, ref],
           }),
           value: "0",
-          description: "deploy your reserve by saving one base unit into it",
+          description: `deploy your reserve by saving ${amount} into it`,
         },
       ],
     };
@@ -418,4 +421,16 @@ export function deriveActionId(input: {
       [input.reserve, input.kind, input.token, input.amount, hour]
     )
   );
+}
+
+/**
+ * One base unit, written as the number a person would read: "0.000001 USDC"
+ * rather than "one base unit", which means nothing to them.
+ */
+function smallestAmount(token: Address): string {
+  const known = Object.values(TOKENS).find(
+    (t) => t.address.toLowerCase() === token.toLowerCase(),
+  );
+  if (!known) return "the smallest possible amount of this token";
+  return `${formatUnits(1n, known.decimals)} ${known.symbol}`;
 }

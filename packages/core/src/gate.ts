@@ -45,6 +45,12 @@ export const REFUSAL_REASONS = [
   "reserve_mismatch",
   /** A deployed reserve whose `owner()` is not the user's wallet. */
   "owner_mismatch",
+  /**
+   * No contract at the reserve yet. Saving into it would park money behind a
+   * contract that does not exist, which only the owner's own `allocate` can
+   * deploy. Funding waits for activation, so there is always a way out first.
+   */
+  "reserve_not_deployed",
   "chain_mismatch",
   "wallet_mismatch",
   "no_authorized_rule",
@@ -54,6 +60,10 @@ export const REFUSAL_REASONS = [
   /** The API is ahead of the rule on record, so the signed copy is out of date. */
   "rule_stale",
   "ineligible_type",
+  /** The agent cannot say from its own execution what kind of transaction it made. */
+  "type_unverifiable",
+  /** The quote calls the transaction something other than what the agent executed. */
+  "type_mismatch",
   /** A token that is not the single pinned funding asset. */
   "unsupported_token",
   /** Not a canonical decimal integer: a float, exponent, sign or hex string. */
@@ -68,6 +78,8 @@ export const REFUSAL_REASONS = [
   "amount_exceeds_ceiling",
   /** This source transaction already has an execution record. */
   "duplicate_execution",
+  /** Another worker holds the save claim for this source transaction. */
+  "save_claimed_elsewhere",
   /** Calldata is not byte-for-byte what this step is supposed to be. */
   "calldata_unexpected",
   /** A step carrying non-zero native value. No STAQ flow has one. */
@@ -206,8 +218,8 @@ export interface DerivedReserve {
   readonly reserve: string;
   /**
    * `owner()` read from the reserve, once a contract exists there. Absent
-   * before deployment, which is the normal state for a reserve that has only
-   * ever been funded by plain transfers, and is not itself suspicious.
+   * before deployment. Activation is part of setup, so an absent owner means
+   * the reserve is not ready to receive a save, and the gate refuses one.
    */
   readonly onChainOwner?: string;
 }
@@ -347,6 +359,14 @@ export interface CheckSaveInput {
   /** Decimals of that token. USDC is 6, which is what makes the par check exact. */
   readonly pinnedFundingDecimals: number;
   readonly evidence: TradeEvidence;
+  /**
+   * What the agent itself executed, classified the same way the API does: a
+   * transfer that received nothing is a `send`, a swap into the pinned USDC or
+   * USDT is a `sell`, any other swap is a `buy`. Undefined when the agent cannot
+   * tell, which fails closed. The quote's `txType` is only ever compared
+   * against this, never used in its place.
+   */
+  readonly executedType: TxType | undefined;
   /** Any existing record for this source transaction. */
   readonly execution: ExecutionRecord | undefined;
   readonly chainId: number;
@@ -379,9 +399,12 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     return refuse("reserve_mismatch", "destination is not the reserve derived from the hub");
   }
 
-  // Once a contract exists at the reserve, its owner is checkable and must be
-  // the user. Before deployment there is nothing to read, which is expected.
-  if (derived.onChainOwner && normalizeHex(derived.onChainOwner) !== normalizeHex(derived.wallet)) {
+  // The only way out of a reserve is a contract call on it, so money goes in
+  // only once that contract exists and answers to this wallet.
+  if (!derived.onChainOwner) {
+    return refuse("reserve_not_deployed", "activate the reserve before saving into it");
+  }
+  if (normalizeHex(derived.onChainOwner) !== normalizeHex(derived.wallet)) {
     return refuse("owner_mismatch", "reserve owner is not this wallet");
   }
 
@@ -394,9 +417,16 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
   }
   if (!authorized.rule.enabled) return refuse("rule_disabled");
 
-  const txType = quote.txType as TxType;
-  if (!authorized.rule.types.includes(txType)) {
-    return refuse("ineligible_type", `${quote.txType} is not in the signed rule`);
+  // Eligibility comes from what the agent executed. The API's label has to
+  // agree with it, but a relabelled send must not borrow a sell rule.
+  if (!input.executedType) {
+    return refuse("type_unverifiable", "cannot classify the executed transaction");
+  }
+  if (quote.txType !== input.executedType) {
+    return refuse("type_mismatch", `executed a ${input.executedType}, quote says ${quote.txType}`);
+  }
+  if (!authorized.rule.types.includes(input.executedType)) {
+    return refuse("ineligible_type", `${input.executedType} is not in the signed rule`);
   }
 
   if (normalizeHex(quote.token) !== normalizeHex(input.pinnedFundingToken)) {
@@ -459,6 +489,64 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     amount,
     to: normalizeHex(quote.to),
     usdMicros: usd as UsdMicros,
+  };
+}
+
+/**
+ * Base units as the human-readable decimal string a transfer API expects.
+ *
+ * Bankr's `/wallet/transfer` takes `"100"` to mean 100 USDC, while every amount
+ * STAQ checks is an integer of base units. Passing `"10000"` through unchanged
+ * asks for 10,000 USDC where $0.01 was meant, so the conversion happens here,
+ * once, with string arithmetic and no float anywhere near it.
+ */
+export function formatTokenAmount(baseUnits: bigint, decimals: number): string {
+  if (baseUnits < 0n) throw new Error("negative amount");
+  if (!Number.isInteger(decimals) || decimals < 0) throw new Error("bad decimals");
+  if (decimals === 0) return baseUnits.toString();
+
+  const digits = baseUnits.toString().padStart(decimals + 1, "0");
+  const whole = digits.slice(0, -decimals);
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return fraction === "" ? whole : `${whole}.${fraction}`;
+}
+
+/** The inverse, strict: a plain decimal with at most `decimals` places, or undefined. */
+export function parseTokenAmount(value: string, decimals: number): bigint | undefined {
+  const match = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(value);
+  if (!match) return undefined;
+  const fraction = match[2] ?? "";
+  if (fraction.length > decimals) return undefined;
+  return BigInt(`${match[1]}${fraction.padEnd(decimals, "0")}`);
+}
+
+/** The exact body for Bankr's `POST /wallet/transfer`, and nothing the agent fills in itself. */
+export interface SaveTransferRequest {
+  readonly tokenAddress: string;
+  readonly recipientAddress: string;
+  readonly amount: string;
+  readonly isNativeToken: false;
+  readonly chain: "base";
+}
+
+/**
+ * Turn an accepted save into the transfer request, refusing if the conversion
+ * does not survive a round trip back to the base units the gate checked.
+ */
+export function buildSaveTransfer(
+  accepted: AcceptedSave,
+  decimals: number
+): SaveTransferRequest | Refusal {
+  const amount = formatTokenAmount(accepted.amount, decimals);
+  if (parseTokenAmount(amount, decimals) !== accepted.amount) {
+    return refuse("amount_inconsistent", "transfer amount does not round-trip to the checked amount");
+  }
+  return {
+    tokenAddress: accepted.token,
+    recipientAddress: accepted.to,
+    amount,
+    isNativeToken: false,
+    chain: "base",
   };
 }
 

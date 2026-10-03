@@ -321,6 +321,38 @@ export class Repos {
     return { created: inserted.length > 0 };
   }
 
+  // ----------------------------------------------------------- save claims
+
+  /**
+   * Take the claim on one save. A single INSERT against the primary key, so
+   * two concurrent callers cannot both win; the read-back only recognises a
+   * retry by the worker that already holds it.
+   */
+  async claimSave(input: {
+    chainId: number;
+    sourceTx: Hash;
+    wallet: Address;
+    claimant: string;
+  }): Promise<"won" | "taken"> {
+    const sourceTx = input.sourceTx.toLowerCase();
+    const wallet = input.wallet.toLowerCase();
+
+    const inserted = await this.db`
+      INSERT INTO save_claims (chain_id, source_tx, wallet, claimant)
+      VALUES (${input.chainId}, ${sourceTx}, ${wallet}, ${input.claimant})
+      ON CONFLICT (chain_id, source_tx) DO NOTHING
+      RETURNING claimant
+    `;
+    if (inserted.length > 0) return "won";
+
+    const rows = await this.db<{ wallet: string; claimant: string }[]>`
+      SELECT wallet, claimant FROM save_claims
+      WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
+    `;
+    const held = rows[0];
+    return held && held.wallet === wallet && held.claimant === input.claimant ? "won" : "taken";
+  }
+
   // ------------------------------------------------------- reserve actions
 
   /** Reserve an action id. False means it was already taken: do not sign again. */

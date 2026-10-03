@@ -71,6 +71,19 @@ CREATE TABLE IF NOT EXISTS quotes (
 
 CREATE INDEX IF NOT EXISTS quotes_wallet_idx ON quotes (wallet, created_at DESC);
 
+-- One row per save the agent is about to transfer. The primary key is what
+-- makes it atomic: two workers handling the same source transaction both try
+-- to insert, exactly one succeeds, and only that one transfers. `claimant` is
+-- the winning worker's own random value, so it can retry and be recognised.
+CREATE TABLE IF NOT EXISTS save_claims (
+  chain_id    integer     NOT NULL,
+  source_tx   text        NOT NULL,
+  wallet      text        NOT NULL,
+  claimant    text        NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (chain_id, source_tx)
+);
+
 -- Reserve actions: deposits into a vault, redemptions, and claims.
 -- `action_id` is deterministic, so a retry lands on the same row instead of
 -- signing twice.

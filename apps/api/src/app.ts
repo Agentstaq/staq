@@ -5,7 +5,7 @@ import { isSkip, TX_TYPES, type TxType } from "@staq/core";
 import { BaseAdapter, hasCode } from "@staq/chains";
 import { publicConfig, type Config } from "./config.ts";
 import type { Repos } from "./db/repos.ts";
-import { verifyActionMessage, verifyRuleUpdate } from "./auth/verify.ts";
+import { verifyActionMessage, verifyRuleUpdate, verifySaveClaim } from "./auth/verify.ts";
 import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
 import { vaultFor } from "@staq/morpho";
@@ -287,6 +287,7 @@ export function createApp(deps: AppDeps) {
         minGasBufferWei: config.minGasBufferWei,
         maxPerTxUsdMicros: config.maxPerTxUsdMicros,
         resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
+        isDeployed: (reserve) => hasCode(adapter.client, reserve),
       }
     );
 
@@ -311,6 +312,58 @@ export function createApp(deps: AppDeps) {
         to: reserve.reserveAddress,
         reserveCustody: reserve.custodyModel,
       })
+    );
+  });
+
+  /**
+   * Claim one save before transferring it.
+   *
+   * The agent keeps its own record per source transaction, but a file is not a
+   * compare-and-swap: two workers can both find nothing and both pay. This is
+   * the arbiter. Exactly one claim per (chain, source transaction) succeeds,
+   * and only the worker holding it transfers.
+   *
+   * It can only ever narrow what the agent does. A response here never moves
+   * money and never changes an amount or a destination; at worst a refusal
+   * costs one save. The claim must be for a source transaction this service
+   * already quoted as an allocation for this wallet.
+   */
+  app.post("/v1/wallets/:addr/saves", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = ruleSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const claim = await verifySaveClaim({
+      client: adapter.client,
+      pathWallet: wallet,
+      message: parsed.data.message,
+      signature: parsed.data.signature as Hex,
+    });
+    if (isSkip(claim)) return c.json(errorBody(claim.reason, claim.detail), 401);
+
+    const quoted = await repos.findQuote(adapter.ref(claim.sourceTxHash));
+    if (
+      !quoted ||
+      quoted.decision !== "allocate" ||
+      quoted.wallet.toLowerCase() !== wallet.toLowerCase()
+    ) {
+      return c.json(errorBody("no_allocation", "no allocation quoted for this transaction"), 409);
+    }
+
+    const outcome = await repos.claimSave({
+      chainId: adapter.chainId,
+      sourceTx: claim.sourceTxHash,
+      wallet,
+      claimant: claim.claimant,
+    });
+    if (outcome === "taken") return c.json(errorBody("save_claimed"), 409);
+
+    return c.json(
+      encode({ claimed: true, sourceTxHash: claim.sourceTxHash, claimant: claim.claimant })
     );
   });
 

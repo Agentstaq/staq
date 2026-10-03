@@ -3,6 +3,7 @@ import type { BaseClient } from "@staq/chains";
 import { isSkip, skip, type Skip } from "@staq/core";
 import { parseRuleMessage, type RuleMessage } from "./message.ts";
 import { parseActionMessage, type ActionKind, type ActionMessage } from "./actionMessage.ts";
+import { parseSaveClaimMessage, type SaveClaimMessage } from "./saveMessage.ts";
 
 /**
  * Signature verification.
@@ -79,6 +80,45 @@ export async function verifyActionMessage(input: {
   now?: Date;
 }): Promise<ActionMessage | Skip> {
   const parsed = parseActionMessage(input.message, input.kind);
+  if (isSkip(parsed)) return parsed;
+
+  if (!isAddressEqual(parsed.wallet, input.pathWallet)) {
+    return skip("invalid_request", "message wallet does not match the path");
+  }
+
+  const now = input.now ?? new Date();
+  const age = now.getTime() - parsed.issuedAt.getTime();
+  if (age > MAX_MESSAGE_AGE_MS) return skip("invalid_request", "message expired");
+  if (age < -60_000) return skip("invalid_request", "message issued in the future");
+
+  let valid: boolean;
+  try {
+    valid = await input.client.verifyMessage({
+      address: parsed.wallet,
+      message: input.message,
+      signature: input.signature,
+    });
+  } catch {
+    return skip("invalid_request", "signature could not be verified");
+  }
+
+  if (!valid) return skip("invalid_request", "invalid signature");
+
+  return parsed;
+}
+
+/**
+ * Verify a save claim. Same signature and freshness rules as the other
+ * messages; the source transaction, not a nonce, is what makes it single-use.
+ */
+export async function verifySaveClaim(input: {
+  client: BaseClient;
+  pathWallet: Address;
+  message: string;
+  signature: Hex;
+  now?: Date;
+}): Promise<SaveClaimMessage | Skip> {
+  const parsed = parseSaveClaimMessage(input.message);
   if (isSkip(parsed)) return parsed;
 
   if (!isAddressEqual(parsed.wallet, input.pathWallet)) {

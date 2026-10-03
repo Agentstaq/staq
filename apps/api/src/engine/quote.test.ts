@@ -272,3 +272,31 @@ test("a skip is recorded in the audit trail too, not only allocations", async ()
   assert.equal(row?.decision, "skip");
   assert.equal(row?.skipReason, "unpriceable");
 });
+
+test("a save into a reserve with no contract is skipped, and recorded as such", async () => {
+  const { repos, quotes } = makeRepos(percentRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+  const reserve = getAddress("0x3333333333333333333333333333333333333333");
+
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    { ...deps(adapter, repos), resolveReserve: async () => reserve, isDeployed: async () => false }
+  );
+
+  assert.equal(decision.decision, "skip");
+  assert.equal((decision as { reason: string }).reason, "not_deployed");
+  assert.equal(quotes.get(computeRef(CHAIN_ID, TX))?.skipReason, "not_deployed");
+});
+
+test("an activated reserve is quoted normally", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+  const reserve = getAddress("0x3333333333333333333333333333333333333333");
+
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    { ...deps(adapter, repos), resolveReserve: async () => reserve, isDeployed: async () => true }
+  );
+
+  assert.equal(decision.decision, "allocate");
+});

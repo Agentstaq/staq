@@ -92,6 +92,8 @@ export interface QuoteDeps {
   readonly repos: QuoteRepos;
   /** The caller's reserve, so the recursion guard can recognise STAQ's own moves. */
   readonly resolveReserve?: (wallet: Address) => Promise<Address | undefined>;
+  /** Whether a contract exists at the reserve. A save only goes into one that does. */
+  readonly isDeployed?: (reserve: Address) => Promise<boolean>;
   readonly minGasBufferWei: bigint;
   readonly maxPerTxUsdMicros: bigint;
   readonly now?: () => bigint;
@@ -132,6 +134,14 @@ async function compute(
   // is a save, not a trade, and counting it as a trade would have every save
   // trigger another one.
   const reserve = await deps.resolveReserve?.(request.wallet);
+
+  // The only way out of a reserve is a call on its contract, and a plain
+  // transfer does not deploy one. Saving waits for activation, so nobody
+  // accumulates savings behind a contract they cannot yet reach.
+  if (reserve && deps.isDeployed && !(await deps.isDeployed(reserve))) {
+    return asSkip(ref, skip("not_deployed", "activate the reserve before saving into it"));
+  }
+
   const verified = await deps.adapter.verifySourceTx(
     request.wallet,
     request.txHash,

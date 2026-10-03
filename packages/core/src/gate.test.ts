@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
+  buildSaveTransfer,
   checkActivationSteps,
   checkClaimInstruction,
   checkSave,
@@ -9,8 +10,10 @@ import {
   encodeClaim,
   encodeClaimAll,
   encodeRedeemAndClaim,
+  formatTokenAmount,
   isRefusal,
   MAX_SAVE_USD_MICROS,
+  parseTokenAmount,
   reconcileRule,
   type AuthorizedRule,
   type DerivedReserve,
@@ -19,7 +22,7 @@ import {
   type UntrustedQuote,
 } from "./gate.ts";
 import type { UsdMicros } from "./money.ts";
-import type { Rule } from "./rules.ts";
+import type { Rule, TxType } from "./rules.ts";
 
 const WALLET = "0xee478415cc7a4576E6E03150223044127Eb4D6B2";
 const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
@@ -33,11 +36,13 @@ const CHAIN_ID = 8453;
 
 const TRANSFER_SELECTOR = "0xa9059cbb"; // transfer(address,uint256)
 
+/** An activated reserve: code exists and `owner()` reads back as the wallet. */
 const derived: DerivedReserve = {
   wallet: WALLET,
   chainId: CHAIN_ID,
   hub: HUB,
   reserve: RESERVE,
+  onChainOwner: WALLET,
 };
 
 function authorized(rule: Rule, version = 1): AuthorizedRule {
@@ -77,6 +82,7 @@ function save(overrides: {
   derived?: DerivedReserve;
   authorized?: AuthorizedRule | undefined;
   evidence?: TradeEvidence;
+  executedType?: TxType | undefined;
   execution?: ExecutionRecord | undefined;
 }) {
   return checkSave({
@@ -86,6 +92,7 @@ function save(overrides: {
     pinnedFundingToken: USDC,
     pinnedFundingDecimals: 6,
     evidence: overrides.evidence ?? { kind: "stable_leg", usdMicros: 200_000_000n as UsdMicros },
+    executedType: "executedType" in overrides ? overrides.executedType : "buy",
     execution: overrides.execution,
     chainId: CHAIN_ID,
   });
@@ -352,6 +359,23 @@ test("a transaction type outside the signed rule is refused", () => {
   assert.equal(reasonOf(result), "ineligible_type");
 });
 
+test("counterexample: a send relabelled as a sell does not borrow a sell-only rule", () => {
+  // Every other field is valid: fixed $1, sell-only, correct reserve, USDC,
+  // amounts agreeing. Only the label is wrong, and the label is the API's.
+  const result = save({
+    authorized: authorized({ ...fixedOneDollar, types: ["sell"] }),
+    evidence: { kind: "none" },
+    executedType: "send",
+    quote: quote({ txType: "sell", amount: "1000000", allocUsdMicros: "1000000" }),
+  });
+  assert.equal(reasonOf(result), "type_mismatch");
+});
+
+test("a transaction the agent cannot classify itself fails closed", () => {
+  const result = save({ executedType: undefined });
+  assert.equal(reasonOf(result), "type_unverifiable");
+});
+
 test("a rule signed by another wallet cannot authorise this one", () => {
   const other: AuthorizedRule = { ...authorized(tenPercent), wallet: ATTACKER };
   const result = save({ authorized: other });
@@ -432,10 +456,11 @@ test("a deployed reserve owned by someone else is refused", () => {
   assert.equal(reasonOf(result), "owner_mismatch");
 });
 
-test("an undeployed reserve is not suspicious, and saves normally", () => {
-  // Saving is a plain transfer and deploys nothing, so no code at the reserve
-  // is the ordinary state for a user who has only ever saved. There is no
-  // `owner()` to read yet, so the key is absent rather than set to undefined.
+test("an undeployed reserve receives nothing until it is activated", () => {
+  // A plain transfer deploys nothing, so funding first would park money behind
+  // a contract that does not exist yet. Activation comes first, so a way out
+  // exists before anything goes in. No code means no `owner()` to read, so the
+  // key is absent rather than set to undefined.
   const undeployed: DerivedReserve = {
     wallet: WALLET,
     chainId: CHAIN_ID,
@@ -443,7 +468,53 @@ test("an undeployed reserve is not suspicious, and saves normally", () => {
     reserve: RESERVE,
   };
   const result = save({ derived: undeployed });
+  assert.equal(reasonOf(result), "reserve_not_deployed");
+});
+
+// ---------------------------------------------------------------------------
+// The transfer boundary. Bankr's /wallet/transfer takes "100" to mean 100 USDC.
+// ---------------------------------------------------------------------------
+
+test("counterexample: a $0.01 save is sent as 0.01, never as 10000", () => {
+  const result = save({
+    authorized: authorized({ ...fixedOneDollar, fixedUsdMicros: 10_000n as UsdMicros }),
+    evidence: { kind: "none" },
+    quote: quote({ amount: "10000", allocUsdMicros: "10000" }),
+  });
   assert.equal(result.kind, "accept");
+  if (result.kind !== "accept") return;
+
+  const request = buildSaveTransfer(result, 6);
+  assert.deepEqual(request, {
+    tokenAddress: USDC.toLowerCase(),
+    recipientAddress: RESERVE.toLowerCase(),
+    amount: "0.01",
+    isNativeToken: false,
+    chain: "base",
+  });
+});
+
+test("base units format to the human amount and back without a float", () => {
+  const cases: [bigint, string][] = [
+    [1n, "0.000001"],
+    [10_000n, "0.01"],
+    [124_288n, "0.124288"],
+    [1_000_000n, "1"],
+    [20_000_000n, "20"],
+    [1_000_000_000n, "1000"],
+    [1_234_567_891n, "1234.567891"],
+    [0n, "0"],
+  ];
+  for (const [units, human] of cases) {
+    assert.equal(formatTokenAmount(units, 6), human);
+    assert.equal(parseTokenAmount(human, 6), units);
+  }
+});
+
+test("a human amount with more places than the token has, or any other shape, does not parse", () => {
+  for (const bad of ["0.0000001", "1e6", "-1", "01", ".5", "1.", "0x10", " 1", "1,000"]) {
+    assert.equal(parseTokenAmount(bad, 6), undefined, bad);
+  }
 });
 
 // ---------------------------------------------------------------------------

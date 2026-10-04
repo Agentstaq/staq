@@ -380,15 +380,15 @@ a:hover{color:#D6FF76}
               <span style="padding-left:clamp(28px,4.2cqw,54px)">No custody.</span>
               <span style="padding-left:clamp(56px,8.4cqw,108px);color:var(--limeInk)">Your reserve.</span>
             </h1>
-            <p style="margin:clamp(24px,3cqw,36px) 0 0;max-width:46ch;font:400 clamp(15px,1.7cqw,19px)/1.55 'Inter Tight';color:var(--muted)">STAQ never holds your keys. Your agent is the only signer, and the reserve can only be emptied by its owner.</p>
+            <p style="margin:clamp(24px,3cqw,36px) 0 0;max-width:46ch;font:400 clamp(15px,1.7cqw,19px)/1.55 'Inter Tight';color:var(--muted)">STAQ holds no key that can withdraw. Only you can empty your reserve. STAQ&rsquo;s one operator key can move your savings into a single approved vault and back, and nowhere else.</p>
             <div style="display:flex;flex-wrap:wrap;gap:clamp(18px,3cqw,44px);margin-top:clamp(26px,3.4cqw,40px)">
               <div style="flex:0 1 auto">
                 <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--limeInk);font-variant-numeric:tabular-nums">0</div>
-                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Keys held by STAQ</div>
+                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Ways for STAQ to withdraw</div>
               </div>
               <div style="flex:0 1 auto">
                 <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--ink);font-variant-numeric:tabular-nums">1</div>
-                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Signer: your agent</div>
+                <div style="margin-top:9px;font:500 10px/1.4 'Inter Tight';letter-spacing:.18em;color:var(--dim);text-transform:uppercase">Vault STAQ can use</div>
               </div>
               <div style="flex:0 1 auto">
                 <div style="font:600 clamp(30px,4.4cqw,44px)/1 'Inter Tight';letter-spacing:-0.04em;color:var(--ink)">Owner</div>
@@ -459,8 +459,9 @@ a:hover{color:#D6FF76}
                 <div style="display:flex;flex-direction:column">
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Read a settled transaction receipt</div>
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Size one allocation from your own rule</div>
-                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Instruct a debit from a supported asset</div>
-                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Provision your own on-chain reserve</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Instruct a debit from your USDC balance</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Provision your own on-chain reserve</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--muted)"><span style="color:var(--limeInk);flex:none">+</span>Move idle savings into the one approved Morpho vault and back, without asking you</div>
                 </div>
               </div>
               <div>
@@ -470,7 +471,7 @@ a:hover{color:#D6FF76}
                 <div style="display:flex;flex-direction:column">
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Sign anything on your behalf</div>
                   <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Withdraw from your reserve</div>
-                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Move funds to any address but yours</div>
+                  <div style="display:flex;gap:11px;padding:14px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Move funds anywhere but your reserve and that vault</div>
                   <div style="display:flex;gap:11px;padding:14px 0;font:400 13.5px/1.55 'Inter Tight';color:var(--dim)"><span style="flex:none">−</span>Change your rule without you</div>
                 </div>
               </div>
@@ -1298,7 +1299,7 @@ class Component extends DCLogic {
         { label: 'STAQ', body: 'Verifies success, sender, chain, type, value and balance, then sizes the allocation from your rule.', value: '10%', caption: 'Instructs the debit', lit: true },
         { label: 'Your agent', body: 'Executes the transfer for the sized allocation.', value: '−$20.00', caption: 'Routes to reserve', lit: true },
         { label: 'Your reserve', body: 'A contract whose owner is your wallet. Owner-only withdrawal, and STAQ holds no key that could move it.', value: '+$20.00', caption: 'Reserve created', lit: true },
-        { label: 'Morpho', body: 'The STAQ operator wallet, run on Dynamic, moves idle savings into an approved vault from a fixed onchain allowlist. It can move funds between your reserve and that vault, and can never withdraw.', value: 'Earning', caption: 'Yield accrues', lit: true, icon: 'assets/logo-morpho.svg' }
+        { label: 'Morpho', body: 'STAQ’s operator wallet, run on Dynamic, can move idle savings into the one vault on a fixed onchain allowlist, and back, without asking you. It can never withdraw, and never send them anywhere else.', value: 'Earning', caption: 'Yield accrues', lit: true, icon: 'assets/logo-morpho.svg' }
       ].map((s, i, arr) => ({
         label: s.label, body: s.body, caption: s.caption, icon: s.icon || false,
         value: s.value || false,
@@ -1319,10 +1320,10 @@ class Component extends DCLogic {
       })),
 
       tech: [
-        'The user’s agent is the signer.',
-        'STAQ has no private key.',
+        'Your agent signs every trade and every save.',
+        'STAQ holds one key: the operator, run on Dynamic.',
+        'The operator can move funds between your reserve and the approved vault, and nothing else.',
         'STAQ has no Bankr API key.',
-        'STAQ Hub never receives the Dynamic signing credential.',
         'Reserve withdrawals go only to the owner.',
         'An allocation reference prevents duplicate use.'
       ].map((text, i) => ({ text, row: listRow(i, { padding: '13px 16px', gap: '11px', alignItems: 'baseline', flexWrap: 'nowrap' }) })),
@@ -1355,7 +1356,8 @@ class Component extends DCLogic {
         { q: 'What transactions can STAQ use?', a: 'V1 supports buy, sell and send on Base.' },
         { q: 'Where does the allocation come from?', a: 'Not out of the transaction. It settles in full. Your agent debits the allocation from your USDC balance on Base. USDC only, because a save is a plain transfer and USDC is the asset the vault earns in. No USDC, no save that time.' },
         { q: 'What does STAQ cost?', a: 'A 10% share of what a Morpho vault earns, and nothing else. It comes out of the gain, never out of what you saved: on $100 saved for a year at about 4.4%, the vault earns roughly $4.40, STAQ takes about $0.44, and you keep your $100 plus the rest. Savings that never entered a vault are never charged, and a vault that loses value is never charged. The rate is fixed in the contract and cannot be raised.' },
-        { q: 'Does my reserve earn yield?', a: 'Yes. Saves are made in USDC and USDC is what the vault earns in, so a save you make is a save that earns. It is routed into an approved Morpho vault whose allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. Only you can withdraw, in every case. Yield is not a guarantee: a vault lends into markets and can lose value, so what you claim can be less than what went in.' },
+        { q: 'Does my reserve earn yield?', a: 'Yes. Saves are made in USDC and USDC is what the vault earns in, so a save you make is a save that earns. It is routed into an approved Morpho vault whose allowlist is fixed on chain when the contracts are deployed and has no owner, so nobody \u2014 STAQ included \u2014 can add a vault later. STAQ\u2019s operator key can move your savings into that vault, and back, without asking you first. Only you can withdraw, in every case. Yield is not a guarantee: a vault lends into markets and can lose value, so what you claim can be less than what went in.' },
+        { q: 'Who can move my savings?', a: 'You can, at any time: only your wallet can claim, and a claim pays only you. STAQ’s operator can put your savings into the one approved Morpho vault without asking you, and bring them back. It can never send them anywhere else, including to itself.' },
         { q: 'What if a transaction fails?', a: 'No allocation happens. There is no queue and no debt.' },
         { q: 'Can I see my reserve on this site?', a: 'No. There is nothing to log into here. Ask your agent for your reserve balance.' },
         { q: 'Can I disable STAQ?', a: 'Yes, at any time. Your reserve is still yours.' }

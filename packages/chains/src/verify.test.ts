@@ -248,3 +248,93 @@ test("sending an unsupported token with nothing received is unpriceable", async 
   assert.equal(isSkip(value), true);
   assert.equal((value as Skip).reason, "unpriceable");
 });
+
+test("a real buy of native ETH with USDC is a buy, not a send", async () => {
+  // Mainnet, 2026-10-05. Before this was handled the router's ETH payout was
+  // invisible, the trade read as USDC leaving with nothing back, and it was
+  // classified as a send, which a buy-and-sell rule would never save on.
+  const { readFile } = await import("node:fs/promises");
+  const fixture = JSON.parse(
+    await readFile(new URL("./fixtures/buy-eth-with-usdc.json", import.meta.url), "utf8")
+  ) as { logs: ReturnType<typeof transferLog>[] };
+  const buyer: Address = "0xee478415cc7a4576E6E03150223044127Eb4D6B2";
+
+  const verified = await verifySourceTx(
+    client(receipt(fixture.logs, "0x0000000071727De22E5E9d8BAf0edAc6f37da032")),
+    buyer,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  assert.equal(isSkip(verified), false, isSkip(verified) ? verified.reason : "");
+  const tx = verified as VerifiedTx;
+
+  const usdc = tx.deltas.find((delta) => delta.token.toLowerCase() === USDC.toLowerCase());
+  const eth = tx.deltas.find((delta) => delta.token.toLowerCase() === (TOKENS.ETH.address as string).toLowerCase());
+  assert.equal(usdc?.delta, -999_198n);
+  assert.equal(eth?.delta, 367_100_942_043_178n);
+  assert.equal(classify(tx, [USDC, TOKENS.USDT.address as Address]), "buy");
+});
+
+const withdrawalEvent = parseAbiItem("event Withdrawal(address indexed src, uint256 wad)");
+const depositEvent = parseAbiItem("event Deposit(address indexed dst, uint256 wad)");
+
+function wethLog(event: "Withdrawal" | "Deposit", who: Address, wad: bigint) {
+  const abi = event === "Withdrawal" ? [withdrawalEvent] : [depositEvent];
+  const args = event === "Withdrawal" ? { src: who } : { dst: who };
+  return {
+    address: WETH,
+    topics: encodeEventTopics({ abi, eventName: event, args } as never),
+    data: encodeAbiParameters([{ type: "uint256" }], [wad]),
+  };
+}
+
+test("selling native ETH for USDC is a sell, valued on the ETH that was wrapped", async () => {
+  const router: Address = "0x4444444444444444444444444444444444444444";
+  const verified = await verifySourceTx(
+    client(
+      receipt([
+        wethLog("Deposit", router, 1_000_000_000_000_000n), // 0.001 ETH wrapped by the router
+        transferLog(USDC, router, WALLET, 3_000_000n),
+      ])
+    ),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  const tx = verified as VerifiedTx;
+  const eth = tx.deltas.find((delta) => delta.token.toLowerCase() === (TOKENS.ETH.address as string).toLowerCase());
+  assert.equal(eth?.delta, -1_000_000_000_000_000n);
+  assert.equal(classify(tx, [USDC]), "sell");
+});
+
+test("a send with an unrelated unwrap is still a send when tokens moved both ways", async () => {
+  // Both legs are already visible, so WETH events are not read into it.
+  const verified = await verifySourceTx(
+    client(
+      receipt([
+        transferLog(USDC, WALLET, STRANGER, 5_000_000n),
+        transferLog(WETH, STRANGER, WALLET, 1_000n),
+        wethLog("Withdrawal", STRANGER, 9_999n),
+      ])
+    ),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  const tx = verified as VerifiedTx;
+  assert.equal(tx.deltas.length, 2);
+});
+
+test("a plain USDC send with no WETH involvement stays a send", async () => {
+  const verified = await verifySourceTx(
+    client(receipt([transferLog(USDC, WALLET, STRANGER, 1_000_000n)])),
+    WALLET,
+    TX,
+    8453,
+    { staqAddresses: [] }
+  );
+  assert.equal(classify(verified as VerifiedTx, [USDC]), "send");
+});

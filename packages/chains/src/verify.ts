@@ -7,12 +7,15 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { isSkip, skip, type Skip, type TxType } from "@staq/core";
-import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN } from "./addresses.ts";
+import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, TOKENS } from "./addresses.ts";
 import type { BaseClient } from "./client.ts";
 
 const transferEvent = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 value)"
 );
+
+const wethWithdrawal = parseAbiItem("event Withdrawal(address indexed src, uint256 wad)");
+const wethDeposit = parseAbiItem("event Deposit(address indexed dst, uint256 wad)");
 
 const userOperationEvent = parseAbiItem(
   "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)"
@@ -168,9 +171,48 @@ function netTokenDeltas(receipt: TransactionReceipt, wallet: Address): TokenDelt
     byToken.set(key, (byToken.get(key) ?? 0n) + signed);
   }
 
-  return [...byToken.entries()]
+  const deltas = [...byToken.entries()]
     .filter(([, delta]) => delta !== 0n)
     .map(([token, delta]) => ({ token: token as Address, delta }));
+
+  const native = nativeLeg(receipt, deltas);
+  return native ? [...deltas, native] : deltas;
+}
+
+/**
+ * The wallet's native ETH leg, which no `Transfer` event records.
+ *
+ * A router paying out ETH unwraps WETH and sends the ETH by internal call; a
+ * router taking ETH wraps it. Neither emits a `Transfer` for the wallet, so a
+ * USDC-for-ETH buy looked like USDC leaving with nothing coming back, which is
+ * a send, and an ETH-for-USDC sell looked like money arriving from nowhere.
+ * WETH's own `Withdrawal` and `Deposit` events are in the receipt, so the leg
+ * is read from there, and only to complete a one-sided trade: a wallet that
+ * already has tokens moving both ways has its two legs.
+ */
+function nativeLeg(receipt: TransactionReceipt, deltas: readonly TokenDelta[]): TokenDelta | undefined {
+  const sent = deltas.some((delta) => delta.delta < 0n);
+  const received = deltas.some((delta) => delta.delta > 0n);
+  if (sent === received) return undefined;
+
+  let unwrapped = 0n;
+  let wrapped = 0n;
+  for (const log of receipt.logs) {
+    if (!isAddressEqual(log.address, TOKENS.WETH.address as Address)) continue;
+    try {
+      const decoded = decodeEventLog({ abi: [wethWithdrawal, wethDeposit], data: log.data, topics: log.topics });
+      if (decoded.eventName === "Withdrawal") unwrapped += decoded.args.wad;
+      else wrapped += decoded.args.wad;
+    } catch {
+      continue; // a WETH Transfer or Approval
+    }
+  }
+
+  // Only tokens left: ETH that WETH paid out is what came back.
+  if (sent && unwrapped > 0n) return { token: NATIVE_TOKEN, delta: unwrapped };
+  // Only tokens arrived: ETH that was wrapped is what paid for them.
+  if (received && wrapped > 0n) return { token: NATIVE_TOKEN, delta: -wrapped };
+  return undefined;
 }
 
 /**

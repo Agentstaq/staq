@@ -23,13 +23,21 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
-import { BaseAdapter } from "@staq/chains";
+import { BaseAdapter, computeActivationRef } from "@staq/chains";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDb, migrate } from "./db/client.ts";
 import { Repos } from "./db/repos.ts";
 import { ReadOnlySignerFactory, ReserveService } from "./reserve/service.ts";
-import { DEFAULT_YIELD_TRIGGER } from "@staq/core";
+import {
+  buildSaveTransfer,
+  checkSave,
+  DEFAULT_YIELD_TRIGGER,
+  encodeAllocate,
+  encodeApprove,
+  type UsdMicros,
+} from "@staq/core";
+import { formatSaveClaimMessage } from "./auth/saveMessage.ts";
 
 const RPC = process.env.BASE_RPC_PRIMARY!;
 const HUB = process.env.STAQ_HUB_ADDRESS! as Address;
@@ -76,7 +84,7 @@ async function main() {
   await migrate(db);
 
   // Start from a clean slate so a rerun is meaningful.
-  await db`TRUNCATE rules, nonces, quotes, reserves, reserve_actions, allocations`;
+  await db`TRUNCATE rules, nonces, quotes, reserves, reserve_actions, allocations, save_claims`;
 
   const repos = new Repos(db);
   const adapter = new BaseAdapter({ rpcUrls: config.rpcUrls, staqAddresses: [HUB], hubAddress: HUB });
@@ -182,53 +190,162 @@ async function main() {
 
   // The user's own trade: send $200 of USDC to someone.
   const userClient = createWalletClient({ account: ACCOUNT, chain: base, transport: http(RPC) });
-  const txHash = await userClient.sendTransaction({
-    to: USDC,
-    data: encodeFunctionData({
-      abi: erc20Abi,
-      functionName: "transfer",
-      args: ["0x000000000000000000000000000000000000dEaD", parseUnits("200", 6)],
-    }),
-  });
+  const send200 = () =>
+    userClient.sendTransaction({
+      to: USDC,
+      data: encodeFunctionData({
+        abi: erc20Abi,
+        functionName: "transfer",
+        args: ["0x000000000000000000000000000000000000dEaD", parseUnits("200", 6)],
+      }),
+    });
 
-  const quoteRes = await call("/v1/quotes", {
+  const early = await send200();
+  const earlyQuote = await call("/v1/quotes", {
     method: "POST",
-    body: JSON.stringify({ chainId: 8453, txHash, wallet: ACCOUNT.address, intent: "send" }),
+    body: JSON.stringify({ chainId: 8453, txHash: early, wallet: ACCOUNT.address, intent: "send" }),
   });
+  check("before setup, nothing is quoted into the reserve", earlyQuote.body.reason === "not_deployed", earlyQuote.body);
 
-  console.log("   quote:", JSON.stringify(quoteRes.body));
-  check("quote allocates", quoteRes.body.decision === "allocate", quoteRes.body);
-  check("10% of a $200 send is $20", quoteRes.body.allocUsdMicros === "20000000", quoteRes.body.allocUsdMicros);
-  check("funded in USDC", (quoteRes.body.token as string)?.toLowerCase() === USDC.toLowerCase());
-  check("20 USDC in base units", quoteRes.body.amount === "20000000", quoteRes.body.amount);
-  check("destination is the user's own reserve", quoteRes.body.to === reserve, quoteRes.body.to);
-
-  console.log("\n6. Idempotency");
-  const repeat = await call("/v1/quotes", {
+  console.log("\n6. One-time setup, from the user's own wallet");
+  const activation = await call(`/v1/wallets/${ACCOUNT.address}/activate`, {
     method: "POST",
-    body: JSON.stringify({ chainId: 8453, txHash, wallet: ACCOUNT.address, intent: "send" }),
+    body: JSON.stringify({ token: USDC }),
   });
-  check("the same transaction returns the same ref", repeat.body.ref === quoteRes.body.ref);
-  check("and the same amount", repeat.body.amount === quoteRes.body.amount);
+  const steps = activation.body.steps as { to: string; data: string; value: string }[] | undefined;
+  check("activation returns two steps", steps?.length === 2, activation.body);
+  check(
+    "step 1 is approve(hub, 1), byte for byte",
+    steps?.[0]?.data.toLowerCase() === encodeApprove(HUB, 1n).toLowerCase(),
+    steps?.[0]
+  );
+  check(
+    "step 2 is allocate(USDC, 1, ref), byte for byte",
+    steps?.[1]?.data.toLowerCase() ===
+      encodeAllocate(USDC, 1n, computeActivationRef(8453, ACCOUNT.address)).toLowerCase(),
+    steps?.[1]
+  );
+  for (const step of steps ?? []) {
+    await userClient.sendTransaction({ to: step.to as Address, data: step.data as `0x${string}` });
+  }
+  const code = (await rpc("eth_getCode", [reserve, "latest"])) as { result: string };
+  check("the reserve now has code", code.result.length > 2);
+  const owner = await adapter.client.readContract({
+    address: reserve as Address,
+    abi: [{ type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }],
+    functionName: "owner",
+  });
+  check("owner() is the user's wallet", owner === ACCOUNT.address, owner);
 
-  console.log("\n7. Recursion guard");
-  // A transfer into the reserve is STAQ's own move and must never itself save.
+  console.log("\n7. A trade, saved through the one-call hot path");
+  const txHash = await send200();
+  const claimant = "a".repeat(32);
+  const signSave = async (who: string) => {
+    const message = formatSaveClaimMessage({
+      wallet: ACCOUNT.address,
+      sourceTxHash: txHash,
+      claimant: who,
+      issuedAt: new Date(),
+    });
+    return { message, signature: await ACCOUNT.signMessage({ message }) };
+  };
+
+  const saveRes = await call(`/v1/wallets/${ACCOUNT.address}/saves`, {
+    method: "POST",
+    body: JSON.stringify(await signSave(claimant)),
+  });
+  console.log("   save:", JSON.stringify(saveRes.body));
+  check("the save call allocates and claims", saveRes.body.decision === "allocate" && saveRes.body.claimed === true, saveRes.body);
+  check("10% of a $200 send is $20", saveRes.body.allocUsdMicros === "20000000", saveRes.body.allocUsdMicros);
+  check("destination is the user's own reserve", saveRes.body.to === reserve, saveRes.body.to);
+
+  const rival = await call(`/v1/wallets/${ACCOUNT.address}/saves`, {
+    method: "POST",
+    body: JSON.stringify(await signSave("b".repeat(32))),
+  });
+  check("a second run on the same trade is told to stop", rival.status === 409 && rival.body.error === "save_claimed", rival);
+
+  const retry = await call(`/v1/wallets/${ACCOUNT.address}/saves`, {
+    method: "POST",
+    body: JSON.stringify(await signSave(claimant)),
+  });
+  check("the holder retrying is still the holder", retry.body.claimed === true, retry.body);
+
+  const forged = await signSave(claimant);
+  const forgedRes = await call(`/v1/wallets/${ACCOUNT.address}/saves`, {
+    method: "POST",
+    body: JSON.stringify({ ...forged, message: forged.message.replace("Claimant: a", "Claimant: c") }),
+  });
+  check("a tampered claim is refused", forgedRes.status === 401, forgedRes.body);
+
+  const accepted = checkSave({
+    quote: {
+      decision: String(saveRes.body.decision),
+      ref: String(saveRes.body.ref),
+      token: String(saveRes.body.token),
+      amount: String(saveRes.body.amount),
+      to: String(saveRes.body.to),
+      txType: String(saveRes.body.txType),
+      allocUsdMicros: String(saveRes.body.allocUsdMicros),
+      ruleVersion: String(saveRes.body.ruleVersion),
+    },
+    derived: { wallet: ACCOUNT.address, chainId: 8453, hub: HUB, reserve, onChainOwner: owner },
+    authorized: {
+      rule: { mode: "percent", enabled: true, rateBps: 1_000n, types: ["buy", "sell", "send"] },
+      version: 1,
+      wallet: ACCOUNT.address,
+      chainId: 8453,
+    },
+    pinnedFundingToken: USDC,
+    pinnedFundingDecimals: 6,
+    evidence: { kind: "stable_leg", usdMicros: 200_000_000n as UsdMicros },
+    executedType: "send",
+    execution: undefined,
+    chainId: 8453,
+  });
+  check("the gate accepts the real response", accepted.kind === "accept", accepted);
+  if (accepted.kind === "accept") {
+    const request = buildSaveTransfer(accepted, 6);
+    check("the transfer asks Bankr for \"20\", not \"20000000\"", "amount" in request && request.amount === "20", request);
+  }
+
+  const before = await adapter.balances(reserve as Address);
   const saveTx = await userClient.sendTransaction({
     to: USDC,
-    data: encodeFunctionData({
-      abi: erc20Abi,
-      functionName: "transfer",
-      args: [reserve as Address, parseUnits("20", 6)],
-    }),
+    data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [reserve as Address, parseUnits("20", 6)] }),
   });
+  const after = await adapter.balances(reserve as Address);
+  check(
+    "the reserve received exactly 20 USDC",
+    (after.get(USDC) ?? 0n) - (before.get(USDC) ?? 0n) === parseUnits("20", 6),
+    [before.get(USDC), after.get(USDC)]
+  );
+
+  console.log("\n8. Guards");
   const saveQuote = await call("/v1/quotes", {
     method: "POST",
     body: JSON.stringify({ chainId: 8453, txHash: saveTx, wallet: ACCOUNT.address }),
   });
-  check("a save is not itself a qualifying trade", saveQuote.body.decision === "skip", saveQuote.body);
-  check("skipped as a STAQ transaction", saveQuote.body.reason === "staq_tx", saveQuote.body.reason);
+  check("a save is not itself a qualifying trade", saveQuote.body.reason === "staq_tx", saveQuote.body);
 
-  console.log("\n8. Health");
+  const stranger = await call("/v1/quotes", {
+    method: "POST",
+    body: JSON.stringify({ chainId: 8453, txHash, wallet: "0x000000000000000000000000000000000000bEEF" }),
+  });
+  check("another wallet cannot read this trade's cached quote", stranger.body.reason === "not_wallet_tx", stranger.body);
+
+  const wrongChain = await call("/v1/quotes", {
+    method: "POST",
+    body: JSON.stringify({ chainId: 1, txHash: early, wallet: ACCOUNT.address }),
+  });
+  const afterWrongChain = await call("/v1/quotes", {
+    method: "POST",
+    body: JSON.stringify({ chainId: 8453, txHash: early, wallet: ACCOUNT.address }),
+  });
+  check("a wrong-chain request is refused", wrongChain.body.reason === "unsupported_chain", wrongChain.body);
+  check("and leaves the real quote untouched", afterWrongChain.body.reason === "not_deployed", afterWrongChain.body);
+
+  console.log("\n9. Health");
   const health = await call("/v1/health");
   check("health is ok", health.body.status === "ok", health.body);
 

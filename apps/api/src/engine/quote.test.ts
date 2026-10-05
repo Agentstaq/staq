@@ -300,3 +300,20 @@ test("an activated reserve is quoted normally", async () => {
 
   assert.equal(decision.decision, "allocate");
 });
+
+test("a cached quote is not handed to a different wallet asking about the same trade", async () => {
+  const { repos } = makeRepos(percentRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+  const other = getAddress("0x4444444444444444444444444444444444444444");
+
+  const first = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal(first.decision, "allocate");
+
+  const second = await quote({ wallet: other, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.equal(second.decision, "skip");
+  assert.equal((second as { reason: string }).reason, "not_wallet_tx");
+
+  // And the original wallet still gets its original answer.
+  const again = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
+  assert.deepEqual(again, first);
+});

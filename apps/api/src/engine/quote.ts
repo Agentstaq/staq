@@ -109,7 +109,14 @@ export async function quote(
   // Recomputing could produce a different answer at a different price, which
   // would mean two different "truths" for one trade.
   const existing = await deps.repos.findQuote(ref);
-  if (existing) return fromRow(existing);
+  if (existing) {
+    // The cache is keyed by transaction, not by wallet, so it must not answer
+    // a different wallet asking about someone else's trade.
+    if (existing.wallet.toLowerCase() !== request.wallet.toLowerCase()) {
+      return asSkip(ref, skip("not_wallet_tx", "quoted for another wallet"));
+    }
+    return fromRow(existing);
+  }
 
   const decision = await compute(request, deps, ref);
   await persist(decision, request, deps, ref);

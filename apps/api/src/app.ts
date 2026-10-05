@@ -8,6 +8,7 @@ import type { Repos } from "./db/repos.ts";
 import { verifyActionMessage, verifyRuleUpdate, verifySaveClaim } from "./auth/verify.ts";
 import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
+import { takeSave } from "./engine/save.ts";
 import { vaultFor } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -38,6 +39,15 @@ const quoteSchema = z
   .strict(); // unknown fields are rejected, not ignored
 
 const nonceSchema = z.object({ wallet: addressParam }).strict();
+
+/** A signed save claim, plus the trade type only when the user said it. */
+const saveSchema = z
+  .object({
+    message: z.string().min(1).max(2_000),
+    signature: z.string().regex(/^0x[a-fA-F0-9]+$/),
+    intent: z.enum(TX_TYPES).optional(),
+  })
+  .strict();
 
 /** Which token's allowance to use if activation needs the ERC-20 path. */
 const activateSchema = z.object({ token: addressParam }).strict();
@@ -169,7 +179,7 @@ export function createApp(deps: AppDeps) {
         expiresInSeconds: 300,
         template: formatRuleMessage({
           wallet,
-          rule: { mode: "percent", enabled: true, rateBps: 1_000n, types: ["buy", "sell", "send"] },
+          rule: { mode: "percent", enabled: true, rateBps: 1_000n, types: ["buy", "sell"] },
           nonce,
           issuedAt: new Date(),
         }),
@@ -261,6 +271,45 @@ export function createApp(deps: AppDeps) {
   });
 
   /**
+   * The quote for one source transaction, with its destination attached.
+   *
+   * Shared by `/v1/quotes` and `/v1/wallets/:addr/saves`, so both answer the
+   * same question the same way.
+   */
+  async function routedQuote(request: { wallet: Address; txHash: Hash; intent?: TxType }) {
+    const decision = await quote(
+      { ...request, chainId: adapter.chainId },
+      {
+        adapter,
+        repos,
+        minGasBufferWei: config.minGasBufferWei,
+        maxPerTxUsdMicros: config.maxPerTxUsdMicros,
+        resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
+        isDeployed: (reserve) => hasCode(adapter.client, reserve),
+      }
+    );
+
+    if (decision.decision === "skip") return decision;
+
+    const reserve = await ensureReserve(request.wallet);
+    if (!reserve) {
+      // A quote with no reserve has nowhere to go. Refusing is the difference
+      // between "no save" and "a save to an address nobody controls".
+      return { decision: "skip" as const, ref: decision.ref, reason: "no_rule", detail: "no reserve" };
+    }
+
+    return {
+      ...decision,
+      // The destination is the user's own registered reserve. The agent is
+      // expected to compare this against the reserve address it derived on
+      // chain and refuse if they differ: a compromised API that returns a
+      // different address must not be able to redirect a save.
+      to: reserve.reserveAddress as Address,
+      reserveCustody: reserve.custodyModel,
+    };
+  }
+
+  /**
    * The allocation decision for one source transaction.
    *
    * Unauthenticated and rate-limited: everything it returns is derivable from
@@ -272,68 +321,36 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json().catch(() => undefined);
     const parsed = quoteSchema.safeParse(body);
     if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
-
-    const wallet = getAddress(parsed.data.wallet);
-    const decision = await quote(
-      {
-        wallet,
-        txHash: parsed.data.txHash as Hash,
-        chainId: parsed.data.chainId,
-        ...(parsed.data.intent === undefined ? {} : { intent: parsed.data.intent as TxType }),
-      },
-      {
-        adapter,
-        repos,
-        minGasBufferWei: config.minGasBufferWei,
-        maxPerTxUsdMicros: config.maxPerTxUsdMicros,
-        resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
-        isDeployed: (reserve) => hasCode(adapter.client, reserve),
-      }
-    );
-
-    if (decision.decision === "skip") return c.json(encode(decision));
-
-    const reserve = await ensureReserve(wallet);
-    if (!reserve) {
-      // A quote with no reserve has nowhere to go. Refusing is the difference
-      // between "no save" and "a save to an address nobody controls".
-      return c.json(
-        encode({ decision: "skip", ref: decision.ref, reason: "no_rule", detail: "no reserve" })
-      );
+    if (parsed.data.chainId !== adapter.chainId) {
+      return c.json(encode({ decision: "skip", reason: "unsupported_chain" }));
     }
 
-    return c.json(
-      encode({
-        ...decision,
-        // The destination is the user's own registered reserve. The agent is
-        // expected to compare this against the reserve address it recorded when
-        // STAQ was enabled and refuse if they differ: a compromised API that
-        // returns a different address must not be able to redirect a save.
-        to: reserve.reserveAddress,
-        reserveCustody: reserve.custodyModel,
-      })
-    );
+    const decision = await routedQuote({
+      wallet: getAddress(parsed.data.wallet),
+      txHash: parsed.data.txHash as Hash,
+      ...(parsed.data.intent === undefined ? {} : { intent: parsed.data.intent as TxType }),
+    });
+    return c.json(encode(decision));
   });
 
   /**
-   * Claim one save before transferring it.
+   * Quote one save and claim it, in one call.
    *
-   * The agent keeps its own record per source transaction, but a file is not a
-   * compare-and-swap: two workers can both find nothing and both pay. This is
-   * the arbiter. Exactly one claim per (chain, source transaction) succeeds,
-   * and only the worker holding it transfers.
+   * This is the hot path after every trade. The agent signs a `STAQ save v1`
+   * message naming the source transaction, and gets back the decision and,
+   * when it allocates, the claim. Exactly one claim per (chain, source
+   * transaction) succeeds, so two workers handling the same trade cannot both
+   * transfer: the loser gets `409 save_claimed`.
    *
-   * It can only ever narrow what the agent does. A response here never moves
-   * money and never changes an amount or a destination; at worst a refusal
-   * costs one save. The claim must be for a source transaction this service
-   * already quoted as an allocation for this wallet.
+   * It can only ever narrow what the agent does. The agent still checks every
+   * field against its own records, and a refusal here costs at most one save.
    */
   app.post("/v1/wallets/:addr/saves", async (c) => {
     const addr = c.req.param("addr");
     if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
 
     const body = await c.req.json().catch(() => undefined);
-    const parsed = ruleSchema.safeParse(body);
+    const parsed = saveSchema.safeParse(body);
     if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
 
     const wallet = getAddress(addr);
@@ -345,26 +362,19 @@ export function createApp(deps: AppDeps) {
     });
     if (isSkip(claim)) return c.json(errorBody(claim.reason, claim.detail), 401);
 
-    const quoted = await repos.findQuote(adapter.ref(claim.sourceTxHash));
-    if (
-      !quoted ||
-      quoted.decision !== "allocate" ||
-      quoted.wallet.toLowerCase() !== wallet.toLowerCase()
-    ) {
-      return c.json(errorBody("no_allocation", "no allocation quoted for this transaction"), 409);
-    }
-
-    const outcome = await repos.claimSave({
-      chainId: adapter.chainId,
-      sourceTx: claim.sourceTxHash,
-      wallet,
-      claimant: claim.claimant,
-    });
-    if (outcome === "taken") return c.json(errorBody("save_claimed"), 409);
-
-    return c.json(
-      encode({ claimed: true, sourceTxHash: claim.sourceTxHash, claimant: claim.claimant })
+    const outcome = await takeSave(
+      {
+        wallet,
+        sourceTxHash: claim.sourceTxHash,
+        claimant: claim.claimant,
+        ...(parsed.data.intent === undefined ? {} : { intent: parsed.data.intent as TxType }),
+      },
+      { chainId: adapter.chainId, quote: routedQuote, claimSave: (input) => repos.claimSave(input) }
     );
+
+    if (outcome.kind === "taken") return c.json(errorBody("save_claimed"), 409);
+    if (outcome.kind === "skip") return c.json(encode(outcome.quote));
+    return c.json(encode({ ...outcome.quote, claimed: true, claimant: claim.claimant }));
   });
 
   /** Balances, position and history for a wallet's reserve. */

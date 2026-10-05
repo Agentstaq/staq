@@ -14,6 +14,7 @@ import {
   isRefusal,
   MAX_SAVE_USD_MICROS,
   parseTokenAmount,
+  QUIET_REFUSALS,
   reconcileRule,
   type AuthorizedRule,
   type DerivedReserve,
@@ -73,6 +74,7 @@ function quote(overrides: Partial<UntrustedQuote> = {}): UntrustedQuote {
     to: RESERVE,
     txType: "buy",
     allocUsdMicros: "20000000",
+    ruleVersion: "1",
     ...overrides,
   };
 }
@@ -369,6 +371,21 @@ test("counterexample: a send relabelled as a sell does not borrow a sell-only ru
     quote: quote({ txType: "sell", amount: "1000000", allocUsdMicros: "1000000" }),
   });
   assert.equal(reasonOf(result), "type_mismatch");
+});
+
+test("a quote computed under a rule version other than the signed one is refused", () => {
+  // Ahead means the rule changed elsewhere and this copy is stale; behind
+  // means the API is not using what the user signed. Neither is covered.
+  assert.equal(reasonOf(save({ quote: quote({ ruleVersion: "2" }) })), "rule_stale");
+  assert.equal(reasonOf(save({ authorized: authorized(tenPercent, 2) })), "rule_stale");
+  assert.equal(reasonOf(save({ quote: quote({ ruleVersion: "1.0" }) })), "rule_stale");
+});
+
+test("only a missing valuation is a quiet refusal; a mismatch never is", () => {
+  assert.ok(QUIET_REFUSALS.includes(reasonOf(save({ evidence: { kind: "none" } })) as never));
+  for (const loud of ["reserve_mismatch", "amount_exceeds_rule", "type_mismatch", "rule_stale"]) {
+    assert.ok(!QUIET_REFUSALS.includes(loud as never), loud);
+  }
 });
 
 test("a transaction the agent cannot classify itself fails closed", () => {

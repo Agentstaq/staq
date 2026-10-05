@@ -100,6 +100,17 @@ export const REFUSAL_REASONS = [
 
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
+/**
+ * Refusals the skill does not announce.
+ *
+ * Every other refusal means something STAQ returned disagreed with what the
+ * user authorised, and that is said out loud. These mean only that the agent
+ * lacks the evidence to save, which is routine: a swap between two tokens with
+ * no USDC leg and no ETH leg has no value the agent can stand behind. Saving
+ * nothing is still the answer; telling the user on every such trade is noise.
+ */
+export const QUIET_REFUSALS: readonly RefusalReason[] = ["amount_unverifiable"];
+
 export interface Refusal {
   readonly kind: "refuse";
   readonly reason: RefusalReason;
@@ -244,6 +255,13 @@ export interface UntrustedQuote {
   readonly to: string;
   readonly txType: string;
   readonly allocUsdMicros: string;
+  /**
+   * The rule version the API computed this quote with. Compared against the
+   * signed copy on record, which is what lets a save skip fetching the rule
+   * separately: a pause elsewhere comes back as a `disabled` skip, and any
+   * other change elsewhere shows up as a version that is not the one held.
+   */
+  readonly ruleVersion: string;
 }
 
 /**
@@ -416,6 +434,16 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     return refuse("chain_mismatch", "the signed rule is for another chain");
   }
   if (!authorized.rule.enabled) return refuse("rule_disabled");
+
+  // A quote computed under any rule but the one signed on record is not a
+  // quote the user's signature covers, narrower or not.
+  const quotedVersion = parseIntegerString(quote.ruleVersion);
+  if (quotedVersion === undefined || quotedVersion !== BigInt(authorized.version)) {
+    return refuse(
+      "rule_stale",
+      `holding version ${authorized.version}, quote computed with ${quote.ruleVersion}`
+    );
+  }
 
   // Eligibility comes from what the agent executed. The API's label has to
   // agree with it, but a relabelled send must not borrow a sell rule.

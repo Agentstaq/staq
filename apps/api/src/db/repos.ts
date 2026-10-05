@@ -321,7 +321,29 @@ export class Repos {
     return { created: inserted.length > 0 };
   }
 
+  /** When the rule in force was signed, in unix seconds. Undefined when there is none or it is paused. */
+  async ruleSince(wallet: Address): Promise<bigint | undefined> {
+    const rows = await this.db<{ enabled: boolean; at: string }[]>`
+      SELECT enabled, extract(epoch FROM created_at)::bigint::text AS at
+      FROM rules WHERE wallet = ${wallet.toLowerCase()}
+      ORDER BY version DESC LIMIT 1
+    `;
+    const row = rows[0];
+    return row && row.enabled ? BigInt(row.at) : undefined;
+  }
+
   // ----------------------------------------------------------- save claims
+
+  /** The subset of these source transactions that already have a save claim. */
+  async claimedSources(chainId: number, txHashes: readonly Hash[]): Promise<Set<string>> {
+    if (txHashes.length === 0) return new Set();
+    const lowered = txHashes.map((hash) => hash.toLowerCase());
+    const rows = await this.db<{ source_tx: string }[]>`
+      SELECT source_tx FROM save_claims
+      WHERE chain_id = ${chainId} AND source_tx IN ${this.db(lowered)}
+    `;
+    return new Set(rows.map((row) => row.source_tx));
+  }
 
   /**
    * Take the claim on one save. A single INSERT against the primary key, so

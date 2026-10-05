@@ -59,3 +59,20 @@ test("the winner retrying is still the winner; anyone else is not", { skip: !url
     await db.end();
   }
 });
+
+test("claimedSources reports exactly the claimed transactions, in any case", { skip: !url }, async () => {
+  const db = createDb(url!);
+  try {
+    await migrate(db);
+    const repos = new Repos(db);
+    const claimedTx = freshSource();
+    const openTx = freshSource();
+    await repos.claimSave({ chainId: 8453, sourceTx: claimedTx, wallet: WALLET, claimant: "a".repeat(32) });
+
+    const found = await repos.claimedSources(8453, [claimedTx.toUpperCase().replace("0X", "0x") as Hash, openTx]);
+    assert.deepEqual([...found], [claimedTx.toLowerCase()]);
+    assert.equal((await repos.claimedSources(8453, [])).size, 0);
+  } finally {
+    await db.end();
+  }
+});

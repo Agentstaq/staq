@@ -9,6 +9,8 @@ import { verifyActionMessage, verifyRuleUpdate, verifySaveClaim } from "./auth/v
 import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
 import { takeSave } from "./engine/save.ts";
+import { findPending } from "./engine/pending.ts";
+import { blockscoutRecentTxs } from "./engine/history.ts";
 import { vaultFor } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -375,6 +377,40 @@ export function createApp(deps: AppDeps) {
     if (outcome.kind === "taken") return c.json(errorBody("save_claimed"), 409);
     if (outcome.kind === "skip") return c.json(encode(outcome.quote));
     return c.json(encode({ ...outcome.quote, claimed: true, claimant: claim.claimant }));
+  });
+
+  /**
+   * Recent trades that should have saved and have not, for the scheduled
+   * catch-up. Public like the quote it is built from: it moves nothing, and
+   * each entry is still claimed with the wallet's own signature before any
+   * transfer.
+   */
+  app.get("/v1/wallets/:addr/pending", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    const sinceRaw = c.req.query("since") ?? "0";
+    if (!/^[0-9]{1,12}$/.test(sinceRaw)) return c.json(errorBody("invalid_request", "since"), 400);
+
+    const wallet = getAddress(addr);
+    let pending;
+    try {
+      pending = await findPending(
+        { wallet, since: BigInt(sinceRaw), now: BigInt(Math.floor(Date.now() / 1000)) },
+        {
+          recentTxs: (address, since) => blockscoutRecentTxs(address, since),
+          ruleSince: (address) => repos.ruleSince(address),
+          claimed: (hashes) => repos.claimedSources(adapter.chainId, hashes),
+          quote: routedQuote,
+          onQuoteError: (txHash, error) =>
+            console.error("pending_quote_failed", { txHash, name: (error as Error)?.name }),
+        }
+      );
+    } catch {
+      // The finder is unreachable. The next run will pick these trades up.
+      return c.json(errorBody("history_unavailable"), 503);
+    }
+
+    return c.json(encode({ wallet, pending }));
   });
 
   /** Balances, position and history for a wallet's reserve. */

@@ -76,3 +76,33 @@ test("claimedSources reports exactly the claimed transactions, in any case", { s
     await db.end();
   }
 });
+
+test("only confirmed saves count as saved, and one transfer confirms one save", { skip: !url }, async () => {
+  const db = createDb(url!);
+  try {
+    await migrate(db);
+    const repos = new Repos(db);
+    const wallet = getAddress(`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(20))).toString("hex")}`);
+    const [a, b, c] = [freshSource(), freshSource(), freshSource()];
+    for (const source of [a, b, c]) {
+      await repos.claimSave({ chainId: 8453, sourceTx: source, wallet, claimant: "a".repeat(32) });
+    }
+    const saveTx = freshSource();
+
+    assert.equal((await repos.savedTotals(wallet)).usdMicros, 0n, "claimed is not saved");
+    assert.equal(await repos.confirmSave({ chainId: 8453, sourceTx: a, wallet, saveTx, usdMicros: 500_000n }), true);
+    assert.equal(await repos.confirmSave({ chainId: 8453, sourceTx: a, wallet, saveTx, usdMicros: 500_000n }), true, "idempotent");
+    assert.equal(await repos.confirmSave({ chainId: 8453, sourceTx: b, wallet, saveTx, usdMicros: 500_000n }), false, "reused transfer");
+    assert.equal(
+      await repos.confirmSave({ chainId: 8453, sourceTx: c, wallet: WALLET, saveTx: freshSource(), usdMicros: 1n }),
+      false,
+      "another wallet's claim"
+    );
+
+    const totals = await repos.savedTotals(wallet);
+    assert.equal(totals.usdMicros, 500_000n);
+    assert.deepEqual([...totals.sources], [a.toLowerCase()]);
+  } finally {
+    await db.end();
+  }
+});

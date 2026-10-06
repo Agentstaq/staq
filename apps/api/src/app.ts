@@ -10,7 +10,8 @@ import { formatRuleMessage } from "./auth/message.ts";
 import { quote } from "./engine/quote.ts";
 import { takeSave } from "./engine/save.ts";
 import { findPending } from "./engine/pending.ts";
-import { blockscoutRecentTxs } from "./engine/history.ts";
+import { chainRecentTxs, type LogClient } from "./engine/history.ts";
+import { isSaveTransfer, type SaveReceipt } from "./engine/confirm.ts";
 import { vaultFor } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -41,6 +42,9 @@ const quoteSchema = z
   .strict(); // unknown fields are rejected, not ignored
 
 const nonceSchema = z.object({ wallet: addressParam }).strict();
+
+const txHashParam = z.string().regex(/^0x[a-fA-F0-9]{64}$/);
+const confirmSchema = z.object({ sourceTxHash: txHashParam, saveTxHash: txHashParam }).strict();
 
 /** A signed save claim, plus the trade type only when the user said it. */
 const saveSchema = z
@@ -380,6 +384,68 @@ export function createApp(deps: AppDeps) {
   });
 
   /**
+   * Report a save's own transaction, so it counts as saved.
+   *
+   * Public, because it proves itself: the transfer is read from its receipt
+   * and must have moved exactly the quoted amount of the quoted token from this
+   * wallet into this wallet's reserve, after the trade, for a save this wallet
+   * claimed. Nobody can make a save count that did not happen.
+   */
+  app.post("/v1/wallets/:addr/saves/confirm", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = confirmSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const wallet = getAddress(addr);
+    const sourceTx = parsed.data.sourceTxHash as Hash;
+    const quoted = await repos.findQuote(adapter.ref(sourceTx));
+    const reserve = await repos.findReserve(wallet);
+    if (
+      !quoted ||
+      quoted.decision !== "allocate" ||
+      quoted.wallet.toLowerCase() !== wallet.toLowerCase() ||
+      !quoted.token ||
+      quoted.amount === undefined ||
+      !reserve
+    ) {
+      return c.json(errorBody("no_allocation"), 409);
+    }
+
+    let receipt;
+    let source;
+    try {
+      [receipt, source] = await Promise.all([
+        adapter.client.getTransactionReceipt({ hash: parsed.data.saveTxHash as Hash }),
+        adapter.client.getTransactionReceipt({ hash: sourceTx }),
+      ]);
+    } catch {
+      return c.json(errorBody("receipt_unavailable"), 409);
+    }
+
+    const genuine = isSaveTransfer(receipt as unknown as SaveReceipt, {
+      wallet,
+      reserve: reserve.reserveAddress as Address,
+      token: quoted.token,
+      amount: quoted.amount,
+      notBefore: source.blockNumber,
+    });
+    if (!genuine) return c.json(errorBody("not_the_save"), 409);
+
+    const recorded = await repos.confirmSave({
+      chainId: adapter.chainId,
+      sourceTx,
+      wallet,
+      saveTx: parsed.data.saveTxHash as Hash,
+      usdMicros: quoted.allocUsdMicros ?? quoted.amount,
+    });
+    if (!recorded) return c.json(errorBody("not_claimed"), 409);
+
+    return c.json(encode({ saved: true, usdMicros: quoted.allocUsdMicros ?? quoted.amount }));
+  });
+
+  /**
    * Recent trades that should have saved and have not, for the scheduled
    * catch-up. Public like the quote it is built from: it moves nothing, and
    * each entry is still claimed with the wallet's own signature before any
@@ -392,12 +458,14 @@ export function createApp(deps: AppDeps) {
     if (!/^[0-9]{1,12}$/.test(sinceRaw)) return c.json(errorBody("invalid_request", "since"), 400);
 
     const wallet = getAddress(addr);
+    const now = BigInt(Math.floor(Date.now() / 1000));
     let pending;
     try {
       pending = await findPending(
-        { wallet, since: BigInt(sinceRaw), now: BigInt(Math.floor(Date.now() / 1000)) },
+        { wallet, since: BigInt(sinceRaw), now },
         {
-          recentTxs: (address, since) => blockscoutRecentTxs(address, since),
+          recentTxs: (address, since) =>
+            chainRecentTxs(adapter.client as unknown as LogClient, address, since, now),
           ruleSince: (address) => repos.ruleSince(address),
           claimed: (hashes) => repos.claimedSources(adapter.chainId, hashes),
           quote: routedQuote,
@@ -422,12 +490,11 @@ export function createApp(deps: AppDeps) {
     const reserve = await repos.findReserve(wallet);
     if (!reserve) return c.json(errorBody("not_found"), 404);
 
-    const [balances, quotes] = await Promise.all([
+    const [balances, quotes, saved] = await Promise.all([
       adapter.balances(reserve.reserveAddress as Address),
       repos.recentQuotes(wallet),
+      repos.savedTotals(wallet),
     ]);
-
-    const lifetime = quotes.reduce((total, row) => total + (row.allocUsdMicros ?? 0n), 0n);
 
     return c.json(
       encode({
@@ -445,14 +512,20 @@ export function createApp(deps: AppDeps) {
           amount,
           earning: !isSkip(vaultFor(token as Address)),
         })),
-        lifetimeAllocatedUsdMicros: lifetime,
-        allocations: quotes.map((row) => ({
-          ref: row.ref,
-          token: row.token,
-          amount: row.amount,
-          usdMicros: row.allocUsdMicros,
-          sourceTx: row.sourceTx,
-        })),
+        // Saves whose own transfer was verified on chain, and nothing else. A
+        // quote that allocated is a save STAQ asked for, not one that happened,
+        // so the sum of quotes is never reported as savings.
+        lifetimeSavedUsdMicros: saved.usdMicros,
+        allocations: quotes
+          .filter((row) => row.decision === "allocate")
+          .map((row) => ({
+            ref: row.ref,
+            token: row.token,
+            amount: row.amount,
+            usdMicros: row.allocUsdMicros,
+            sourceTx: row.sourceTx,
+            saved: saved.sources.has(row.sourceTx.toLowerCase()),
+          })),
       })
     );
   });

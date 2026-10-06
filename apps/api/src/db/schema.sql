@@ -84,6 +84,14 @@ CREATE TABLE IF NOT EXISTS save_claims (
   PRIMARY KEY (chain_id, source_tx)
 );
 
+-- Filled in once the save's own transfer is verified on chain. Only these count
+-- as saved: an allocation that was quoted but never sent is not savings.
+ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS save_tx text;
+ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS saved_usd_micros numeric(78,0);
+ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS confirmed_at timestamptz;
+-- One transfer can confirm one save, never two.
+CREATE UNIQUE INDEX IF NOT EXISTS save_claims_save_tx_idx ON save_claims (save_tx);
+
 -- Reserve actions: deposits into a vault, redemptions, and claims.
 -- `action_id` is deterministic, so a retry lands on the same row instead of
 -- signing twice.

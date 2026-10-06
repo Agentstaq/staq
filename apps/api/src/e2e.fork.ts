@@ -321,6 +321,22 @@ async function main() {
     [before.get(USDC), after.get(USDC)]
   );
 
+  const confirm = await call(`/v1/wallets/${ACCOUNT.address}/saves/confirm`, {
+    method: "POST",
+    body: JSON.stringify({ sourceTxHash: txHash, saveTxHash: saveTx }),
+  });
+  check("the save's own transfer is verified and counted", confirm.body.saved === true, confirm.body);
+
+  const wrongSave = await call(`/v1/wallets/${ACCOUNT.address}/saves/confirm`, {
+    method: "POST",
+    body: JSON.stringify({ sourceTxHash: txHash, saveTxHash: txHash }),
+  });
+  check("a transaction that is not the save does not count", wrongSave.status === 409, wrongSave.body);
+
+  const summary = await call(`/v1/wallets/${ACCOUNT.address}/summary`);
+  check("lifetime saved is the verified 20 USDC", summary.body.lifetimeSavedUsdMicros === "20000000", summary.body.lifetimeSavedUsdMicros);
+  check("and the allocated-but-unsent figure is gone", !("lifetimeAllocatedUsdMicros" in summary.body));
+
   console.log("\n8. Guards");
   const saveQuote = await call("/v1/quotes", {
     method: "POST",

@@ -375,6 +375,49 @@ export class Repos {
     return held && held.wallet === wallet && held.claimant === input.claimant ? "won" : "taken";
   }
 
+  /**
+   * Record a verified save against its claim. True if this transfer is now the
+   * claim's confirmation, including when it already was; false if the claim is
+   * missing, belongs to another wallet, or was confirmed by another transfer.
+   */
+  async confirmSave(input: {
+    chainId: number;
+    sourceTx: Hash;
+    wallet: Address;
+    saveTx: Hash;
+    usdMicros: bigint;
+  }): Promise<boolean> {
+    const sourceTx = input.sourceTx.toLowerCase();
+    const saveTx = input.saveTx.toLowerCase();
+    try {
+      await this.db`
+        UPDATE save_claims
+        SET save_tx = ${saveTx}, saved_usd_micros = ${input.usdMicros.toString()}, confirmed_at = now()
+        WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
+          AND wallet = ${input.wallet.toLowerCase()} AND save_tx IS NULL
+      `;
+    } catch {
+      return false; // that transfer already confirms a different save
+    }
+    const rows = await this.db<{ save_tx: string | null }[]>`
+      SELECT save_tx FROM save_claims WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
+        AND wallet = ${input.wallet.toLowerCase()}
+    `;
+    return rows[0]?.save_tx === saveTx;
+  }
+
+  /** Verified saves only: what actually arrived in the reserve, never what was quoted. */
+  async savedTotals(wallet: Address): Promise<{ usdMicros: bigint; sources: Set<string> }> {
+    const rows = await this.db<{ source_tx: string; saved_usd_micros: string }[]>`
+      SELECT source_tx, saved_usd_micros FROM save_claims
+      WHERE wallet = ${wallet.toLowerCase()} AND save_tx IS NOT NULL
+    `;
+    return {
+      usdMicros: rows.reduce((sum, row) => sum + BigInt(row.saved_usd_micros), 0n),
+      sources: new Set(rows.map((row) => row.source_tx)),
+    };
+  }
+
   // ------------------------------------------------------- reserve actions
 
   /** Reserve an action id. False means it was already taken: do not sign again. */

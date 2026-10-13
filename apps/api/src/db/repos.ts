@@ -367,12 +367,17 @@ export class Repos {
     `;
     if (inserted.length > 0) return "won";
 
-    const rows = await this.db<{ wallet: string; claimant: string }[]>`
-      SELECT wallet, claimant FROM save_claims
+    // The holder may ask again, which is how a save the wallet refused before
+    // broadcasting is finished later. Once a transfer is confirmed against the
+    // claim, nobody holds it any more, the holder included.
+    const rows = await this.db<{ wallet: string; claimant: string; save_tx: string | null }[]>`
+      SELECT wallet, claimant, save_tx FROM save_claims
       WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
     `;
     const held = rows[0];
-    return held && held.wallet === wallet && held.claimant === input.claimant ? "won" : "taken";
+    return held && held.save_tx === null && held.wallet === wallet && held.claimant === input.claimant
+      ? "won"
+      : "taken";
   }
 
   /**

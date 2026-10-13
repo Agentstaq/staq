@@ -99,6 +99,17 @@ test("only confirmed saves count as saved, and one transfer confirms one save", 
       "another wallet's claim"
     );
 
+    assert.equal(
+      await repos.claimSave({ chainId: 8453, sourceTx: a, wallet, claimant: "a".repeat(32) }),
+      "taken",
+      "a confirmed save cannot be claimed again, even by its holder"
+    );
+    assert.equal(
+      await repos.claimSave({ chainId: 8453, sourceTx: b, wallet, claimant: "a".repeat(32) }),
+      "won",
+      "an unconfirmed one, such as a blocked transfer, still can"
+    );
+
     const totals = await repos.savedTotals(wallet);
     assert.equal(totals.usdMicros, 500_000n);
     assert.deepEqual([...totals.sources], [a.toLowerCase()]);

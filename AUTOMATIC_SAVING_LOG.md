@@ -37,7 +37,7 @@ Errors it gave us, word for word:
 | 7 | Give the reserve a name (ENS) so it is easier to type | Rejected | Not easy, not scalable. The user still types something every time. |
 | 8 | Path A: the agent proposes the save, the user replies "YES" | **Fails** | "YES" is blocked. Only a reply with the amount and full address works, which nobody will type after every trade. |
 | 9 | User approves the STAQ operator wallet to spend their USDC | Rejected | Looks exactly like a wallet drainer, and nothing limits where the money goes. |
-| 10 | User approves a STAQ contract once; STAQ moves each save into the user's own reserve | Built, not yet live | Unknown: whether Bankr's scanner allows approving the contract. |
+| 10 | User approves a STAQ contract once; STAQ moves each save into the user's own reserve | Deployed and verified; **approval blocked** | Bankr's security scan refuses the approve, calling the contract unverified, although Basescan, Sourcify and Blockscout all show an exact match. |
 
 ### Evidence
 
@@ -106,9 +106,14 @@ Status:
 
 Still to do, in order:
 
-1. Verify on Blockscout (browser).
-2. Scanner test: ask Bankr to approve $5 for the contract. If Bankr blocks it,
-   option 10 is dead too.
+1. Verify on Blockscout. Done: exact match.
+2. Scanner test. **Blocked 2026-10-13**, about 20 minutes after deploy, with
+   "Transaction blocked by security scan: The transaction approves erc20 tokens
+   to an unverified contract. unverified_contract. This contract call was
+   flagged as potentially dangerous." (`abortImmediately: true`). Nothing was
+   sent. Bankr does not say which service runs the scan. Next: retry once after
+   the scanner's data has had time to refresh, and ask Bankr how a verified
+   contract gets recognised.
 3. Operator test: save $0.05 for the test wallet and check it on chain.
 4. Server job that watches trades and calls `save`.
 5. Skill update so setup includes the one-time approval.

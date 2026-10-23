@@ -1,0 +1,9 @@
+# Copy to ~/.cloudflared/config.yml and replace TUNNEL_ID with the id that
+# `cloudflared tunnel create staq-api` printed. Paths are as the tunnel
+# container sees them (~/.cloudflared is mounted at /etc/cloudflared).
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+ingress:
+  - hostname: api.agentstaq.xyz
+    service: http://api:3000
+  - service: http_status:404

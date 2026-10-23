@@ -29,6 +29,7 @@ yarn-error.log*
 
 # local env files
 .env*.local
+infra/selfhost/backups/
 .env
 
 # vercel
@@ -60,3 +61,4 @@ contracts/broadcast/
 
 # Operator wallet metadata and key shares. Secret.
 .dynamic-operator.json
+__pycache__/

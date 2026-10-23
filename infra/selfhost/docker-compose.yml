@@ -1,0 +1,66 @@
+# Self-hosted production: the API, its Postgres and a Cloudflare Tunnel that
+# publishes it at api.agentstaq.xyz, all on one machine. Nothing listens on a
+# public port; the tunnel dials out to Cloudflare, so no router or firewall
+# change is needed. Everything restarts on its own after a reboot.
+#
+#   docker compose -f infra/selfhost/docker-compose.yml --env-file infra/selfhost/.env.selfhost.local up -d --build
+#
+# To move the API between this machine and Railway, run infra/selfhost/switch.py
+# instead: it carries the data across and changes DNS only once the new side is
+# healthy.
+services:
+  db:
+    # Same major version as Railway's Postgres, so a dump moves either way.
+    image: postgres:18-alpine
+    container_name: staq-prod-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: staq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.selfhost.local}
+      POSTGRES_DB: staq
+    volumes:
+      # Postgres 18 images keep their data under a versioned path below this.
+      - staq-prod-pg18:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staq -d staq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: staq-prod-api
+    restart: unless-stopped
+    env_file: .env.selfhost.local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://staq:${POSTGRES_PASSWORD}@db:5432/staq
+    # Loopback only, for checking it from this machine. The public path is the tunnel.
+    ports:
+      - "127.0.0.1:3100:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  tunnel:
+    image: cloudflare/cloudflared:2025.9.1
+    container_name: staq-prod-tunnel
+    restart: unless-stopped
+    # The credentials file cloudflared writes is readable by its owner only.
+    user: "1000:1000"
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ${HOME}/.cloudflared:/etc/cloudflared:ro
+    depends_on:
+      - api
+
+volumes:
+  staq-prod-pg18:

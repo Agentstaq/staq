@@ -59,6 +59,10 @@ class Fail(Exception):
     pass
 
 
+class SshNotSetUp(Fail):
+    pass
+
+
 # Things to put back if a later step fails, newest first.
 undo: list[tuple[str, callable]] = []
 
@@ -238,6 +242,14 @@ def railway(*args: str) -> str:
     return run(["railway", *args])
 
 
+def ssh_identity() -> list[str]:
+    # A key can belong to only one Railway account, and the usual key is taken
+    # by another one, so this account has its own. Passed explicitly because
+    # Railway's agent-based path is unreliable.
+    key = Path.home() / ".ssh/id_ed25519_railway"
+    return ["-i", str(key)] if key.exists() else []
+
+
 def remote_sh(script: str, *, timeout: int = 600) -> tuple[int, str]:
     global _ssh_mode
     fence = f"__STAQ_{secrets.token_hex(4)}__"
@@ -247,13 +259,18 @@ def remote_sh(script: str, *, timeout: int = 600) -> tuple[int, str]:
     # one shell line is not documented; the first call finds out.
     for mode in [_ssh_mode] if _ssh_mode else ["argv", "joined"]:
         args = ["sh", "-c", inner] if mode == "argv" else [f"sh -c '{inner}'"]
-        proc = subprocess.run(["railway", "ssh", "--service", RAILWAY_DB, *args],
-                              capture_output=True, timeout=timeout)
+        # No terminal: given one, `railway ssh` stops to ask questions and the
+        # script hangs with the terminal left in raw mode.
+        proc = subprocess.run(["railway", "ssh", "--service", RAILWAY_DB, *ssh_identity(), *args],
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
         out = proc.stdout.decode(errors="replace").replace("\r", "")
         match = re.search(rf"{fence}BEGIN\n(.*)\n{fence}END (\d+)", out, re.S)
         if match:
             _ssh_mode = mode
             return int(match.group(2)), match.group(1)
+        if "SSH key" in out + proc.stderr.decode(errors="replace"):
+            raise SshNotSetUp("Railway has no SSH key registered for you. Run "
+                              "`railway ssh keys add` once, then run this again")
     detail = proc.stderr.decode(errors="replace").strip().splitlines()[-3:]
     raise Fail("could not run a command in Railway's Postgres over `railway ssh`: " + " | ".join(detail))
 
@@ -354,6 +371,8 @@ def wait_remote_db() -> None:
             if code == 0:
                 return
             last = out.strip()
+        except SshNotSetUp:
+            raise
         except (Fail, subprocess.TimeoutExpired) as error:
             last = str(error)
         time.sleep(5)

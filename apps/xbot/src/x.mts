@@ -1,0 +1,135 @@
+import type { XCredentials } from "./config.mts";
+import { authorizationHeader } from "./oauth.mts";
+
+/**
+ * The three X API v2 calls the bot needs: read its mentions, upload a card,
+ * reply with it. All signed as the bot's own account (OAuth 1.0a).
+ */
+
+const API = "https://api.x.com/2";
+
+export interface Author {
+  id: string;
+  username: string;
+  name: string;
+  description: string;
+  profileImageUrl: string | undefined;
+}
+
+export interface Mention {
+  id: string;
+  text: string;
+  author: Author;
+}
+
+/** X said slow down. `resetAt` is when the window reopens. */
+export class RateLimited extends Error {
+  readonly resetAt: Date;
+  constructor(resetAt: Date) {
+    super(`rate limited until ${resetAt.toISOString()}`);
+    this.resetAt = resetAt;
+  }
+}
+
+export class XError extends Error {
+  readonly status: number;
+  constructor(status: number, detail: string) {
+    // The body names the problem; it never carries our credentials.
+    super(`X API ${status}: ${detail.slice(0, 300)}`);
+    this.status = status;
+  }
+}
+
+export function createX(creds: XCredentials) {
+  async function call(method: string, url: string, body?: { json: unknown } | { form: FormData }) {
+    const headers: Record<string, string> = { authorization: authorizationHeader(method, url, creds) };
+    let payload: string | FormData | undefined;
+    if (body && "json" in body) {
+      headers["content-type"] = "application/json";
+      payload = JSON.stringify(body.json);
+    } else if (body) {
+      payload = body.form;
+    }
+    const res = await fetch(url, { method, headers, ...(payload === undefined ? {} : { body: payload }) });
+    if (res.status === 429) {
+      const reset = Number(res.headers.get("x-rate-limit-reset"));
+      throw new RateLimited(new Date(Number.isFinite(reset) && reset > 0 ? reset * 1000 : Date.now() + 15 * 60_000));
+    }
+    const text = await res.text();
+    if (!res.ok) throw new XError(res.status, text);
+    return JSON.parse(text) as any;
+  }
+
+  return {
+    async me(): Promise<{ id: string; username: string }> {
+      const { data } = await call("GET", `${API}/users/me`);
+      return { id: data.id, username: data.username };
+    },
+
+    /**
+     * Mentions newer than `sinceId`, oldest first, so pass numbers follow the
+     * order people commented in. Follows pages up to `maxPages`.
+     */
+    async mentions(userId: string, sinceId: string | undefined, maxPages = 5): Promise<Mention[]> {
+      const out: Mention[] = [];
+      let next: string | undefined;
+      for (let page = 0; page < maxPages; page++) {
+        const q = new URLSearchParams({
+          max_results: "100",
+          expansions: "author_id",
+          "tweet.fields": "author_id,created_at",
+          "user.fields": "name,username,description,profile_image_url",
+        });
+        if (sinceId) q.set("since_id", sinceId);
+        if (next) q.set("pagination_token", next);
+        const body = await call("GET", `${API}/users/${userId}/mentions?${q}`);
+        const users = new Map<string, any>((body.includes?.users ?? []).map((u: any) => [u.id, u]));
+        for (const t of body.data ?? []) {
+          const u = users.get(t.author_id);
+          if (!u) continue;
+          out.push({
+            id: t.id,
+            text: t.text,
+            author: {
+              id: u.id,
+              username: u.username,
+              name: u.name,
+              description: u.description ?? "",
+              profileImageUrl: u.profile_image_url,
+            },
+          });
+        }
+        next = body.meta?.next_token;
+        if (!next) break;
+      }
+      return out.sort((a, b) => compareIds(a.id, b.id));
+    },
+
+    async uploadImage(png: Buffer): Promise<string> {
+      const form = new FormData();
+      form.set("media", new Blob([new Uint8Array(png)], { type: "image/png" }), "card.png");
+      form.set("media_category", "tweet_image");
+      const { data } = await call("POST", `${API}/media/upload`, { form });
+      return data.id;
+    },
+
+    async reply(text: string, inReplyTo: string, mediaId: string): Promise<string> {
+      const { data } = await call("POST", `${API}/tweets`, {
+        json: { text, reply: { in_reply_to_tweet_id: inReplyTo }, media: { media_ids: [mediaId] } },
+      });
+      return data.id;
+    },
+  };
+}
+
+export type X = ReturnType<typeof createX>;
+
+/** Tweet IDs are decimal strings that grow over time. */
+export function compareIds(a: string, b: string): number {
+  return a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** The 400x400 version of a profile picture, not the 48px default. */
+export function largeAvatar(url: string | undefined): string | undefined {
+  return url?.replace(/_normal(\.\w+)$/, "_400x400$1");
+}

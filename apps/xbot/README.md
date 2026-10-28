@@ -1,0 +1,79 @@
+# STAQ reply-card bot
+
+Watches the STAQ account's mentions on X and answers each new commenter once,
+with a one-line reply and their numbered Reserve Pass card.
+
+The card design, renderer, reply prompt, example replies and schema are the
+handoff as delivered (`card-template.html`, `render.js`, `reply-prompt.md`,
+`replies/`, `schema.sql`, `assets/`, `fonts/`, `examples/`). The bot is `src/`.
+
+## How a mention is handled
+
+1. **Pass.** The account gets the next number (from 21; 1-20 are held back for
+   the team), or keeps the one it already has. The save rule is a percentage in
+   the comment ("save 20%"), else 10.
+2. **Reply.** Claude (`claude-opus-5-5`, low effort) writes it from
+   `reply-prompt.md`, with the 20 closest examples from `replies/` as the style
+   guide. The prompt's hard rules are checked in code; a reply that breaks one
+   is retried once, then replaced by the closest hand-written example. So is a
+   refusal or an API failure.
+3. **Card.** `render.js` renders `card-template.html` in headless Chromium.
+4. **Post.** The card is uploaded and posted as a reply, as `@handle, <reply>`.
+
+An account is answered once. A mention is marked seen only after it is fully
+handled, so a crash retries it; a mention that fails three times is skipped so
+it cannot block the rest.
+
+## Running it
+
+```sh
+pnpm install
+pnpm --filter @staq/xbot exec playwright install chromium   # once per machine
+```
+
+Cards with emoji in a name need a colour emoji font on the machine
+(`apt install fonts-noto-color-emoji`), or the emoji renders as a box.
+
+**Try one card, no X account or database needed:**
+
+```sh
+pnpm --filter @staq/xbot try --handle someone --name "Some One" --comment "wen airdrop"
+# writes out/0021-someone.png and .txt
+```
+
+**Run the bot:** put the settings below in `apps/xbot/.env`, then
+
+```sh
+pnpm --filter @staq/xbot start
+```
+
+It starts as a **dry run**: it reads real mentions but writes each card and
+reply to `out/` instead of posting. Set `XBOT_DRY_RUN=false` to post.
+
+## Settings
+
+| Variable | |
+|---|---|
+| `XBOT_DATABASE_URL` | Required. The bot's own Postgres database, never the API's. Tables are created on first start. |
+| `XBOT_MORPHO_APY` | Required, e.g. `4%`. Quoted in replies about yield. It moves; keep it current. |
+| `XBOT_DRY_RUN` | Posting is off unless this is exactly `false`. |
+| `XBOT_OUT_DIR` | Where dry-run cards go. Default `out`. |
+| `XBOT_POLL_SECONDS` | Default 120, inside X's mentions rate limit. |
+| `XBOT_BACKFILL` | `true` answers mentions already waiting on the first start. Default: start from the newest. |
+| `ANTHROPIC_API_KEY` | Without it every reply is the closest vetted example. |
+| `XBOT_MODEL` | Default `claude-opus-5-5`. |
+| `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | The bot account's OAuth 1.0a keys, from an X app with Read and Write permission. All four or none; needed even for a dry run. |
+| `X_BOT_USER_ID` | Optional; looked up from the token otherwise. |
+
+## Tests
+
+```sh
+pnpm --filter @staq/xbot test
+```
+
+The database tests run only with `XBOT_TEST_DATABASE_URL` set, and they wipe
+that database, so give them their own:
+
+```sh
+XBOT_TEST_DATABASE_URL=postgres://staq:staq_local_dev@localhost:5434/xbot_test pnpm --filter @staq/xbot test
+```

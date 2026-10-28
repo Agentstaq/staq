@@ -9,17 +9,17 @@ importers:
   .:
     devDependencies:
       '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.3
+        specifier: ^22.20.5
+        version: 22.20.5
       typescript:
-        specifier: ^5.6.0
+        specifier: ^5.9.3
         version: 5.9.3
 
   apps/api:
     dependencies:
       '@hono/node-server':
-        specifier: ^1.13.0
-        version: 1.19.17(hono@4.13.8)
+        specifier: ^1.19.17
+        version: 1.19.17(hono@4.13.14)
       '@staq/chains':
         specifier: workspace:*
         version: link:../../packages/chains
@@ -33,33 +33,33 @@ importers:
         specifier: workspace:*
         version: link:../../packages/reserve
       hono:
-        specifier: ^4.6.0
-        version: 4.13.8
+        specifier: ^4.13.14
+        version: 4.13.14
       postgres:
-        specifier: ^3.4.5
+        specifier: ^3.4.9
         version: 3.4.9
       viem:
-        specifier: ^2.56.7
-        version: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+        specifier: ^2.57.13
+        version: 2.57.13(typescript@5.9.3)(zod@3.25.76)
       zod:
-        specifier: ^3.23.8
+        specifier: ^3.25.76
         version: 3.25.76
     devDependencies:
       '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.3
+        specifier: ^22.20.5
+        version: 22.20.5
       typescript:
-        specifier: ^5.6.0
+        specifier: ^5.9.3
         version: 5.9.3
 
   apps/frontend:
     devDependencies:
       serve:
-        specifier: ^14.2.4
+        specifier: ^14.2.6
         version: 14.2.6
       wrangler:
-        specifier: ^4.134.0
-        version: 4.155.0(@types/node@22.20.3)
+        specifier: ^4.155.0
+        version: 4.155.0(@types/node@22.20.5)
 
   packages/chains:
     dependencies:
@@ -67,52 +67,52 @@ importers:
         specifier: workspace:*
         version: link:../core
       viem:
-        specifier: ^2.56.7
-        version: 2.56.7(typescript@5.9.3)(zod@4.6.5)
+        specifier: ^2.57.13
+        version: 2.57.13(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       typescript:
-        specifier: ^5.0.0
+        specifier: ^5.9.3
         version: 5.9.3
 
   packages/core:
     devDependencies:
       typescript:
-        specifier: ^5.0.0
+        specifier: ^5.9.3
         version: 5.9.3
 
   packages/morpho:
     dependencies:
       '@morpho-org/morpho-sdk':
-        specifier: ^5.12.0
-        version: 5.12.0(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))
+        specifier: ^5.13.0
+        version: 5.13.0(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))
       '@staq/core':
         specifier: workspace:*
         version: link:../core
       viem:
-        specifier: ^2.56.7
-        version: 2.56.7(typescript@5.9.3)(zod@4.6.5)
+        specifier: ^2.57.13
+        version: 2.57.13(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       typescript:
-        specifier: ^5.0.0
+        specifier: ^5.9.3
         version: 5.9.3
 
   packages/reserve:
     dependencies:
       '@dynamic-labs-wallet/core':
-        specifier: ^1.0.0
-        version: 1.1.13(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))
+        specifier: ^1.1.55
+        version: 1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))
       '@dynamic-labs-wallet/node-evm':
-        specifier: ^1.1.13
-        version: 1.1.13(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
+        specifier: ^1.1.55
+        version: 1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
       '@staq/core':
         specifier: workspace:*
         version: link:../core
       viem:
-        specifier: ^2.56.7
-        version: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+        specifier: ^2.57.13
+        version: 2.57.13(typescript@5.9.3)(zod@3.25.76)
     devDependencies:
       typescript:
-        specifier: ^5.0.0
+        specifier: ^5.9.3
         version: 5.9.3
 
 packages:
@@ -169,8 +169,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@coinbase/cdp-sdk@1.56.0':
-    resolution: {integrity: sha512-Fwq77OUHRfSihdi/IB3sp2eVplv9UQjiXoZfpU0mYmxD42CRbVINQT9PVrBbn6fxqS9Vlc4XdaB166IPBVfXkA==}
+  '@coinbase/cdp-sdk@1.60.0':
+    resolution: {integrity: sha512-cW0KbfcFUJb0oedDiUfxC6kjPBsWxHds2vNFfgDfNYv/MFtbaJBvDqRxkXCUi0Np+9p5W/o6BLfL1yXuWNnQqg==}
     peerDependencies:
       '@x402/core': ^2.25.0
       '@x402/evm': ^2.25.0
@@ -237,8 +237,8 @@ packages:
     peerDependencies:
       '@dynamic-labs-wallet/forward-mpc-client': 0.12.0
 
-  '@dynamic-labs-wallet/core@1.1.13':
-    resolution: {integrity: sha512-IVvREE5vLi++jLoQG0Hsfy9pjEqdK15t+0AnK3ol2vh3XEzzZxwMDDxULPQYA3sNaHlwCshkC3l34ENh+4vzkA==}
+  '@dynamic-labs-wallet/core@1.1.55':
+    resolution: {integrity: sha512-M8dTN9/JOOWrDPYJg6ngP/RXWg2oItbvYqpSnzGDAaIfHYVxdvXlgbIHFaWiqJKGB25MZPitn09W+jju7sjr3g==}
     peerDependencies:
       '@dynamic-labs-wallet/forward-mpc-client': 2.0.2
 
@@ -262,31 +262,34 @@ packages:
     peerDependencies:
       '@dynamic-labs-wallet/primitives': '>=0.0.336 || 0.0.1'
 
-  '@dynamic-labs-wallet/node-evm@1.1.13':
-    resolution: {integrity: sha512-Y8HItxf38vJVgqYeL5O4nXHxGXuuFY1iMkSweByZlH49e4e0dzLE0TFlDuJY+z034WttA3QADaLPuQhz/+Ve9w==}
+  '@dynamic-labs-wallet/node-evm@1.1.55':
+    resolution: {integrity: sha512-4+SHCsxC2IfDvFFK+TgUwKniqICo1MEpoBLrxyJB/0jm6yfhav/TT7k94Ea8seZvGsnxxpLgXZvsKdbClBqamg==}
     peerDependencies:
       viem: ^2.45.3
 
-  '@dynamic-labs-wallet/node@1.1.13':
-    resolution: {integrity: sha512-bEpFgcF8OpaCbsP2TqVxNNMyZZxA9y41zltOPmNYnqDmufiPZ1mLhejChCQNGZvi8zN1HssIPBfyXa97H1pluA==}
+  '@dynamic-labs-wallet/node@1.1.55':
+    resolution: {integrity: sha512-+3un+WtKn9SEMy2eSZ4fGGlPuP/OGfoZoPAQZ0YpGyUHc92+qmPtbt94LnULbmefnOXFYZ4Rx4kn8Y7Cui+i9g==}
 
   '@dynamic-labs-wallet/primitives@1.0.46':
     resolution: {integrity: sha512-wsDhjKHrjqnxaM64CtRSC5Y809DRKrLMjbLmwZSGEtlhlZ4z5MvD605m2lQXREz1SyQcxrX5zsvMuSyG4lLfMQ==}
 
-  '@dynamic-labs-wallet/primitives@1.1.13':
-    resolution: {integrity: sha512-PTdbqODBL6Rx0eHwvhEPu1bJwdWhBcnVy+Rs/PpF7nV4Zp6crBiZNW8BftM7GvSt0nDxEQBgWf178vqd+30G1g==}
+  '@dynamic-labs-wallet/primitives@1.1.55':
+    resolution: {integrity: sha512-xLVOp9slJOpY94qVcIqWCv3fbiGRoAUqm5OJscU8LL5QtEaAgEz7iw/UomMciW6NIXSzu0qq4+TWmfIRD123zg==}
 
-  '@dynamic-labs/assert-package-version@4.100.2':
-    resolution: {integrity: sha512-JkmuhBHAravTa8+faHWr1kXIoOGc2NMWUwbj+5GIZI2AMrSt9c+nT6njTfvpma/96LiKm2gb/Q+pYzfMWUMNBg==}
+  '@dynamic-labs/assert-package-version@4.103.0':
+    resolution: {integrity: sha512-T9rT3f76yKozU3O2bnOOt2u4jtPC/wRR88t09xGs4B4zPQTWLhdXBKNB9SfQT1sEdQpuyVunkv/OnXp36OEeNw==}
 
-  '@dynamic-labs/logger@4.100.2':
-    resolution: {integrity: sha512-X4BsRCnTlHr1FJ73fQeOeYbe/QzPa8EffMa+dwBA979uUFf51HM1G3ta+LJisKcMRguns7l9ihr0hHgJBF/1Wg==}
+  '@dynamic-labs/logger@4.103.0':
+    resolution: {integrity: sha512-1gul0qSD3kgfseeuAoxGe8CjE584XRO1fE0pW9EfjBU7hYqNuKhTYRRwEBnp3yEvBpKbBxZAoD7voD8vOTb1nA==}
 
-  '@dynamic-labs/logger@5.9.0':
-    resolution: {integrity: sha512-BFNoPH4ytjPesRCoxgzho2cDGbwxkYYn1qCKfTxsCuFCwnqH2ke9a3EqUOeYYRvKwdMAqPtQ9bdqkhdr5H1PcA==}
+  '@dynamic-labs/logger@5.13.0':
+    resolution: {integrity: sha512-UkX7DmFGPVcxpeHflg5cv8O9TtheGRq6kKMYK53lNMAqDsuTIdlaWStRWB2jJCpWF4Cj7MQkLGGTNoVVIi0ZeQ==}
 
-  '@dynamic-labs/message-transport@4.100.2':
-    resolution: {integrity: sha512-s8XHQGrkwAeHgXTorwHrocSjZxOMoj+HubBYF+gruJ10vMH0sDp7M4zOcNMyjX6zwaTFT7h357FrC1qoZtlTng==}
+  '@dynamic-labs/message-transport@4.103.0':
+    resolution: {integrity: sha512-0LyVphUm8U7vPswRUl4i8c0W5goa1ps8Edj4rUp09VqgV+1r0b9TWPI14xUiiogHfga+CBmhCJcTC7jQs4eTUw==}
+
+  '@dynamic-labs/redaction@1.1.0':
+    resolution: {integrity: sha512-y3ixDtS4N+ZEgQC17k3d3oyxZ5BJ+sAGvQRklXCilwYkWOMwtMc6QEx/5uHz1PS/rxWYuZk+Egr1AC5NuzZLrg==}
 
   '@dynamic-labs/sdk-api-core@0.0.1067':
     resolution: {integrity: sha512-NvipAw65oF69QLw5MNMykSPIfIXMJzNPVwdfxfkmOuiwd6ZTWDPJoCh13jsGH2GurDGh1ZSSkrh527LLhD8+1w==}
@@ -294,17 +297,17 @@ packages:
   '@dynamic-labs/sdk-api-core@0.0.984':
     resolution: {integrity: sha512-smSL1nUDZ753Ldeb848GJufOzEMzkGUcDdxUVcfmfHnA8kEdmKO+c/4nfQEUeDNvaFxd9ueB9ZKTYkLC2t/uXg==}
 
-  '@dynamic-labs/sdk-api-core@0.16.0':
-    resolution: {integrity: sha512-+Y0OxZ2oHVb2trI5RO0OOUQ04OlXOmpnFvLtMgiRuScLJaRDcPZWX9ajGQ1FncgrW3SvrGZ7WXxaK6VbugOavQ==}
+  '@dynamic-labs/sdk-api-core@0.115.0':
+    resolution: {integrity: sha512-tXPJKTrXIA54iq4G5HY6z5uYJQHoObfTzTYX6Wk33WxS0hjP8ATZLXrE8b5UiAENwLs4TMk9wOcMlLyI9fqsmg==}
 
-  '@dynamic-labs/sdk-api-core@0.40.0':
-    resolution: {integrity: sha512-fIBl3JxMdNf6TbBUAh9r15zH0cL5eOYi7xV/241ySmVeIRdKNP5MrZLyi8hZCHcd83Vu5VmP1UiYvEunnI1vWQ==}
+  '@dynamic-labs/sdk-api-core@0.136.0':
+    resolution: {integrity: sha512-dQwmQQQeYGcPgk53lGfnghVC9QMK5BxOA5LPHVn5+HjebuDClq8QWTYoihY0dM3bX8xf68R2W4dgRvh4B3VcvA==}
 
-  '@dynamic-labs/types@4.100.2':
-    resolution: {integrity: sha512-nrHTHmqEQMcZ0iTiiLyt2vwSFTOeuH7Dnj/+kXeIPo9Bi8+eJ8pHlsVUYCeiKZkbGKrXY7by7C6mTfVbwRdi0A==}
+  '@dynamic-labs/types@4.103.0':
+    resolution: {integrity: sha512-tS08bqMLpdeVqbGzchCQ5z8ufC20t2X8q7H8SBFkpJNBg13ZAooux609FGIVzt2/W/hk5ihtUyJSPdYbRH1XYw==}
 
-  '@dynamic-labs/utils@4.100.2':
-    resolution: {integrity: sha512-goUmluG+/nvcy9OoNq8NXyeJmaAEyeR2SABP9M5dMrX4Q8g5qIACPqhsg8GWphNgTF+v/2u1peA9Nx2wWVEx3A==}
+  '@dynamic-labs/utils@4.103.0':
+    resolution: {integrity: sha512-LULY+VJRRiL3RhwiOdUCyf8gQjatGQIyiD1EtjOsD5HPPN8ALZ07Ufm1RyE/hyJQhB+WV4QP6qlzWsCwq0ENBQ==}
 
   '@ecies/ciphers@0.2.6':
     resolution: {integrity: sha512-patgsRPKGkhhoBjETV4XxD0En4ui5fbX0hzayqI3M8tvNMGUoUvmyYAIWwlxBc1KX5cturfqByYdj5bYGRpN9g==}
@@ -715,24 +718,24 @@ packages:
       '@morpho-org/morpho-ts': ^2.10.0
       viem: ^2.0.0
 
-  '@morpho-org/blue-sdk@6.10.0':
-    resolution: {integrity: sha512-WJX6FmmCKrGJ2SurLWqA6LZbhdIsk8rFGoXHj5o9OCeA2L1C+dytDtMBv4as/YGvixtNcV+QZeLXkvuORQP9Kw==}
+  '@morpho-org/blue-sdk@6.11.0':
+    resolution: {integrity: sha512-qYIWWe6VvgIwbAkxRmgv1yirbM9y8rAxUNyUShY5HIcsmASS98mNUamhdOqA4OupWkXJ4wLuaOIpUy81FW4zeA==}
     peerDependencies:
       '@morpho-org/morpho-ts': ^2.10.0
 
-  '@morpho-org/midnight-sdk@1.5.0':
-    resolution: {integrity: sha512-MMgxSVNcveQKKdXPsvf1oIHBBDgLalaGn2Scx40lV8QuC08Ck99+VXkph7AuO8LI54dhXY863o4PArl6GpiP1g==}
+  '@morpho-org/midnight-sdk@1.8.0':
+    resolution: {integrity: sha512-5JkudW8XWztsyZMn1Y+2XJGQPamDblaraFQYJW6gFk66sEEYhYAMMFzwoW6odG8Bi2MBuZLDkzWB5Ee3pcBvMA==}
     peerDependencies:
-      '@morpho-org/morpho-ts': ^2.8.0
+      '@morpho-org/morpho-ts': ^2.8.0 || ^3.0.0
       viem: ^2.0.0
 
-  '@morpho-org/morpho-sdk@5.12.0':
-    resolution: {integrity: sha512-EqfB6B7S0VV5Hxav7jzO1OzOXRtMcBVawj3PwKNaUwhaFTZ8Lxo4xZMyb3HPDORE+IbHr5rm5X9H1+lU3gegCg==}
+  '@morpho-org/morpho-sdk@5.13.0':
+    resolution: {integrity: sha512-YPHWSg5yiMYUBTcdlaOsrIV3slqjJKHA+cbropBG/oW6HA2DbaGfRQpp/RKuOipmvQPFGuMYPE8ZOq2CCzYRNg==}
     peerDependencies:
       viem: ^2.0.0
 
-  '@morpho-org/morpho-ts@2.14.0':
-    resolution: {integrity: sha512-KBtk3G0V2+Fn2rDRKk+VEzvTEIcZ3h9243j05XMoc3Gu/NMiPdTr2M/x1bZgRoSw0zHE4Tvit5fT72S096pq9A==}
+  '@morpho-org/morpho-ts@2.15.0':
+    resolution: {integrity: sha512-bLGITX+sa4Fv1M1YQ7mpQhyONMZIDToLf/GpUVPErKJVxEFPfJg+G5BK93/XGMsaN8EYEvDjhZhMQrU658e1GQ==}
 
   '@msgpack/msgpack@3.1.2':
     resolution: {integrity: sha512-JEW4DEtBzfe8HvUYecLU9e6+XJnKDlUAIve8FvPzF3Kzs6Xo/KuZkZJsDH0wJXl/qEZbeeE7edxDNY3kMs39hQ==}
@@ -1271,14 +1274,14 @@ packages:
   '@types/keyv@3.1.4':
     resolution: {integrity: sha512-BQ5aZNSCpj7D6K2ksrRCTmKRLEpnPvWDiLPfoGyhZ++8YtiK9d/3DBKPJgry359X/P1PfruyYwvnvwFjuEiEIg==}
 
-  '@types/lodash@4.17.25':
-    resolution: {integrity: sha512-+K1NIO8I+F9/wNulfVvu23QYd0Pe9/OCqRrim4NoYIf1VoEDL90Ve4ClzpyqBLc7NpGGWRvYNCKZ1BE/Jpf8dQ==}
+  '@types/lodash@4.17.27':
+    resolution: {integrity: sha512-VenMRv/eKNrspX9v3H4dbmjsrnCOYdYBG3kxXKk3dG6X+urBGcj2Prww3xw1U5K4FV/mE4h5GbWd0szEKf+9ew==}
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
 
-  '@types/node@22.20.3':
-    resolution: {integrity: sha512-DZmzkmwHzXrLPAXPyKNDzlIwMMUZCVacoD25ywdy5YTKGbOx/2ld+Q38Im2zJ0vBuZP5Prd3VZutKZyXwkOS8A==}
+  '@types/node@22.20.5':
+    resolution: {integrity: sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==}
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
@@ -1286,11 +1289,11 @@ packages:
   '@types/responselike@1.0.3':
     resolution: {integrity: sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw==}
 
-  '@vue/reactivity@3.5.43':
-    resolution: {integrity: sha512-G/c9GyOZNI2jVaaS6OX1EF1SSFSv7H0ERqNTl4+DTFMlZmB5eVAB53aLQNam/7NL2NPtaDD7RdVrzf8uJzMuOA==}
+  '@vue/reactivity@3.5.44':
+    resolution: {integrity: sha512-u+QJdKeBBEADkPdevsL+6E12QlYVfBD8Zcw5qjDQKtamI6l14KyqazJMobhCKelhWN5zpyKUiEDoTyHE93cqWw==}
 
-  '@vue/shared@3.5.43':
-    resolution: {integrity: sha512-uksS7YGMR5NZyr4JNq0Rp+QyLns0ueaz20KwzIPW9R0LH1Vnt4E+XUM29PNseEbf1www2gOuhuDi5AKOIXag9Q==}
+  '@vue/shared@3.5.44':
+    resolution: {integrity: sha512-H82XLH0DjmSOdbEwO15x3QTo1f5PWEtv237eLpYKc0mqLu+B8hnq16lFWmuBmNurkeiG3wr+oM1FhOll/YVFRg==}
 
   '@walletconnect/core@2.21.8':
     resolution: {integrity: sha512-MD1SY7KAeHWvufiBK8C1MwP9/pxxI7SnKi/rHYfjco2Xvke+M+Bbm2OzvuSN7dYZvwLTkZCiJmBccTNVPCpSUQ==}
@@ -1420,6 +1423,17 @@ packages:
       zod:
         optional: true
 
+  abitype@1.3.0:
+    resolution: {integrity: sha512-fk6Te+bojIFrMvMZrnOO+SxCB+RUksTGOzq/60ZRvs1L+BVzvi2bqt9L3W/17ZLdZsyM1FuYf65P5nlmoiH1Bg==}
+    peerDependencies:
+      typescript: '>=5.0.4'
+      zod: ^3.22.0 || ^4.0.0
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+      zod:
+        optional: true
+
   ably@2.17.1:
     resolution: {integrity: sha512-70yfXHoM7JtJD/8FCtPD1gkWW0f+AJqbJp0PsqDAqiyxFB8cPFY+FuKHgNTYb8eRHKXq8hT1xiDphUcY0+GHnA==}
     engines: {node: '>=16'}
@@ -1489,6 +1503,9 @@ packages:
   axios@1.20.0:
     resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
 
+  axios@1.21.0:
+    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
+
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
 
@@ -1520,8 +1537,8 @@ packages:
   bops@1.0.1:
     resolution: {integrity: sha512-qCMBuZKP36tELrrgXpAfM+gHzqa0nLsWZ+L37ncsb8txYlnAoxOPpVp+g7fK0sGkMXfA0wl8uQkESqw3v4HNag==}
 
-  bowser@2.14.1:
-    resolution: {integrity: sha512-tzPjzCxygAKWFOJP011oxFHs57HzIhOEracIgAePE4pqB3LikALKnSzUyU4MGs9/iCEUuHlAJTjTc5M+u7YEGg==}
+  bowser@2.15.0:
+    resolution: {integrity: sha512-xic6KSZglg/I4ymp45fdM4GWfYpBK79Fxd/TOvJktlaPgQqqDxvmGwOPZl2V0dyeS3Lj5c180bLhXF43iyAjZQ==}
 
   boxen@7.0.0:
     resolution: {integrity: sha512-j//dBVuyacJbvW+tvZ9HuH03fZ46QcaKvvhZickZqtB271DxJ7SNRSNxrV/dZX0085m7hISRZWbzWlJvx/rHSg==}
@@ -1567,8 +1584,8 @@ packages:
     resolution: {integrity: sha512-xlx1yCK2Oc1APsPXDL2LdlNP6+uu8OCDdhOBSVT279M/S+y75O30C2VuD8T2ogdePBBl7PfPF4504tnLgX3zfw==}
     engines: {node: '>=14.16'}
 
-  centrifuge@5.7.4:
-    resolution: {integrity: sha512-PnkJSS5uDPcdIDK4kkrgVCiT7RT+4xUTVjO9FfUjrUpOdPNKXgjfY+6gdG+RQKGSRP7AxP4NxCuFk0Eb4sjrWw==}
+  centrifuge@5.8.0:
+    resolution: {integrity: sha512-ENH1jz6VeRuGb3yHNhgB0V0SqRKX+iYdtM9Du/E59m484epjNPfsgJw4UbmOmjgSXGEita1UoOXlZ6Ba1ooT1g==}
 
   chalk-template@0.4.0:
     resolution: {integrity: sha512-/ghrgmhfY8RaSdeo43hNXxpoHAtxdbskUHjPpfqUWGttFgycUhYPGx3YZBCnUCvOa7Doivn1IZec3DEGFoMgLg==}
@@ -1787,6 +1804,9 @@ packages:
   eventemitter3@5.0.1:
     resolution: {integrity: sha512-GWkBvjiSZK87ELrYOSESUYeVIc9mvLLf/nXalMOS5dYrgZq9o5OVkbZAVM06CVxYsCwH9BDZFPlQTlPA1j4ahA==}
 
+  eventemitter3@5.0.4:
+    resolution: {integrity: sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw==}
+
   events@3.3.0:
     resolution: {integrity: sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==}
     engines: {node: '>=0.8.x'}
@@ -1815,8 +1835,8 @@ packages:
     resolution: {integrity: sha512-8rXg1ZnX7xzy2NGDVkBVaAy+lSlPNwad13BtgSlLuxfIslyt5Vg64U7tFcCt4WS1R0hvtnQybT/IyCkGZ3DpXQ==}
     engines: {node: '>=0.10.0'}
 
-  follow-redirects@1.16.0:
-    resolution: {integrity: sha512-y5rN/uOsadFT/JfYwhxRS5R7Qce+g3zG97+JrtFZlC9klX/W5hD7iiLzScI4nZqUS7DNUdhPgw4xI8W2LuXlUw==}
+  follow-redirects@1.16.2:
+    resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
       debug: '*'
@@ -1882,12 +1902,12 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.8:
-    resolution: {integrity: sha512-/Gng7NfoykZl2pjukW5Z6+8Yxm3BPRf86GTbQnt0SbySkvax4fyL4H3HhY1cCpBGmiW9XDRFzRV+CXK2W8QudQ==}
+  hono@4.13.14:
+    resolution: {integrity: sha512-yhRLQ21U6qa9Hsu2N7Qcbh8tE+WKEcoErjIo56LeSGiGXGp9sA7UpE86Ui9uexb61KakiGwuHMn2QdV7w6i6kQ==}
     engines: {node: '>=16.9.0'}
 
-  http-cache-semantics@4.2.0:
-    resolution: {integrity: sha512-dTxcvPXqPvXBQpq5dUr6mEMJX4oIEFv6bwom3FDwKRDsuIjjJGANqhBuoAn9c1RQJIdAKav33ED65E2ys+87QQ==}
+  http-cache-semantics@4.3.0:
+    resolution: {integrity: sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==}
 
   http2-wrapper@1.0.3:
     resolution: {integrity: sha512-V+23sDMr12Wnz7iTcDeJr3O6AIxlnvT/bmaAAAP/Xda35C90p9599p0F1eHR/N1KILWSoWVAiOMFjBBXaXSMxg==}
@@ -1964,8 +1984,8 @@ packages:
     peerDependencies:
       ws: '*'
 
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
+  jose@6.2.13:
+    resolution: {integrity: sha512-7TIg10ZE1x82YediN+lcrPNvGMKge9yFHQD+Qho/b8y2adfugU3AsvvHfxV0fzyFllT6l9xCjf4RWY9g/Z9PJQ==}
 
   json-buffer@3.0.1:
     resolution: {integrity: sha512-4bV5BfR2mqfQTJm+V5tPPdf+ZpuhiIvTuAB5g8kcrXOZpTT/QwwVRWBywX1ozr6lEuPdbHxwaJlm9G6mI2sfSQ==}
@@ -1993,8 +2013,8 @@ packages:
     resolution: {integrity: sha512-tqNXrS78oMOE73NMxK4EMLQsQowWf8jKooH9g7xPavRT706R6bkQJ6DY2Te7QukaZsulxa30wQ7bk0pm4XiHmA==}
     engines: {node: '>=8'}
 
-  lru-cache@11.5.2:
-    resolution: {integrity: sha512-4pfM1Ff0x50o0tQwb5ucw/RzNyD0/YJME6IVcStalZuMWxdt3sR3huStTtxz4PUmvZfRguvDejasvQ2kifR11g==}
+  lru-cache@11.5.3:
+    resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
     engines: {node: 20 || >=22}
 
   math-intrinsics@1.1.0:
@@ -2020,6 +2040,10 @@ packages:
 
   mime-db@1.52.0:
     resolution: {integrity: sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg==}
+    engines: {node: '>= 0.6'}
+
+  mime-db@1.54.0:
+    resolution: {integrity: sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==}
     engines: {node: '>= 0.6'}
 
   mime-types@2.1.18:
@@ -2119,8 +2143,8 @@ packages:
   openapi-typescript-helpers@0.0.15:
     resolution: {integrity: sha512-opyTPaunsklCBpTK8JGef6mfPhLSnyy5a0IN9vKtx3+4aExf+KxEqYwIy3hqkedXIB97u357uLMJsOnm3GVjsw==}
 
-  ox@0.14.45:
-    resolution: {integrity: sha512-jpsQ+p0JZh9mKCxxzxz0d5qFHZZg2/O9xW18IpEC/dNXXPVqmDJ0c//9RMz0CILkbSGPA42+cbU0fC/ghwJ03w==}
+  ox@0.14.59:
+    resolution: {integrity: sha512-Y+DPEQScTEGKteQATjtytE1JRQ5cg1R2+DvYQ/lbhUCm/xS9n0Jnkkf2AqQyIntefQxs8xY6dZ+kyNZ7zf2FzA==}
     peerDependencies:
       typescript: '>=5.4.0'
     peerDependenciesMeta:
@@ -2426,8 +2450,8 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
-  undici-types@7.29.1:
-    resolution: {integrity: sha512-2xO3p6gANwOmhSFwNy2MMYISbHTtM+K3bY0bqpD1gOGpUPIe+yFXCobxbz0s2jm7E0faMxIFcZUcCKa+N6Ozlg==}
+  undici-types@7.30.1:
+    resolution: {integrity: sha512-4CNTj7RmIepmiez9hX5pJzYLi5bv1ZBA6puqC3qYyqluB8zu5uygFc+4iG5Nmcx3fg+6bPFxuEbCrxTa7Yqy3A==}
 
   undici@7.30.1:
     resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
@@ -2436,8 +2460,8 @@ packages:
   unenv@2.0.0-rc.24:
     resolution: {integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==}
 
-  unstorage@1.17.5:
-    resolution: {integrity: sha512-0i3iqvRfx29hkNntHyQvJTpf5W9dQ9ZadSoRU8+xVlhVtT7jAX57fazYO9EHvcRCfBCyi5YRya7XCDOsbTgkPg==}
+  unstorage@1.17.6:
+    resolution: {integrity: sha512-gjKtcmn/KwZuJZO9o2sc0esAQnhmTw0LviDHwevTXbJMYs0dRTp8ZEEWXHU0vTpzbN3cA0yxlTeyXssMp3zDqw==}
     peerDependencies:
       '@azure/app-configuration': ^1.8.0
       '@azure/cosmos': ^4.2.0
@@ -2447,7 +2471,7 @@ packages:
       '@azure/storage-blob': ^12.26.0
       '@capacitor/preferences': ^6 || ^7 || ^8
       '@deno/kv': '>=0.9.0'
-      '@netlify/blobs': ^6.5.0 || ^7.0.0 || ^8.1.0 || ^9.0.0 || ^10.0.0
+      '@netlify/blobs': ^6.5.0 || ^7.0.0 || ^8.1.0 || ^9.0.0 || ^10.0.0 || ^11.0.0
       '@planetscale/database': ^1.19.0
       '@upstash/redis': ^1.34.3
       '@vercel/blob': '>=0.27.1'
@@ -2532,8 +2556,8 @@ packages:
       typescript:
         optional: true
 
-  viem@2.56.7:
-    resolution: {integrity: sha512-8YXhttIOKikDnTLj4byvGQmF43Gi0FtEfxUWd6OqSJiuz9bxNYNGmzlS8ZaNiYSKUEfs5vmNprvwPIki9Lk4YA==}
+  viem@2.57.13:
+    resolution: {integrity: sha512-hSIsR4Y47BKrp89idH11WC3pqYOJFq9nVYBYxuJ9zXCA8Qg3pQhnlhnHn4qnjo7Z5wXs920XhtWbnrAtFidk+Q==}
     peerDependencies:
       typescript: '>=5.0.4'
     peerDependenciesMeta:
@@ -2617,6 +2641,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.22.0:
+    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   youch-core@0.3.3:
     resolution: {integrity: sha512-ho7XuGjLaJ2hWHoK8yFnsUGy2Y5uDpqSTq1FkHLK4/oqKtyUU1AFbOOxY4IpC9f0fTLjwYbslUz0Po5BpD1wrA==}
 
@@ -2629,8 +2665,8 @@ packages:
   zod@4.0.5:
     resolution: {integrity: sha512-/5UuuRPStvHXu7RS+gmvRf4NXrNxpSllGwDnCBcJZtQsKrviYXm54yDGV2KYNLT5kq0lHGcl7lqWJLgSaG+tgA==}
 
-  zod@4.6.5:
-    resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
   zustand@5.0.3:
     resolution: {integrity: sha512-14fwWQtU3pH4dE0dOpdMiWjddcH+QzKIgk1cl8epwSE7yag43k/AD/m4L6+K7DytAOr9gGBe3/EXj9g7cdostg==}
@@ -2660,14 +2696,14 @@ snapshots:
 
   '@base-org/account@2.5.2(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react@19.2.8)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@coinbase/cdp-sdk': 1.56.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
+      '@coinbase/cdp-sdk': 1.60.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
       brotli-wasm: 3.0.1
       clsx: 1.2.1
       eventemitter3: 5.0.1
       idb-keyval: 6.2.1
       ox: 0.6.9(typescript@5.9.3)(zod@3.25.76)
       preact: 10.24.2
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
       zustand: 5.0.3(@types/react@19.3.0)(react@19.2.8)
     transitivePeerDependencies:
       - '@types/react'
@@ -2709,19 +2745,19 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261023.1':
     optional: true
 
-  '@coinbase/cdp-sdk@1.56.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)':
+  '@coinbase/cdp-sdk@1.60.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)':
     dependencies:
       '@solana-program/system': 0.10.0(@solana/kit@5.5.1(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))
       '@solana-program/token': 0.9.0(@solana/kit@5.5.1(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))
       '@solana/kit': 5.5.1(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
       abitype: 1.0.6(typescript@5.9.3)(zod@3.25.76)
-      axios: 1.20.0
-      axios-retry: 4.5.0(axios@1.20.0)
+      axios: 1.21.0
+      axios-retry: 4.5.0(axios@1.21.0)
       bs58: 6.0.0
-      jose: 6.2.12
+      jose: 6.2.13
       md5: 2.3.0
       uncrypto: 0.1.3
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
       zod: 3.25.76
     transitivePeerDependencies:
       - bufferutil
@@ -2737,11 +2773,11 @@ snapshots:
 
   '@dynamic-labs-sdk/assert-package-version@1.18.0': {}
 
-  '@dynamic-labs-sdk/client@1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@dynamic-labs-sdk/client@1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@dynamic-labs-sdk/assert-package-version': 1.18.0
-      '@dynamic-labs-wallet/browser-wallet-client': 1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))
-      '@dynamic-labs-wallet/forward-mpc-client': 0.12.0(@dynamic-labs-wallet/primitives@1.1.13)
+      '@dynamic-labs-wallet/browser-wallet-client': 1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.55))
+      '@dynamic-labs-wallet/forward-mpc-client': 0.12.0(@dynamic-labs-wallet/primitives@1.1.55)
       '@dynamic-labs/sdk-api-core': 0.0.1067
       '@simplewebauthn/browser': 13.1.0
       ably: 2.17.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -2756,18 +2792,18 @@ snapshots:
       - react-dom
       - utf-8-validate
 
-  '@dynamic-labs-sdk/evm@1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
+  '@dynamic-labs-sdk/evm@1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
     dependencies:
       '@base-org/account': 2.5.2(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react@19.2.8)(typescript@5.9.3)(zod@3.25.76)
       '@dynamic-labs-sdk/assert-package-version': 1.18.0
-      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@dynamic-labs-sdk/metamask': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@dynamic-labs-sdk/wallet-connect': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)
+      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/metamask': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/wallet-connect': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)
       '@dynamic-labs/sdk-api-core': 0.0.1067
       '@metamask/connect-evm': 1.3.0
       '@walletconnect/types': 2.21.8
       '@walletconnect/utils': 2.21.8(typescript@5.9.3)(zod@3.25.76)
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -2811,10 +2847,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@dynamic-labs-sdk/metamask@1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@dynamic-labs-sdk/metamask@1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@dynamic-labs-sdk/assert-package-version': 1.18.0
-      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@dynamic-labs/sdk-api-core': 0.0.1067
     transitivePeerDependencies:
       - '@dynamic-labs-wallet/primitives'
@@ -2829,10 +2865,10 @@ snapshots:
       - react-native-passkey
       - utf-8-validate
 
-  '@dynamic-labs-sdk/wallet-connect@1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)':
+  '@dynamic-labs-sdk/wallet-connect@1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)':
     dependencies:
       '@dynamic-labs-sdk/assert-package-version': 1.18.0
-      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@dynamic-labs/sdk-api-core': 0.0.1067
       '@walletconnect/sign-client': 2.21.8(typescript@5.9.3)(zod@4.0.5)
       '@walletconnect/types': 2.21.8
@@ -2870,16 +2906,16 @@ snapshots:
       - uploadthing
       - utf-8-validate
 
-  '@dynamic-labs-sdk/zerodev@1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
+  '@dynamic-labs-sdk/zerodev@1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
     dependencies:
       '@dynamic-labs-sdk/assert-package-version': 1.18.0
-      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@dynamic-labs-sdk/evm': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
+      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/evm': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
       '@dynamic-labs/sdk-api-core': 0.0.1067
-      '@zerodev/ecdsa-validator': 5.4.9(@zerodev/sdk@5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      '@zerodev/multi-chain-ecdsa-validator': 5.4.5(@zerodev/sdk@5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      '@zerodev/sdk': 5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      '@zerodev/ecdsa-validator': 5.4.9(@zerodev/sdk@5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      '@zerodev/multi-chain-ecdsa-validator': 5.4.5(@zerodev/sdk@5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      '@zerodev/sdk': 5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -2924,18 +2960,18 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@dynamic-labs-wallet/browser-wallet-client@1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))':
+  '@dynamic-labs-wallet/browser-wallet-client@1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.55))':
     dependencies:
-      '@dynamic-labs-wallet/core': 1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))
-      '@dynamic-labs/logger': 4.100.2
-      '@dynamic-labs/message-transport': 4.100.2
+      '@dynamic-labs-wallet/core': 1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.55))
+      '@dynamic-labs/logger': 4.103.0
+      '@dynamic-labs/message-transport': 4.103.0
     transitivePeerDependencies:
       - '@dynamic-labs-wallet/forward-mpc-client'
       - debug
 
-  '@dynamic-labs-wallet/core@1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))':
+  '@dynamic-labs-wallet/core@1.0.46(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.55))':
     dependencies:
-      '@dynamic-labs-wallet/forward-mpc-client': 0.12.0(@dynamic-labs-wallet/primitives@1.1.13)
+      '@dynamic-labs-wallet/forward-mpc-client': 0.12.0(@dynamic-labs-wallet/primitives@1.1.55)
       '@dynamic-labs-wallet/primitives': 1.0.46
       '@dynamic-labs/sdk-api-core': 0.0.984
       axios: 1.16.0
@@ -2943,83 +2979,74 @@ snapshots:
     transitivePeerDependencies:
       - debug
 
-  '@dynamic-labs-wallet/core@1.1.13(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))':
+  '@dynamic-labs-wallet/core@1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))':
     dependencies:
-      '@dynamic-labs-wallet/forward-mpc-client': 0.12.0(@dynamic-labs-wallet/primitives@1.1.13)
-      '@dynamic-labs-wallet/primitives': 1.1.13
-      '@dynamic-labs/sdk-api-core': 0.16.0
-      axios: 1.16.0
-      uuid: 11.1.0
+      '@dynamic-labs-wallet/forward-mpc-client': 2.0.2(@dynamic-labs-wallet/primitives@1.1.55)
+      '@dynamic-labs-wallet/primitives': 1.1.55
+      '@dynamic-labs/sdk-api-core': 0.115.0
+      axios: 1.20.0
+      uuid: 11.1.1
     transitivePeerDependencies:
       - debug
+      - supports-color
 
-  '@dynamic-labs-wallet/core@1.1.13(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.13))':
+  '@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.55)':
     dependencies:
-      '@dynamic-labs-wallet/forward-mpc-client': 2.0.2(@dynamic-labs-wallet/primitives@1.1.13)
-      '@dynamic-labs-wallet/primitives': 1.1.13
-      '@dynamic-labs/sdk-api-core': 0.16.0
-      axios: 1.16.0
-      uuid: 11.1.0
-    transitivePeerDependencies:
-      - debug
-
-  '@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13)':
-    dependencies:
-      '@dynamic-labs-wallet/forward-mpc-shared': 0.7.0(@dynamic-labs-wallet/primitives@1.1.13)
-      '@dynamic-labs-wallet/primitives': 1.1.13
+      '@dynamic-labs-wallet/forward-mpc-shared': 0.7.0(@dynamic-labs-wallet/primitives@1.1.55)
+      '@dynamic-labs-wallet/primitives': 1.1.55
       '@evervault/wasm-attestation-bindings': 0.3.1
       '@noble/hashes': 2.4.0
       eventemitter3: 5.0.1
       fp-ts: 2.16.11
-      isows: 1.0.7(ws@8.21.0)
-      ws: 8.21.0
+      isows: 1.0.7(ws@8.22.0)
+      ws: 8.22.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.13)':
+  '@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55)':
     dependencies:
-      '@dynamic-labs-wallet/forward-mpc-shared': 0.7.2(@dynamic-labs-wallet/primitives@1.1.13)
-      '@dynamic-labs-wallet/primitives': 1.1.13
+      '@dynamic-labs-wallet/forward-mpc-shared': 0.7.2(@dynamic-labs-wallet/primitives@1.1.55)
+      '@dynamic-labs-wallet/primitives': 1.1.55
       '@evervault/wasm-attestation-bindings': 0.3.1
       '@noble/hashes': 2.4.0
-      eventemitter3: 5.0.1
+      eventemitter3: 5.0.4
       fp-ts: 2.16.11
-      isows: 1.0.7(ws@8.21.0)
-      ws: 8.21.0
+      isows: 1.0.7(ws@8.22.0)
+      ws: 8.22.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@dynamic-labs-wallet/forward-mpc-shared@0.7.0(@dynamic-labs-wallet/primitives@1.1.13)':
+  '@dynamic-labs-wallet/forward-mpc-shared@0.7.0(@dynamic-labs-wallet/primitives@1.1.55)':
     dependencies:
-      '@dynamic-labs-wallet/primitives': 1.1.13
+      '@dynamic-labs-wallet/primitives': 1.1.55
       '@noble/ciphers': 0.4.1
       '@noble/hashes': 2.4.0
       '@noble/post-quantum': 0.5.4
       fp-ts: 2.16.11
       io-ts: 2.2.22(fp-ts@2.16.11)
 
-  '@dynamic-labs-wallet/forward-mpc-shared@0.7.2(@dynamic-labs-wallet/primitives@1.1.13)':
+  '@dynamic-labs-wallet/forward-mpc-shared@0.7.2(@dynamic-labs-wallet/primitives@1.1.55)':
     dependencies:
-      '@dynamic-labs-wallet/primitives': 1.1.13
+      '@dynamic-labs-wallet/primitives': 1.1.55
       '@noble/ciphers': 0.4.1
       '@noble/hashes': 2.4.0
       '@noble/post-quantum': 0.5.4
       fp-ts: 2.16.11
       io-ts: 2.2.22(fp-ts@2.16.11)
 
-  '@dynamic-labs-wallet/node-evm@1.1.13(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
+  '@dynamic-labs-wallet/node-evm@1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
     dependencies:
-      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@dynamic-labs-sdk/evm': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
-      '@dynamic-labs-sdk/zerodev': 1.18.0(@dynamic-labs-wallet/primitives@1.1.13)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
-      '@dynamic-labs-wallet/core': 1.1.13(@dynamic-labs-wallet/forward-mpc-client@0.12.0(@dynamic-labs-wallet/primitives@1.1.13))
-      '@dynamic-labs-wallet/node': 1.1.13
-      '@dynamic-labs/sdk-api-core': 0.16.0
-      '@zerodev/ecdsa-validator': 5.4.9(@zerodev/sdk@5.4.36(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      '@zerodev/sdk': 5.4.36(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      '@dynamic-labs-sdk/client': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@dynamic-labs-sdk/evm': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
+      '@dynamic-labs-sdk/zerodev': 1.18.0(@dynamic-labs-wallet/primitives@1.1.55)(@types/react@19.3.0)(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
+      '@dynamic-labs-wallet/core': 1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))
+      '@dynamic-labs-wallet/node': 1.1.55
+      '@dynamic-labs/sdk-api-core': 0.115.0
+      '@zerodev/ecdsa-validator': 5.4.9(@zerodev/sdk@5.4.36(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      '@zerodev/sdk': 5.4.36(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -3065,63 +3092,67 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@dynamic-labs-wallet/node@1.1.13':
+  '@dynamic-labs-wallet/node@1.1.55':
     dependencies:
-      '@dynamic-labs-wallet/core': 1.1.13(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.13))
-      '@dynamic-labs-wallet/forward-mpc-client': 2.0.2(@dynamic-labs-wallet/primitives@1.1.13)
-      '@dynamic-labs-wallet/primitives': 1.1.13
-      '@dynamic-labs/logger': 5.9.0
-      '@dynamic-labs/sdk-api-core': 0.16.0
+      '@dynamic-labs-wallet/core': 1.1.55(@dynamic-labs-wallet/forward-mpc-client@2.0.2(@dynamic-labs-wallet/primitives@1.1.55))
+      '@dynamic-labs-wallet/forward-mpc-client': 2.0.2(@dynamic-labs-wallet/primitives@1.1.55)
+      '@dynamic-labs-wallet/primitives': 1.1.55
+      '@dynamic-labs/logger': 5.13.0
+      '@dynamic-labs/sdk-api-core': 0.115.0
       '@noble/hashes': 1.7.1
-      uuid: 11.1.0
+      uuid: 11.1.1
     transitivePeerDependencies:
       - bufferutil
       - debug
+      - supports-color
       - utf-8-validate
 
   '@dynamic-labs-wallet/primitives@1.0.46': {}
 
-  '@dynamic-labs-wallet/primitives@1.1.13': {}
+  '@dynamic-labs-wallet/primitives@1.1.55': {}
 
-  '@dynamic-labs/assert-package-version@4.100.2':
+  '@dynamic-labs/assert-package-version@4.103.0':
     dependencies:
-      '@dynamic-labs/logger': 4.100.2
+      '@dynamic-labs/logger': 4.103.0
 
-  '@dynamic-labs/logger@4.100.2':
-    dependencies:
-      eventemitter3: 5.0.1
-
-  '@dynamic-labs/logger@5.9.0':
+  '@dynamic-labs/logger@4.103.0':
     dependencies:
       eventemitter3: 5.0.1
 
-  '@dynamic-labs/message-transport@4.100.2':
+  '@dynamic-labs/logger@5.13.0':
     dependencies:
-      '@dynamic-labs/assert-package-version': 4.100.2
-      '@dynamic-labs/logger': 4.100.2
-      '@dynamic-labs/utils': 4.100.2
-      '@vue/reactivity': 3.5.43
+      '@dynamic-labs/redaction': 1.1.0
       eventemitter3: 5.0.1
+
+  '@dynamic-labs/message-transport@4.103.0':
+    dependencies:
+      '@dynamic-labs/assert-package-version': 4.103.0
+      '@dynamic-labs/logger': 4.103.0
+      '@dynamic-labs/utils': 4.103.0
+      '@vue/reactivity': 3.5.44
+      eventemitter3: 5.0.1
+
+  '@dynamic-labs/redaction@1.1.0': {}
 
   '@dynamic-labs/sdk-api-core@0.0.1067': {}
 
   '@dynamic-labs/sdk-api-core@0.0.984': {}
 
-  '@dynamic-labs/sdk-api-core@0.16.0': {}
+  '@dynamic-labs/sdk-api-core@0.115.0': {}
 
-  '@dynamic-labs/sdk-api-core@0.40.0': {}
+  '@dynamic-labs/sdk-api-core@0.136.0': {}
 
-  '@dynamic-labs/types@4.100.2':
+  '@dynamic-labs/types@4.103.0':
     dependencies:
-      '@dynamic-labs/assert-package-version': 4.100.2
-      '@dynamic-labs/sdk-api-core': 0.40.0
+      '@dynamic-labs/assert-package-version': 4.103.0
+      '@dynamic-labs/sdk-api-core': 0.136.0
 
-  '@dynamic-labs/utils@4.100.2':
+  '@dynamic-labs/utils@4.103.0':
     dependencies:
-      '@dynamic-labs/assert-package-version': 4.100.2
-      '@dynamic-labs/logger': 4.100.2
-      '@dynamic-labs/sdk-api-core': 0.40.0
-      '@dynamic-labs/types': 4.100.2
+      '@dynamic-labs/assert-package-version': 4.103.0
+      '@dynamic-labs/logger': 4.103.0
+      '@dynamic-labs/sdk-api-core': 0.136.0
+      '@dynamic-labs/types': 4.103.0
       buffer: 6.0.3
       eventemitter3: 5.0.1
       tldts: 6.0.16
@@ -3235,9 +3266,9 @@ snapshots:
 
   '@evervault/wasm-attestation-bindings@0.3.1': {}
 
-  '@hono/node-server@1.19.17(hono@4.13.8)':
+  '@hono/node-server@1.19.17(hono@4.13.14)':
     dependencies:
-      hono: 4.13.8
+      hono: 4.13.14
 
   '@img/colour@1.1.0': {}
 
@@ -3381,14 +3412,14 @@ snapshots:
       '@metamask/rpc-errors': 7.0.3
       '@metamask/utils': 11.12.1
       '@paulmillr/qr': 0.2.1
-      bowser: 2.14.1
+      bowser: 2.15.0
       buffer: 6.0.3
       cross-fetch: 4.1.0
       eciesjs: 0.4.17
-      eventemitter3: 5.0.1
+      eventemitter3: 5.0.4
       pako: 2.2.0
       uuid: 11.1.1
-      ws: 8.21.0
+      ws: 8.22.0
     transitivePeerDependencies:
       - bufferutil
       - encoding
@@ -3398,8 +3429,8 @@ snapshots:
   '@metamask/mobile-wallet-protocol-core@0.4.0':
     dependencies:
       async-mutex: 0.5.0
-      centrifuge: 5.7.4
-      eventemitter3: 5.0.1
+      centrifuge: 5.8.0
+      eventemitter3: 5.0.4
       uuid: 11.1.1
 
   '@metamask/mobile-wallet-protocol-dapp-client@0.3.0':
@@ -3419,7 +3450,7 @@ snapshots:
 
   '@metamask/onboarding@1.0.1':
     dependencies:
-      bowser: 2.14.1
+      bowser: 2.15.0
 
   '@metamask/rpc-errors@7.0.3':
     dependencies:
@@ -3443,7 +3474,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
       '@types/debug': 4.1.13
-      '@types/lodash': 4.17.25
+      '@types/lodash': 4.17.27
       debug: 4.4.3
       lodash: 4.18.1
       pony-cause: 2.1.11
@@ -3466,32 +3497,32 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@morpho-org/blue-sdk-viem@5.7.0(@morpho-org/blue-sdk@6.10.0(@morpho-org/morpho-ts@2.14.0))(@morpho-org/morpho-ts@2.14.0)(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))':
+  '@morpho-org/blue-sdk-viem@5.7.0(@morpho-org/blue-sdk@6.11.0(@morpho-org/morpho-ts@2.15.0))(@morpho-org/morpho-ts@2.15.0)(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))':
     dependencies:
-      '@morpho-org/blue-sdk': 6.10.0(@morpho-org/morpho-ts@2.14.0)
-      '@morpho-org/morpho-ts': 2.14.0
-      viem: 2.56.7(typescript@5.9.3)(zod@4.6.5)
+      '@morpho-org/blue-sdk': 6.11.0(@morpho-org/morpho-ts@2.15.0)
+      '@morpho-org/morpho-ts': 2.15.0
+      viem: 2.57.13(typescript@5.9.3)(zod@4.6.7)
 
-  '@morpho-org/blue-sdk@6.10.0(@morpho-org/morpho-ts@2.14.0)':
+  '@morpho-org/blue-sdk@6.11.0(@morpho-org/morpho-ts@2.15.0)':
     dependencies:
-      '@morpho-org/morpho-ts': 2.14.0
+      '@morpho-org/morpho-ts': 2.15.0
       '@noble/hashes': 2.4.0
 
-  '@morpho-org/midnight-sdk@1.5.0(@morpho-org/morpho-ts@2.14.0)(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))':
+  '@morpho-org/midnight-sdk@1.8.0(@morpho-org/morpho-ts@2.15.0)(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))':
     dependencies:
-      '@morpho-org/morpho-ts': 2.14.0
-      viem: 2.56.7(typescript@5.9.3)(zod@4.6.5)
+      '@morpho-org/morpho-ts': 2.15.0
+      viem: 2.57.13(typescript@5.9.3)(zod@4.6.7)
 
-  '@morpho-org/morpho-sdk@5.12.0(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))':
+  '@morpho-org/morpho-sdk@5.13.0(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))':
     dependencies:
-      '@morpho-org/blue-sdk': 6.10.0(@morpho-org/morpho-ts@2.14.0)
-      '@morpho-org/blue-sdk-viem': 5.7.0(@morpho-org/blue-sdk@6.10.0(@morpho-org/morpho-ts@2.14.0))(@morpho-org/morpho-ts@2.14.0)(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))
-      '@morpho-org/midnight-sdk': 1.5.0(@morpho-org/morpho-ts@2.14.0)(viem@2.56.7(typescript@5.9.3)(zod@4.6.5))
-      '@morpho-org/morpho-ts': 2.14.0
-      viem: 2.56.7(typescript@5.9.3)(zod@4.6.5)
-      zod: 4.6.5
+      '@morpho-org/blue-sdk': 6.11.0(@morpho-org/morpho-ts@2.15.0)
+      '@morpho-org/blue-sdk-viem': 5.7.0(@morpho-org/blue-sdk@6.11.0(@morpho-org/morpho-ts@2.15.0))(@morpho-org/morpho-ts@2.15.0)(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))
+      '@morpho-org/midnight-sdk': 1.8.0(@morpho-org/morpho-ts@2.15.0)(viem@2.57.13(typescript@5.9.3)(zod@4.6.7))
+      '@morpho-org/morpho-ts': 2.15.0
+      viem: 2.57.13(typescript@5.9.3)(zod@4.6.7)
+      zod: 4.6.7
 
-  '@morpho-org/morpho-ts@2.14.0': {}
+  '@morpho-org/morpho-ts@2.15.0': {}
 
   '@msgpack/msgpack@3.1.2': {}
 
@@ -3882,7 +3913,7 @@ snapshots:
       '@solana/functional': 5.5.1(typescript@5.9.3)
       '@solana/rpc-subscriptions-spec': 5.5.1(typescript@5.9.3)
       '@solana/subscribable': 5.5.1(typescript@5.9.3)
-      ws: 8.21.0
+      ws: 8.22.0
     optionalDependencies:
       typescript: 5.9.3
     transitivePeerDependencies:
@@ -3935,7 +3966,7 @@ snapshots:
       '@solana/errors': 5.5.1(typescript@5.9.3)
       '@solana/rpc-spec': 5.5.1(typescript@5.9.3)
       '@solana/rpc-spec-types': 5.5.1(typescript@5.9.3)
-      undici-types: 7.29.1
+      undici-types: 7.30.1
     optionalDependencies:
       typescript: 5.9.3
 
@@ -4065,7 +4096,7 @@ snapshots:
     dependencies:
       '@types/http-cache-semantics': 4.2.0
       '@types/keyv': 3.1.4
-      '@types/node': 22.20.3
+      '@types/node': 22.20.5
       '@types/responselike': 1.0.3
 
   '@types/debug@4.1.13':
@@ -4076,29 +4107,30 @@ snapshots:
 
   '@types/keyv@3.1.4':
     dependencies:
-      '@types/node': 22.20.3
+      '@types/node': 22.20.5
 
-  '@types/lodash@4.17.25': {}
+  '@types/lodash@4.17.27': {}
 
   '@types/ms@2.1.0': {}
 
-  '@types/node@22.20.3':
+  '@types/node@22.20.5':
     dependencies:
       undici-types: 6.21.0
 
   '@types/react@19.3.0':
     dependencies:
       csstype: 3.2.3
+    optional: true
 
   '@types/responselike@1.0.3':
     dependencies:
-      '@types/node': 22.20.3
+      '@types/node': 22.20.5
 
-  '@vue/reactivity@3.5.43':
+  '@vue/reactivity@3.5.44':
     dependencies:
-      '@vue/shared': 3.5.43
+      '@vue/shared': 3.5.44
 
-  '@vue/shared@3.5.43': {}
+  '@vue/shared@3.5.44': {}
 
   '@walletconnect/core@2.21.8(typescript@5.9.3)(zod@4.0.5)':
     dependencies:
@@ -4190,7 +4222,7 @@ snapshots:
     dependencies:
       '@walletconnect/safe-json': 1.0.2
       idb-keyval: 6.3.0
-      unstorage: 1.17.5(idb-keyval@6.3.0)
+      unstorage: 1.17.6(idb-keyval@6.3.0)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -4406,41 +4438,41 @@ snapshots:
 
   '@zeit/schemas@2.36.0': {}
 
-  '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.4.36(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.4.36(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
-      '@zerodev/sdk': 5.4.36(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      '@zerodev/sdk': 5.4.36(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
-  '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
-      '@zerodev/sdk': 5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      '@zerodev/sdk': 5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
-  '@zerodev/multi-chain-ecdsa-validator@5.4.5(@zerodev/sdk@5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76)))(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/multi-chain-ecdsa-validator@5.4.5(@zerodev/sdk@5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76)))(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@simplewebauthn/browser': 9.0.1
       '@simplewebauthn/typescript-types': 8.3.4
-      '@zerodev/sdk': 5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
-      '@zerodev/webauthn-key': 5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))
+      '@zerodev/sdk': 5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
+      '@zerodev/webauthn-key': 5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))
       merkletreejs: 0.3.11
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
-  '@zerodev/sdk@5.4.36(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/sdk@5.4.36(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       semver: 7.8.5
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
-  '@zerodev/sdk@5.4.37(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/sdk@5.4.37(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       semver: 7.8.5
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
-  '@zerodev/webauthn-key@5.5.0(viem@2.56.7(typescript@5.9.3)(zod@3.25.76))':
+  '@zerodev/webauthn-key@5.5.0(viem@2.57.13(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@noble/curves': 1.9.7
       '@simplewebauthn/browser': 8.3.7
       '@simplewebauthn/types': 12.0.0
-      viem: 2.56.7(typescript@5.9.3)(zod@3.25.76)
+      viem: 2.57.13(typescript@5.9.3)(zod@3.25.76)
 
   abitype@1.0.6(typescript@5.9.3)(zod@3.25.76):
     optionalDependencies:
@@ -4462,15 +4494,15 @@ snapshots:
       typescript: 5.9.3
       zod: 3.25.76
 
-  abitype@1.2.3(typescript@5.9.3)(zod@4.0.5):
+  abitype@1.2.3(typescript@5.9.3)(zod@4.6.7):
     optionalDependencies:
       typescript: 5.9.3
-      zod: 4.0.5
+      zod: 4.6.7
 
-  abitype@1.2.3(typescript@5.9.3)(zod@4.6.5):
+  abitype@1.3.0(typescript@5.9.3)(zod@3.25.76):
     optionalDependencies:
       typescript: 5.9.3
-      zod: 4.6.5
+      zod: 3.25.76
 
   ably@2.17.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
@@ -4479,7 +4511,7 @@ snapshots:
       fastestsmallesttextencoderdecoder: 1.0.22
       got: 11.8.6
       ulid: 2.4.0
-      ws: 8.21.0
+      ws: 8.22.0
     optionalDependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
@@ -4531,14 +4563,14 @@ snapshots:
 
   atomic-sleep@1.0.0: {}
 
-  axios-retry@4.5.0(axios@1.20.0):
+  axios-retry@4.5.0(axios@1.21.0):
     dependencies:
-      axios: 1.20.0
+      axios: 1.21.0
       is-retry-allowed: 2.2.0
 
   axios@1.16.0:
     dependencies:
-      follow-redirects: 1.16.0
+      follow-redirects: 1.16.2
       form-data: 4.0.6
       proxy-from-env: 2.1.0
     transitivePeerDependencies:
@@ -4546,7 +4578,17 @@ snapshots:
 
   axios@1.20.0:
     dependencies:
-      follow-redirects: 1.16.0
+      follow-redirects: 1.16.2
+      form-data: 4.0.6
+      https-proxy-agent: 5.0.1
+      proxy-from-env: 2.1.0
+    transitivePeerDependencies:
+      - debug
+      - supports-color
+
+  axios@1.21.0:
+    dependencies:
+      follow-redirects: 1.16.2
       form-data: 4.0.6
       https-proxy-agent: 5.0.1
       proxy-from-env: 2.1.0
@@ -4577,13 +4619,13 @@ snapshots:
       base64-js: 1.0.2
       to-utf8: 0.0.1
 
-  bowser@2.14.1: {}
+  bowser@2.15.0: {}
 
   boxen@7.0.0:
     dependencies:
       ansi-align: 3.0.1
       camelcase: 7.0.1
-      chalk: 5.6.2
+      chalk: 5.0.1
       cli-boxes: 3.0.0
       string-width: 5.1.2
       type-fest: 2.19.0
@@ -4618,7 +4660,7 @@ snapshots:
     dependencies:
       clone-response: 1.0.3
       get-stream: 5.2.0
-      http-cache-semantics: 4.2.0
+      http-cache-semantics: 4.3.0
       keyv: 4.5.4
       lowercase-keys: 2.0.0
       normalize-url: 6.1.0
@@ -4631,7 +4673,7 @@ snapshots:
 
   camelcase@7.0.1: {}
 
-  centrifuge@5.7.4:
+  centrifuge@5.8.0:
     dependencies:
       events: 3.3.0
       protobufjs: 7.6.6
@@ -4683,7 +4725,7 @@ snapshots:
 
   compressible@2.0.18:
     dependencies:
-      mime-db: 1.52.0
+      mime-db: 1.54.0
 
   compression@1.8.1:
     dependencies:
@@ -4727,7 +4769,8 @@ snapshots:
 
   crypto-js@4.2.0: {}
 
-  csstype@3.2.3: {}
+  csstype@3.2.3:
+    optional: true
 
   debug@2.6.9:
     dependencies:
@@ -4855,6 +4898,8 @@ snapshots:
 
   eventemitter3@5.0.1: {}
 
+  eventemitter3@5.0.4: {}
+
   events@3.3.0: {}
 
   execa@5.1.1:
@@ -4881,7 +4926,7 @@ snapshots:
 
   filter-obj@1.1.0: {}
 
-  follow-redirects@1.16.0: {}
+  follow-redirects@1.16.2: {}
 
   form-data@4.0.6:
     dependencies:
@@ -4962,9 +5007,9 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.8: {}
+  hono@4.13.14: {}
 
-  http-cache-semantics@4.2.0: {}
+  http-cache-semantics@4.3.0: {}
 
   http2-wrapper@1.0.3:
     dependencies:
@@ -5024,7 +5069,11 @@ snapshots:
     dependencies:
       ws: 8.21.0
 
-  jose@6.2.12: {}
+  isows@1.0.7(ws@8.22.0):
+    dependencies:
+      ws: 8.22.0
+
+  jose@6.2.13: {}
 
   json-buffer@3.0.1: {}
 
@@ -5044,7 +5093,7 @@ snapshots:
 
   lowercase-keys@2.0.0: {}
 
-  lru-cache@11.5.2: {}
+  lru-cache@11.5.3: {}
 
   math-intrinsics@1.1.0: {}
 
@@ -5070,6 +5119,8 @@ snapshots:
 
   mime-db@1.52.0: {}
 
+  mime-db@1.54.0: {}
+
   mime-types@2.1.18:
     dependencies:
       mime-db: 1.33.0
@@ -5084,10 +5135,10 @@ snapshots:
 
   mimic-response@3.1.0: {}
 
-  miniflare@5.20261023.2-beta(@types/node@22.20.3):
+  miniflare@5.20261023.2-beta(@types/node@22.20.5):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
-      sharp: 0.35.5(@types/node@22.20.3)
+      sharp: 0.35.5(@types/node@22.20.5)
       undici: 7.30.1
       workerd: 1.20261023.1
       ws: 8.21.0
@@ -5156,7 +5207,7 @@ snapshots:
 
   openapi-typescript-helpers@0.0.15: {}
 
-  ox@0.14.45(typescript@5.9.3)(zod@3.25.76):
+  ox@0.14.59(typescript@5.9.3)(zod@3.25.76):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
@@ -5171,7 +5222,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  ox@0.14.45(typescript@5.9.3)(zod@4.6.5):
+  ox@0.14.59(typescript@5.9.3)(zod@4.6.7):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
@@ -5179,7 +5230,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.5)
+      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -5189,11 +5240,11 @@ snapshots:
   ox@0.6.9(typescript@5.9.3)(zod@3.25.76):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
-      '@noble/curves': 1.9.1
+      '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@3.25.76)
+      abitype: 1.3.0(typescript@5.9.3)(zod@3.25.76)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -5208,7 +5259,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@3.25.76)
+      abitype: 1.0.8(typescript@5.9.3)(zod@3.25.76)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -5223,7 +5274,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@4.0.5)
+      abitype: 1.0.8(typescript@5.9.3)(zod@4.0.5)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -5286,7 +5337,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.2
-      '@types/node': 22.20.3
+      '@types/node': 22.20.5
       long: 5.3.2
 
   proxy-from-env@2.1.0: {}
@@ -5332,8 +5383,10 @@ snapshots:
     dependencies:
       react: 19.2.8
       scheduler: 0.27.0
+    optional: true
 
-  react@19.2.8: {}
+  react@19.2.8:
+    optional: true
 
   readable-stream@3.6.2:
     dependencies:
@@ -5366,7 +5419,8 @@ snapshots:
 
   safe-stable-stringify@2.5.0: {}
 
-  scheduler@0.27.0: {}
+  scheduler@0.27.0:
+    optional: true
 
   semver@7.8.5: {}
 
@@ -5396,7 +5450,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  sharp@0.35.5(@types/node@22.20.3):
+  sharp@0.35.5(@types/node@22.20.5):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -5427,7 +5481,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 22.20.3
+      '@types/node': 22.20.5
 
   shebang-command@2.0.0:
     dependencies:
@@ -5523,7 +5577,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  undici-types@7.29.1: {}
+  undici-types@7.30.1: {}
 
   undici@7.30.1: {}
 
@@ -5531,13 +5585,13 @@ snapshots:
     dependencies:
       pathe: 2.0.3
 
-  unstorage@1.17.5(idb-keyval@6.3.0):
+  unstorage@1.17.6(idb-keyval@6.3.0):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
       destr: 2.0.5
       h3: 1.15.11
-      lru-cache: 11.5.2
+      lru-cache: 11.5.3
       node-fetch-native: 1.6.7
       ofetch: 1.5.1
       ufo: 1.6.4
@@ -5595,7 +5649,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  viem@2.56.7(typescript@5.9.3)(zod@3.25.76):
+  viem@2.57.13(typescript@5.9.3)(zod@3.25.76):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -5603,7 +5657,7 @@ snapshots:
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@3.25.76)
       isows: 1.0.7(ws@8.21.0)
-      ox: 0.14.45(typescript@5.9.3)(zod@3.25.76)
+      ox: 0.14.59(typescript@5.9.3)(zod@3.25.76)
       ws: 8.21.0
     optionalDependencies:
       typescript: 5.9.3
@@ -5612,15 +5666,15 @@ snapshots:
       - utf-8-validate
       - zod
 
-  viem@2.56.7(typescript@5.9.3)(zod@4.6.5):
+  viem@2.57.13(typescript@5.9.3)(zod@4.6.7):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.5)
+      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
       isows: 1.0.7(ws@8.21.0)
-      ox: 0.14.45(typescript@5.9.3)(zod@4.6.5)
+      ox: 0.14.59(typescript@5.9.3)(zod@4.6.7)
       ws: 8.21.0
     optionalDependencies:
       typescript: 5.9.3
@@ -5663,13 +5717,13 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261023.1
       '@cloudflare/workerd-windows-64': 1.20261023.1
 
-  wrangler@4.155.0(@types/node@22.20.3):
+  wrangler@4.155.0(@types/node@22.20.5):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261023.1)
       blake3-wasm: 2.1.5
       esbuild: 0.28.2
-      miniflare: 5.20261023.2-beta(@types/node@22.20.3)
+      miniflare: 5.20261023.2-beta(@types/node@22.20.5)
       path-to-regexp: 6.3.0
       unenv: 2.0.0-rc.24
       workerd: 1.20261023.1
@@ -5694,6 +5748,8 @@ snapshots:
 
   ws@8.21.0: {}
 
+  ws@8.22.0: {}
+
   youch-core@0.3.3:
     dependencies:
       '@poppinss/exception': 1.2.3
@@ -5711,7 +5767,7 @@ snapshots:
 
   zod@4.0.5: {}
 
-  zod@4.6.5: {}
+  zod@4.6.7: {}
 
   zustand@5.0.3(@types/react@19.3.0)(react@19.2.8):
     optionalDependencies:

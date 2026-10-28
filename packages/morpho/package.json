@@ -8,12 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@morpho-org/morpho-sdk": "^5.12.0",
+    "@morpho-org/morpho-sdk": "^5.13.0",
     "@staq/core": "workspace:*",
-    "viem": "^2.56.7"
+    "viem": "^2.57.13"
   },
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "^5.9.3"
   },
   "type": "module"
 }

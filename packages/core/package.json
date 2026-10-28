@@ -7,9 +7,8 @@
     "test": "node --test --experimental-strip-types src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {},
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "^5.9.3"
   },
   "type": "module"
 }

@@ -9,7 +9,7 @@ import { createWriter, loadExamples, loadPrompt } from "./writer.mts";
 /**
  * Make one card and reply locally, with no X account and no database:
  *
- *   pnpm try --handle basedkabeer --name "Kabeerdefi 👾" --comment "wen airdrop" --pass 21
+ *   pnpm try --handle basedkabeer --name "Kabeerdefi 👾" --comment "wen airdrop" --pass 21 --verified
  *
  * Uses Claude when ANTHROPIC_API_KEY is set, else the closest vetted example.
  */
@@ -24,6 +24,7 @@ const { values } = parseArgs({
     pass: { type: "string", default: "21" },
     apy: { type: "string", default: process.env.XBOT_MORPHO_APY ?? "4%" },
     out: { type: "string", default: "out" },
+    verified: { type: "boolean", default: false },
   },
 });
 
@@ -45,6 +46,7 @@ const png = await renderer.render({
   saveRule,
   since: sinceLabel(new Date()),
   noteHtml: noteHtml(saveRule),
+  verified: values.verified,
 });
 await renderer.close();
 

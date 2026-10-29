@@ -18,6 +18,8 @@ export interface CardData {
   saveRule: number;
   since: string;
   noteHtml: string;
+  /** The blue tick next to the handle shows only when this is true. */
+  verified: boolean;
 }
 
 /**

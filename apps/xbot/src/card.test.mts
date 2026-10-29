@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
-import { compareIds, largeAvatar } from "./x.mts";
+import { compareIds, isVerified, largeAvatar } from "./x.mts";
 
 test("the save rule comes from the comment, else 10", () => {
   assert.equal(saveRuleFrom("save 20% pls"), 20);
@@ -25,6 +25,15 @@ test("the note matches the reference card's wording", () => {
 test("tweet ids order by length, then digits", () => {
   assert.ok(compareIds("999", "1000") < 0);
   assert.ok(compareIds("2110135201896579113", "2110135201896579112") > 0);
+});
+
+test("any kind of X verification counts, and nothing else", () => {
+  assert.equal(isVerified({ verified: true }), true);
+  assert.equal(isVerified({ verified: false, verified_type: "blue" }), true);
+  assert.equal(isVerified({ verified_type: "business" }), true);
+  assert.equal(isVerified({ verified_type: "government" }), true);
+  assert.equal(isVerified({ verified: false, verified_type: "none" }), false);
+  assert.equal(isVerified({}), false);
 });
 
 test("profile pictures are fetched at 400x400", () => {

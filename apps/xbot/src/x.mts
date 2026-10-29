@@ -14,6 +14,7 @@ export interface Author {
   name: string;
   description: string;
   profileImageUrl: string | undefined;
+  verified: boolean;
 }
 
 export interface Mention {
@@ -78,7 +79,7 @@ export function createX(creds: XCredentials) {
           max_results: "100",
           expansions: "author_id",
           "tweet.fields": "author_id,created_at",
-          "user.fields": "name,username,description,profile_image_url",
+          "user.fields": "name,username,description,profile_image_url,verified,verified_type",
         });
         if (sinceId) q.set("since_id", sinceId);
         if (next) q.set("pagination_token", next);
@@ -96,6 +97,7 @@ export function createX(creds: XCredentials) {
               name: u.name,
               description: u.description ?? "",
               profileImageUrl: u.profile_image_url,
+              verified: isVerified(u),
             },
           });
         }
@@ -127,6 +129,14 @@ export type X = ReturnType<typeof createX>;
 /** Tweet IDs are decimal strings that grow over time. */
 export function compareIds(a: string, b: string): number {
   return a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Any kind of X verification: Premium (blue), business or government. The
+ * card shows the same blue tick for all of them.
+ */
+export function isVerified(user: { verified?: boolean; verified_type?: string }): boolean {
+  return user.verified === true || (user.verified_type !== undefined && user.verified_type !== "none");
 }
 
 /** The 400x400 version of a profile picture, not the 48px default. */

@@ -49,6 +49,7 @@ export async function handleMention(deps: Deps, m: Mention): Promise<"posted" | 
     saveRule: pass.saveRule,
     since: sinceLabel(pass.issuedAt),
     noteHtml: noteHtml(pass.saveRule),
+    verified: m.author.verified,
   });
   await setStatus(db, m.author.id, "rendered");
 

@@ -19,7 +19,7 @@ const url = process.env.XBOT_TEST_DATABASE_URL;
 const mention = (id: string, user: string, text = "based"): Mention => ({
   id,
   text,
-  author: { id: `u${user}`, username: user, name: user, description: "", profileImageUrl: undefined },
+  author: { id: `u${user}`, username: user, name: user, description: "", profileImageUrl: undefined, verified: false },
 });
 
 async function setup() {

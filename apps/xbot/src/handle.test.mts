@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createDb, migrate } from "./db.mts";
 import { handleMention } from "./handle.mts";
 import type { Mention, X } from "./x.mts";
+import type { ReplyInput } from "./writer.mts";
 
 /**
  * Against a real Postgres, skipped unless XBOT_TEST_DATABASE_URL is set:
@@ -35,7 +36,12 @@ async function setup() {
     db,
     outDir,
     log: () => {},
-    writer: { write: async () => ({ text: "stacking on Base.", source: "example" as const }), fallback: () => "" },
+    bot: { id: "9000", username: "staqxyz" },
+    asked: [] as ReplyInput[],
+    writer: {
+      write: async (input: ReplyInput) => (deps.asked.push(input), { text: "stacking on Base.", source: "example" as const }),
+      fallback: () => "",
+    },
     renderer: {
       render: async (d: { passNo: number }) => (rendered.push(d.passNo), Buffer.from("png")),
       close: async () => {},
@@ -78,6 +84,41 @@ test("an account keeps its number, and is answered only once when posting", { sk
     assert.deepEqual([row!.status, row!.reply_tweet], ["posted", "r1"]);
     const seen = await db`SELECT tweet_id FROM seen_tweets ORDER BY tweet_id`;
     assert.deepEqual(seen.map((r) => r.tweet_id), ["200", "201"]);
+  } finally {
+    await db.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
+test("repeat comments and retries never leave gaps in the numbers", { skip: !url }, async () => {
+  const { db, outDir, deps } = await setup();
+  try {
+    await handleMention({ ...deps, x: undefined }, mention("400", "erin"));
+    await handleMention({ ...deps, x: undefined }, mention("401", "erin", "again"));
+    await handleMention({ ...deps, x: undefined }, mention("402", "erin", "and again"));
+    await handleMention({ ...deps, x: undefined }, mention("403", "frank"));
+    const rows = await db`SELECT handle, pass_no FROM passes ORDER BY pass_no`;
+    assert.deepEqual(rows.map((r) => [r.handle, r.pass_no]), [["erin", 21], ["frank", 22]]);
+  } finally {
+    await db.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
+test("the post being replied to reaches the writer, marked as STAQ's or not", { skip: !url }, async () => {
+  const { db, outDir, deps } = await setup();
+  const parent = (authorId: string, authorUsername: string) => ({
+    id: "1", text: "STAQ is live on Base", authorId, authorUsername, authorName: authorUsername, kind: "replied_to",
+  });
+  try {
+    await handleMention({ ...deps, x: undefined }, { ...mention("500", "gina"), parent: parent("9000", "staqxyz") });
+    await handleMention({ ...deps, x: undefined }, { ...mention("501", "hank"), parent: parent("77", "someoneelse") });
+    await handleMention({ ...deps, x: undefined }, mention("502", "iris"));
+    assert.deepEqual(deps.asked[0]!.parent, { text: "STAQ is live on Base", author: "staqxyz", ours: true, kind: "replied_to" });
+    assert.equal(deps.asked[1]!.parent!.ours, false);
+    assert.equal(deps.asked[2]!.parent, undefined);
+    const json = JSON.parse(await readFile(join(outDir, "0021-gina.json"), "utf8"));
+    assert.deepEqual(json.parent, { name: "staqxyz", handle: "staqxyz", text: "STAQ is live on Base", ours: true });
   } finally {
     await db.end();
     await rm(outDir, { recursive: true });

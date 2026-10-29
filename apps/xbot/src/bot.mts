@@ -28,16 +28,18 @@ async function main() {
   const db = createDb(config.XBOT_DATABASE_URL);
   await migrate(db);
 
-  const x = createX(config.x);
-  const me = config.X_BOT_USER_ID ?? (await x.me()).id;
+  const x = createX(config.x, config.XBOT_X_API_BASE);
+  const bot = await x.me();
+  const me = bot.id;
   const writer = createWriter({
     system: await loadPrompt(config.XBOT_MORPHO_APY),
     examples: await loadExamples(config.XBOT_MORPHO_APY),
     model: config.XBOT_MODEL,
+    apy: config.XBOT_MORPHO_APY,
     client: config.ANTHROPIC_API_KEY ? new Anthropic() : undefined,
   });
   const renderer = createRenderer();
-  const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, outDir: config.XBOT_OUT_DIR, log };
+  const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, outDir: config.XBOT_OUT_DIR, log, bot };
 
   let stopping = false;
   const stop = () => {

@@ -55,8 +55,8 @@ const envSchema = z.object({
   X_API_SECRET: optionalString,
   X_ACCESS_TOKEN: optionalString,
   X_ACCESS_SECRET: optionalString,
-  /** Saves one request per start; looked up from the access token when unset. */
-  X_BOT_USER_ID: optionalString,
+  /** Only for the rehearsal, which points the bot at a local stand-in for X. */
+  XBOT_X_API_BASE: z.string().url().default("https://api.x.com/2"),
 });
 
 export type Config = z.infer<typeof envSchema> & { x: XCredentials | undefined };

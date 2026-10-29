@@ -33,9 +33,10 @@ const writer = createWriter({
   system: await loadPrompt(values.apy),
   examples: await loadExamples(values.apy),
   model: process.env.XBOT_MODEL ?? "claude-opus-5-5",
+  apy: values.apy,
   client: process.env.ANTHROPIC_API_KEY ? new Anthropic() : undefined,
 });
-const reply = await writer.write({ comment: values.comment, displayName: values.name, bio: values.bio });
+const reply = await writer.write({ comment: values.comment, displayName: values.name, bio: values.bio, saveRule });
 
 const renderer = createRenderer();
 const png = await renderer.render({

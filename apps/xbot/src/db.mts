@@ -44,28 +44,36 @@ export interface Pass {
 }
 
 /**
- * Issue-or-fetch in one step, so two comments from one account never get two
- * numbers. A returning account keeps its first number and save rule.
+ * Issue-or-fetch, so two comments from one account never get two numbers. A
+ * returning account keeps its first number and save rule.
+ *
+ * The existing pass is looked up first because Postgres draws the sequence
+ * value before it checks the conflict: an INSERT that ends in DO NOTHING still
+ * burns a number, so every repeat comment and every retry would leave a gap.
+ * The insert keeps its ON CONFLICT for the rare race between the two.
  */
 export async function issuePass(
   db: Db,
   p: { xUserId: string; handle: string; displayName: string; saveRule: number; sourceTweet: string }
 ): Promise<Pass> {
-  const inserted = await db`
-    INSERT INTO passes (x_user_id, handle, display_name, save_rule, source_tweet)
-    VALUES (${p.xUserId}, ${p.handle}, ${p.displayName}, ${p.saveRule}, ${p.sourceTweet})
-    ON CONFLICT (x_user_id) DO NOTHING
-    RETURNING pass_no, status, save_rule, issued_at`;
-  const row =
-    inserted[0] ??
-    (await db`SELECT pass_no, status, save_rule, issued_at FROM passes WHERE x_user_id = ${p.xUserId}`)[0];
+  const existing = () => db`SELECT pass_no, status, save_rule, issued_at FROM passes WHERE x_user_id = ${p.xUserId}`;
+  let [row] = await existing();
+  const isNew = !row;
+  if (!row) {
+    [row] = await db`
+      INSERT INTO passes (x_user_id, handle, display_name, save_rule, source_tweet)
+      VALUES (${p.xUserId}, ${p.handle}, ${p.displayName}, ${p.saveRule}, ${p.sourceTweet})
+      ON CONFLICT (x_user_id) DO NOTHING
+      RETURNING pass_no, status, save_rule, issued_at`;
+    row ??= (await existing())[0];
+  }
   if (!row) throw new Error("pass vanished between insert and select");
   return {
     passNo: Number(row.pass_no),
     status: row.status as PassStatus,
     saveRule: Number(row.save_rule),
     issuedAt: new Date(row.issued_at),
-    isNew: inserted.length > 0,
+    isNew,
   };
 }
 

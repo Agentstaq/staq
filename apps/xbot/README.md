@@ -66,7 +66,6 @@ reply to `out/` instead of posting. Set `XBOT_DRY_RUN=false` to post.
 | `ANTHROPIC_API_KEY` | Without it every reply is the closest vetted example. |
 | `XBOT_MODEL` | Default `claude-opus-5-5`. |
 | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | The bot account's OAuth 1.0a keys, from an X app with Read and Write permission. All four or none; needed even for a dry run. |
-| `X_BOT_USER_ID` | Optional; looked up from the token otherwise. |
 
 ## Tests
 

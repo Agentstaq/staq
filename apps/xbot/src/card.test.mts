@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
-import { compareIds, isVerified, largeAvatar } from "./x.mts";
+import { compareIds, isVerified, largeAvatar, parseMentions } from "./x.mts";
 
 test("the save rule comes from the comment, else 10", () => {
   assert.equal(saveRuleFrom("save 20% pls"), 20);
@@ -61,6 +61,39 @@ test("any kind of X verification counts, and nothing else", () => {
   assert.equal(isVerified({ verified_type: "government" }), true);
   assert.equal(isVerified({ verified: false, verified_type: "none" }), false);
   assert.equal(isVerified({}), false);
+});
+
+test("mentions carry the post they reply to or quote, from the same response", () => {
+  const body = {
+    data: [
+      { id: "11", text: "@staqxyz wen", author_id: "1", referenced_tweets: [{ type: "replied_to", id: "10" }] },
+      { id: "12", text: "@staqxyz look at this", author_id: "2", referenced_tweets: [{ type: "quoted", id: "20" }] },
+      { id: "13", text: "@staqxyz cut off…", note_tweet: { text: "@staqxyz the whole long thing" }, author_id: "1" },
+      { id: "14", text: "@staqxyz hm", author_id: "2", referenced_tweets: [{ type: "replied_to", id: "99" }] },
+    ],
+    includes: {
+      users: [
+        { id: "1", username: "ann", name: "Ann" },
+        { id: "2", username: "ben", name: "Ben", verified_type: "blue" },
+        { id: "9000", username: "staqxyz", name: "STAQ" },
+        { id: "3", username: "cal", name: "Cal" },
+      ],
+      tweets: [
+        { id: "10", text: "STAQ is live. Every trade pays you first.", author_id: "9000" },
+        { id: "20", text: "which app saves for you?", author_id: "3" },
+      ],
+    },
+  };
+  const [a, b, c, d] = parseMentions(body);
+  assert.deepEqual(a!.parent, {
+    id: "10", text: "STAQ is live. Every trade pays you first.", authorId: "9000", authorUsername: "staqxyz", authorName: "STAQ", kind: "replied_to",
+  });
+  assert.equal(b!.parent!.kind, "quoted");
+  assert.equal(b!.parent!.authorUsername, "cal");
+  assert.equal(b!.author.verified, true);
+  assert.equal(c!.text, "@staqxyz the whole long thing");
+  assert.equal(c!.parent, undefined);
+  assert.equal(d!.parent, undefined, "a parent X did not return is left out");
 });
 
 test("profile pictures are fetched at 400x400", () => {

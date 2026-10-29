@@ -6,7 +6,7 @@ import { authorizationHeader } from "./oauth.mts";
  * reply with it. All signed as the bot's own account (OAuth 1.0a).
  */
 
-const API = "https://api.x.com/2";
+export const X_API = "https://api.x.com/2";
 
 export interface Author {
   id: string;
@@ -17,10 +17,70 @@ export interface Author {
   verified: boolean;
 }
 
+/** The post a comment answers or quotes, for context. */
+export interface Parent {
+  id: string;
+  text: string;
+  authorId: string;
+  authorUsername: string;
+  authorName: string;
+  /** "replied_to" or "quoted". */
+  kind: string;
+}
+
 export interface Mention {
   id: string;
   text: string;
   author: Author;
+  parent?: Parent;
+}
+
+/** A long post's full text lives in note_tweet; `text` is cut at 280 characters. */
+const fullText = (t: any): string => t.note_tweet?.text ?? t.text;
+
+/**
+ * One page of the mentions response as Mentions. The post each one replies to
+ * (or else quotes) comes in the same response, under includes.tweets, so the
+ * context costs no extra request. A parent X did not return (deleted,
+ * protected) is simply left out.
+ */
+export function parseMentions(body: any): Mention[] {
+  const users = new Map<string, any>((body.includes?.users ?? []).map((u: any) => [u.id, u]));
+  const tweets = new Map<string, any>((body.includes?.tweets ?? []).map((t: any) => [t.id, t]));
+  const out: Mention[] = [];
+  for (const t of body.data ?? []) {
+    const u = users.get(t.author_id);
+    if (!u) continue;
+    const refs: any[] = t.referenced_tweets ?? [];
+    const ref = refs.find((r) => r.type === "replied_to") ?? refs.find((r) => r.type === "quoted");
+    const p = ref && tweets.get(ref.id);
+    const pu = p && users.get(p.author_id);
+    out.push({
+      id: t.id,
+      text: fullText(t),
+      author: {
+        id: u.id,
+        username: u.username,
+        name: u.name,
+        description: u.description ?? "",
+        profileImageUrl: u.profile_image_url,
+        verified: isVerified(u),
+      },
+      ...(p
+        ? {
+            parent: {
+              id: p.id,
+              text: fullText(p),
+              authorId: p.author_id,
+              authorUsername: pu?.username ?? "unknown",
+              authorName: pu?.name ?? "unknown",
+              kind: ref.type,
+            },
+          }
+        : {}),
+    });
+  }
+  return out;
 }
 
 /** X said slow down. `resetAt` is when the window reopens. */
@@ -41,7 +101,7 @@ export class XError extends Error {
   }
 }
 
-export function createX(creds: XCredentials) {
+export function createX(creds: XCredentials, API: string = X_API) {
   async function call(method: string, url: string, body?: { json: unknown } | { form: FormData }) {
     const headers: Record<string, string> = { authorization: authorizationHeader(method, url, creds) };
     let payload: string | FormData | undefined;
@@ -77,30 +137,14 @@ export function createX(creds: XCredentials) {
       for (let page = 0; page < maxPages; page++) {
         const q = new URLSearchParams({
           max_results: "100",
-          expansions: "author_id",
-          "tweet.fields": "author_id,created_at",
+          expansions: "author_id,referenced_tweets.id,referenced_tweets.id.author_id",
+          "tweet.fields": "author_id,created_at,referenced_tweets,note_tweet",
           "user.fields": "name,username,description,profile_image_url,verified,verified_type",
         });
         if (sinceId) q.set("since_id", sinceId);
         if (next) q.set("pagination_token", next);
         const body = await call("GET", `${API}/users/${userId}/mentions?${q}`);
-        const users = new Map<string, any>((body.includes?.users ?? []).map((u: any) => [u.id, u]));
-        for (const t of body.data ?? []) {
-          const u = users.get(t.author_id);
-          if (!u) continue;
-          out.push({
-            id: t.id,
-            text: t.text,
-            author: {
-              id: u.id,
-              username: u.username,
-              name: u.name,
-              description: u.description ?? "",
-              profileImageUrl: u.profile_image_url,
-              verified: isVerified(u),
-            },
-          });
-        }
+        out.push(...parseMentions(body));
         next = body.meta?.next_token;
         if (!next) break;
       }

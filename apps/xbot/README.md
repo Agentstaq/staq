@@ -4,20 +4,23 @@ Watches the STAQ account's mentions on X and answers each new commenter once,
 with a one-line reply and their numbered Reserve Pass card.
 
 The card design, renderer, reply prompt, example replies and schema are the
-handoff as delivered (`card-template.html`, `render.js`, `reply-prompt.md`,
+handoff as delivered, except that the template's blue tick now shows only for
+verified accounts (`card-template.html`, `render.js`, `reply-prompt.md`,
 `replies/`, `schema.sql`, `assets/`, `fonts/`, `examples/`). The bot is `src/`.
 
 ## How a mention is handled
 
 1. **Pass.** The account gets the next number (from 21; 1-20 are held back for
    the team), or keeps the one it already has. The save rule is a percentage in
-   the comment ("save 20%"), else 10.
+   the comment ("save 20%") if STAQ would accept it, a whole number from 1% to
+   50% (the bounds in `@staq/core`), else the default 10%.
 2. **Reply.** Claude (`claude-opus-5-5`, low effort) writes it from
    `reply-prompt.md`, with the 20 closest examples from `replies/` as the style
-   guide. The prompt's hard rules are checked in code; a reply that breaks one
-   is retried once, then replaced by the closest hand-written example. So is a
-   refusal or an API failure.
-3. **Card.** `render.js` renders `card-template.html` in headless Chromium.
+   guide. The prompt's hard rules are checked in code, plus no em dashes and no
+   stock AI phrasing; a reply that breaks one is retried once, then replaced by
+   the closest hand-written example. So is a refusal or an API failure.
+3. **Card.** `render.js` renders `card-template.html` in headless Chromium. A
+   missing or broken profile picture is replaced by the cream STAQ logo.
 4. **Post.** The card is uploaded and posted as a reply, as `@handle, <reply>`.
 
 An account is answered once. A mention is marked seen only after it is fully

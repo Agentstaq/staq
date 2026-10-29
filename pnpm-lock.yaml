@@ -66,6 +66,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.3.0
         version: 1.3.0(zod@3.25.76)
+      '@staq/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       playwright:
         specifier: ^1.64.1
         version: 1.64.1

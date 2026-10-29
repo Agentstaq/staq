@@ -33,6 +33,14 @@ test("the prompt's hard rules are enforced", () => {
   assert.equal(ruleViolation("stacking 🚀", "based"), "emoji they did not use");
   assert.equal(ruleViolation("stacking 🚀", "lfg 🚀"), undefined);
   assert.equal(ruleViolation("@someone hi", "based"), "starts with a handle");
+  assert.equal(ruleViolation("stacking on Base — quietly", "based"), "em dash");
+  assert.equal(ruleViolation("stacking on Base – quietly", "based"), "em dash");
+  assert.equal(ruleViolation("stacking on Base -- quietly", "based"), "em dash");
+  assert.equal(ruleViolation("non-custodial, on-chain", "based"), undefined);
+  assert.equal(ruleViolation("Great question! STAQ saves 10%.", "how"), "sounds like AI");
+  assert.equal(ruleViolation("it's not just saving, it's a lifestyle", "based"), "sounds like AI");
+  assert.equal(ruleViolation("unlock your savings journey", "based"), "sounds like AI");
+  assert.equal(ruleViolation("leverage the trade, protect the Reserve.", "lev"), undefined);
 });
 
 test("every vetted example passes the same rules, so the fallback is always postable", () => {

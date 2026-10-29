@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
 import { chromium, type Browser } from "playwright";
+import { RULE_BOUNDS } from "@staq/core";
 
 /**
- * Cards come from the handoff's render.js and card-template.html, unchanged.
+ * Cards come from the handoff's render.js and card-template.html.
  * render.js is CommonJS, hence the require.
  */
 const require = createRequire(import.meta.url);
@@ -22,16 +23,24 @@ export interface CardData {
   verified: boolean;
 }
 
+/** STAQ's default rule, as the skill offers it. */
+export const DEFAULT_SAVE_RULE = 10;
+
 /**
  * The save rule someone asked for in their comment ("save 20%"), else 10.
- * Only whole percentages from 1 to 100 count.
+ *
+ * Only a rate STAQ would accept counts: inside the product's own bounds (1% to
+ * 50% today, from @staq/core) and a whole percentage, which is all the card's
+ * column holds. "100% based" or "save 2.5%" is not read as a rule, so the card
+ * never shows a rate the product would refuse or one nobody asked for.
  */
 export function saveRuleFrom(comment: string): number {
-  for (const m of comment.matchAll(/(\d{1,3})\s*%/g)) {
-    const n = Number(m[1]);
-    if (n >= 1 && n <= 100) return n;
+  for (const m of comment.matchAll(/(?<![\d.,])(\d{1,3})([.,]\d+)?\s*%/g)) {
+    if (m[2]) continue;
+    const bps = BigInt(m[1]!) * 100n;
+    if (bps >= RULE_BOUNDS.minRateBps && bps <= RULE_BOUNDS.maxRateBps) return Number(m[1]);
   }
-  return 10;
+  return DEFAULT_SAVE_RULE;
 }
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -44,6 +53,31 @@ export function sinceLabel(date: Date): string {
 /** The line under the headline, worded as on the reference card. */
 export function noteHtml(saveRule: number): string {
   return `<b>Install STAQ in Bankr</b> to save ${saveRule}% of every trade into your own non-custodial Reserve, where it can earn yield on Morpho.`;
+}
+
+const DEFAULT_AVATAR = new URL("../assets/staq-logo-cream.jpg", import.meta.url);
+
+/**
+ * The profile picture as a data URL, fetched here rather than by the page, so a
+ * missing or broken picture becomes the cream STAQ logo instead of the
+ * browser's broken-image icon. Local file URLs (for `pnpm try`) pass through.
+ */
+export async function avatarSrc(url: string | undefined, fetchImpl: typeof fetch = fetch): Promise<string> {
+  if (url?.startsWith("file:")) return url;
+  if (url) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+      const type = res.headers.get("content-type") ?? "";
+      if (res.ok && type.startsWith("image/")) {
+        const bytes = Buffer.from(await res.arrayBuffer());
+        if (bytes.length > 0 && bytes.length < 5_000_000) return `data:${type};base64,${bytes.toString("base64")}`;
+      }
+    } catch {
+      // Fall through to the default.
+    }
+  }
+  const { readFile } = await import("node:fs/promises");
+  return `data:image/jpeg;base64,${(await readFile(DEFAULT_AVATAR)).toString("base64")}`;
 }
 
 /** One browser for the life of the process; a page per card. */

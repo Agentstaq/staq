@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { issuePass, markSeen, setStatus, type Db } from "./db.mts";
-import { noteHtml, saveRuleFrom, sinceLabel, type Renderer } from "./card.mts";
+import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel, type Renderer } from "./card.mts";
 import { largeAvatar, type Mention, type X } from "./x.mts";
 import type { Writer } from "./writer.mts";
 
@@ -42,7 +42,7 @@ export async function handleMention(deps: Deps, m: Mention): Promise<"posted" | 
   const reply = await writer.write({ comment: m.text, displayName: m.author.name, bio: m.author.description });
   const text = `@${m.author.username}, ${reply.text}`;
   const png = await renderer.render({
-    pfpUrl: largeAvatar(m.author.profileImageUrl) ?? "",
+    pfpUrl: await avatarSrc(largeAvatar(m.author.profileImageUrl)),
     name: m.author.name,
     handle: m.author.username,
     passNo: pass.passNo,

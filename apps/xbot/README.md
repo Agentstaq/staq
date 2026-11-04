@@ -63,7 +63,9 @@ reply to `out/` instead of posting. Set `XBOT_DRY_RUN=false` to post.
 | `XBOT_OUT_DIR` | Where dry-run cards go. Default `out`. |
 | `XBOT_POLL_SECONDS` | Default 120, inside X's mentions rate limit. |
 | `XBOT_BACKFILL` | `true` answers mentions already waiting on the first start. Default: start from the newest. |
-| `ANTHROPIC_API_KEY` | Without it every reply is the closest vetted example. |
+| `XBOT_HOME_ACCOUNTS` | Default `basedkabeer`. The team: they never get a card themselves (their passes, 1-20, are handed out by hand), and replies under their posts (and the bot's own) are answered even when STAQ is only tagged. Elsewhere a reply is answered only if its own words name STAQ or the Reserve, not just the handles X puts in front of every reply in a thread. |
+| `XBOT_SKIP_ACCOUNTS` | Default `bankrbot,aero_agent`. Never answered, e.g. other bots. Setting it replaces the default, so keep those two in the list. |
+| `ANTHROPIC_API_KEY` | Without it every reply is the closest vetted example. To use Bankr's LLM Gateway, set this to a Bankr key with LLM Gateway enabled, `ANTHROPIC_BASE_URL=https://llm.bankr.bot`, and `XBOT_MODEL` to a Claude model from `bankr llm models`. |
 | `XBOT_MODEL` | Default `claude-opus-5-5`. |
 | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | The bot account's OAuth 1.0a keys, from an X app with Read and Write permission. All four or none; needed even for a dry run. |
 

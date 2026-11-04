@@ -49,7 +49,7 @@ test("every vetted example passes the same rules, so the fallback is always post
 
 test("without an API key the writer answers from the examples", async () => {
   const writer = createWriter({ system: await loadPrompt("4%"), examples, model: "unused", client: undefined });
-  const reply = await writer.write({ comment: "so based", displayName: "x", bio: "", saveRule: 10 });
+  const reply = await writer.write({ comment: "so based", displayName: "x", saveRule: 10 });
   assert.equal(reply.source, "example");
   assert.ok(examples.some((e) => e.reply === reply.text));
 });
@@ -73,7 +73,7 @@ test("a reply may only name the card's own save rule", () => {
 test("the fallback never contradicts the card", async () => {
   const writer = createWriter({ system: "", examples, model: "unused", client: undefined, apy: "4.2%" });
   for (const e of examples) {
-    const reply = await writer.write({ comment: e.comment, displayName: "x", bio: "", saveRule: 25 });
+    const reply = await writer.write({ comment: e.comment, displayName: "x", saveRule: 25 });
     assert.deepEqual(otherRates(reply.text, 25, "4.2%"), [], reply.text);
   }
 });

@@ -6,6 +6,7 @@ import { createRenderer } from "./card.mts";
 import { createWriter, loadExamples, loadPrompt } from "./writer.mts";
 import { createX, RateLimited } from "./x.mts";
 import { handleMention } from "./handle.mts";
+import { shouldAnswer } from "./filter.mts";
 
 /**
  * The reply-card bot: poll the account's mentions, and answer each new
@@ -40,6 +41,7 @@ async function main() {
   });
   const renderer = createRenderer();
   const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, outDir: config.XBOT_OUT_DIR, log, bot };
+  const audience = { bot, home: config.XBOT_HOME_ACCOUNTS, skip: config.XBOT_SKIP_ACCOUNTS };
 
   let stopping = false;
   const stop = () => {
@@ -69,6 +71,13 @@ async function main() {
       for (const m of mentions) {
         if (stopping) break;
         if (m.author.id === me || (await isSeen(db, m.id))) continue;
+        const verdict = shouldAnswer(m, audience);
+        if (!verdict.answer) {
+          // Before a pass is issued, so skipped mentions never use up a number.
+          await markSeen(db, m.id);
+          log({ event: "skip", reason: verdict.reason, tweet: m.id, handle: m.author.username });
+          continue;
+        }
         try {
           await handleMention(deps, m);
           attempts.delete(m.id);

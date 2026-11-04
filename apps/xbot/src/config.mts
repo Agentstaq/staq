@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { handleList } from "./filter.mts";
 
 /**
  * Configuration.
@@ -18,6 +19,10 @@ const flag = (fallback: boolean) =>
     (value) => (typeof value === "string" && value.trim() !== "" ? value.trim().toLowerCase() : undefined),
     z.enum(["true", "false"]).optional()
   ).transform((value) => (value === undefined ? fallback : value === "true"));
+
+/** A comma-separated list of X handles; unset or blank gives the fallback. */
+const handles = (fallback: string) =>
+  z.preprocess((value) => (typeof value === "string" && value.trim() !== "" ? value : undefined), z.string().default(fallback)).transform(handleList);
 
 const envSchema = z.object({
   XBOT_DATABASE_URL: z.string().min(1),
@@ -45,6 +50,14 @@ const envSchema = z.object({
 
   /** The APY the reply writer may quote, e.g. "4.1%". Variable; update it. */
   XBOT_MORPHO_APY: z.string().min(1),
+
+  /**
+   * Handles whose threads are STAQ's own, besides the bot's: a reply under
+   * their posts is answered even when STAQ is only tagged. Comma separated.
+   */
+  XBOT_HOME_ACCOUNTS: handles("basedkabeer"),
+  /** Handles never answered, such as other bots. Comma separated. */
+  XBOT_SKIP_ACCOUNTS: handles("bankrbot,aero_agent"),
 
   XBOT_MODEL: z.string().min(1).default("claude-opus-5-5"),
   /** Read by the Anthropic SDK itself. Without it every reply comes from the vetted examples. */
@@ -100,6 +113,8 @@ export function describeConfig(c: Config) {
     pollSeconds: c.XBOT_POLL_SECONDS,
     backfill: c.XBOT_BACKFILL,
     model: c.XBOT_MODEL,
+    home: [...c.XBOT_HOME_ACCOUNTS],
+    skip: [...c.XBOT_SKIP_ACCOUNTS],
     writer: c.ANTHROPIC_API_KEY ? "claude" : "examples-only",
     x: c.x ? "configured" : "absent",
   };

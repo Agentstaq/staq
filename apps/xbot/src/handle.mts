@@ -51,7 +51,6 @@ export async function handleMention(deps: Deps, m: Mention): Promise<"posted" | 
   const reply = await writer.write({
     comment: m.text,
     displayName: m.author.name,
-    bio: m.author.description,
     saveRule: pass.saveRule,
     ...(parent ? { parent } : {}),
   });

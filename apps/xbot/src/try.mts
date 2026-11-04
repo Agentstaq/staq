@@ -19,7 +19,6 @@ const { values } = parseArgs({
     handle: { type: "string", default: "basedkabeer" },
     name: { type: "string", default: "Kabeerdefi 👾" },
     comment: { type: "string", default: "based" },
-    bio: { type: "string", default: "" },
     pfp: { type: "string" },
     pass: { type: "string", default: "21" },
     apy: { type: "string", default: process.env.XBOT_MORPHO_APY ?? "4%" },
@@ -36,7 +35,7 @@ const writer = createWriter({
   apy: values.apy,
   client: process.env.ANTHROPIC_API_KEY ? new Anthropic() : undefined,
 });
-const reply = await writer.write({ comment: values.comment, displayName: values.name, bio: values.bio, saveRule });
+const reply = await writer.write({ comment: values.comment, displayName: values.name, saveRule });
 
 const renderer = createRenderer();
 const png = await renderer.render({

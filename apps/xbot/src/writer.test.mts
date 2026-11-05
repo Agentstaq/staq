@@ -87,3 +87,10 @@ test("the APY is filled into the prompt", async () => {
   assert.match(prompt, /around 4\.2% APY/);
   assert.doesNotMatch(prompt, /\{apy\}/);
 });
+
+test("only Claude models get the Anthropic-only request options", async () => {
+  const { isClaude } = await import("./writer.mts");
+  assert.ok(isClaude("claude-opus-5-5"));
+  assert.ok(isClaude("claude-opus-4.8"));
+  assert.ok(!isClaude("minimax-m3.1-flash"));
+});

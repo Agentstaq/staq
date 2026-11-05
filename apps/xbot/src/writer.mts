@@ -196,10 +196,16 @@ export function createWriter(opts: {
     const response = await client.beta.messages.create({
       model,
       max_tokens: 2000,
-      output_config: { effort: "low" },
-      // If a classifier declines, the API retries on a suitable model in the same call.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      // Claude-only options. Through a gateway such as Bankr's, other models
+      // (e.g. minimax-m3.1-flash) take the same request without them.
+      ...(isClaude(model)
+        ? {
+            output_config: { effort: "low" as const },
+            // If a classifier declines, the API retries on a suitable model in the same call.
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default" as const,
+          }
+        : {}),
       system,
       messages: [{ role: "user", content: user }],
     });
@@ -236,3 +242,8 @@ export function createWriter(opts: {
 }
 
 export type Writer = ReturnType<typeof createWriter>;
+
+/** Claude models take Anthropic-only request options; others reached through a gateway do not. */
+export function isClaude(model: string): boolean {
+  return /^claude/i.test(model);
+}

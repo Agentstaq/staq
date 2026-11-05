@@ -9,3 +9,7 @@ contracts/cache
 skill-extracted
 *.md
 .env
+
+# The X bot reads its system prompt at runtime; its dry-run cards stay local.
+!apps/xbot/reply-prompt.md
+apps/xbot/out

@@ -68,7 +68,7 @@ export async function handleMention(deps: Deps, m: Mention): Promise<"posted" | 
   });
   await setStatus(db, m.author.id, "rendered");
 
-  const base = { tweet: m.id, passNo: pass.passNo, handle: m.author.username, writer: reply.source, ...(reply.note ? { note: reply.note } : {}) };
+  const base = { tweet: m.id, passNo: pass.passNo, handle: m.author.username, writer: reply.source, ...(reply.model ? { model: reply.model } : {}), ...(reply.note ? { note: reply.note } : {}) };
 
   if (!x) {
     await mkdir(outDir, { recursive: true });

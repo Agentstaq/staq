@@ -31,7 +31,7 @@ const saveRule = saveRuleFrom(values.comment);
 const writer = createWriter({
   system: await loadPrompt(values.apy),
   examples: await loadExamples(values.apy),
-  model: process.env.XBOT_MODEL ?? "claude-opus-5-5",
+  model: process.env.XBOT_MODEL ?? "claude-sonnet-5-5",
   apy: values.apy,
   client: process.env.ANTHROPIC_API_KEY ? new Anthropic() : undefined,
 });
@@ -54,4 +54,4 @@ await mkdir(values.out, { recursive: true });
 const stem = join(values.out, `${values.pass.padStart(4, "0")}-${values.handle}`);
 await writeFile(`${stem}.png`, png);
 await writeFile(`${stem}.txt`, `@${values.handle}, ${reply.text}\n`);
-console.log(JSON.stringify({ card: resolve(`${stem}.png`), reply: `@${values.handle}, ${reply.text}`, writer: reply.source, note: reply.note }, null, 2));
+console.log(JSON.stringify({ card: resolve(`${stem}.png`), reply: `@${values.handle}, ${reply.text}`, writer: reply.source, model: reply.model, note: reply.note }, null, 2));

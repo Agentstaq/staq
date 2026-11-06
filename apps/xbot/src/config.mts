@@ -59,7 +59,7 @@ const envSchema = z.object({
   /** Handles never answered, such as other bots. Comma separated. */
   XBOT_SKIP_ACCOUNTS: handles("bankrbot,aero_agent"),
 
-  XBOT_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  XBOT_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
   /** Read by the Anthropic SDK itself. Without it every reply comes from the vetted examples. */
   ANTHROPIC_API_KEY: optionalString,
 

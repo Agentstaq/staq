@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closestExamples, createWriter, loadExamples, loadPrompt, otherRates, ruleViolation, untrusted } from "./writer.mts";
+import { closestExamples, createWriter, styleExamples, loadExamples, loadPrompt, otherRates, ruleViolation, untrusted } from "./writer.mts";
 
 const examples = await loadExamples("4.2%");
 
@@ -93,4 +93,11 @@ test("only Claude models get the Anthropic-only request options", async () => {
   assert.ok(isClaude("claude-opus-5-5"));
   assert.ok(isClaude("claude-opus-4.8"));
   assert.ok(!isClaude("minimax-m3.1-flash"));
+});
+
+test("pitch-style replies are shown as style only where the comment asks what STAQ is", () => {
+  const shown = styleExamples(examples);
+  assert.ok(shown.length < examples.length);
+  assert.ok(shown.some((e) => e.category === "what_is_this" && /every trade/i.test(e.reply)));
+  assert.ok(!shown.some((e) => e.category === "wen" && /every trade|reserve on base/i.test(e.reply)));
 });

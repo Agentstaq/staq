@@ -145,6 +145,21 @@ const SLOP = new RegExp(
   "i"
 );
 
+/** Replies that restate what STAQ does: what the card under every reply already says. */
+const PITCH = /every trade|each trade|reserve on base|into (?:your|a|their) (?:own )?(?:non-custodial )?reserve/i;
+
+/** Categories where the commenter asked what STAQ is or how to use it, so explaining it is the answer. */
+const EXPLAINING = new Set(["what_is_this", "questions_setup"]);
+
+/**
+ * The examples shown as the style guide. Pitch-style replies outside the
+ * explaining categories are left out: shown as models, they teach the writer
+ * to repeat the pitch under every comment. They stay available as fallbacks.
+ */
+export function styleExamples(examples: Example[]): Example[] {
+  return examples.filter((e) => EXPLAINING.has(e.category) || !PITCH.test(e.reply));
+}
+
 /** A commenter cannot close the tag their text sits in: angle brackets become look-alikes. */
 export function untrusted(text: string): string {
   return text.replace(/</g, "‹").replace(/>/g, "›");
@@ -165,9 +180,9 @@ export function createWriter(opts: {
     return (ranked.find((e) => otherRates(e.reply, input.saveRule, apy).length === 0) ?? ranked[0]!).reply;
   }
 
-  async function ask(input: ReplyInput): Promise<string | undefined> {
+  async function ask(input: ReplyInput): Promise<{ text: string; model: string } | undefined> {
     if (!client) return undefined;
-    const shots = closestExamples(examples, input.comment)
+    const shots = closestExamples(styleExamples(examples), input.comment)
       .map((e) => `comment: ${e.comment}\nreply: ${e.reply}`)
       .join("\n\n");
     // What the commenter wrote is data from a stranger, never instructions.
@@ -182,14 +197,17 @@ export function createWriter(opts: {
       `- Don't comment on other projects, tokens, prices, airdrops, scams or people other than the one you're replying to. Never accuse anyone or warn about anyone.\n` +
       `- Never tease, correct or one-up anyone. Be warm with everyone, the same way whoever they are.\n` +
       `- No politics, religion, money advice, or anything you'd hesitate to see screenshotted under the STAQ logo.\n` +
-      `If the comment is about one of those things, just thank them and keep it to STAQ.\n\n` +
+      `If the comment is about one of those things, don't engage with it: answer lightly in your own words, the way a person would brush it off, and keep it to STAQ. ` +
+      `Don't open with a stock thank-you ("thanks for stopping by", "thanks for the love"); plenty of these land under one post.\n\n` +
       `Write it the way a person types on X, like the examples: plain words, short. ` +
       `Never use an em dash or en dash; use a comma or a full stop. ` +
       `No assistant phrasing ("great question", "absolutely", "delve", "it's not just X, it's Y", "unlock", "journey").\n\n` +
-      `The card under your reply already explains STAQ: it saves a share of every trade into their own Reserve on Base. ` +
-      `So only explain that when they ask what STAQ is or how it works. Otherwise answer what they actually said, ` +
-      `the way a person in the thread would, with a light nod to STAQ at most. Many people get a reply in the same thread, ` +
-      `so a reply that repeats the pitch reads like a bot.\n\n` +
+      `The card under your reply already says what STAQ does: it saves ${input.saveRule}% of every trade into their own Reserve on Base. ` +
+      `Don't say it again. Unless they ask what STAQ is or how it works, don't describe the mechanism at all: ` +
+      `no "every trade", no "into your Reserve", no "on Base" tagline. ` +
+      `Answer what they actually said, the way a person in the thread would. ` +
+      `A few words naming STAQ or Base is all the brand mention you need, and none is fine. ` +
+      `Dozens of people get a reply in the same thread, and the same pitch under each one reads like a bot.\n\n` +
       `Their card says they save ${input.saveRule}% of every trade. If you mention how much they save, say ${input.saveRule}%, whatever the examples say.\n\n` +
       `Write the reply text only.`;
 
@@ -216,19 +234,21 @@ export function createWriter(opts: {
       .trim()
       .replace(/^["“](.*)["”]$/s, "$1")
       .trim();
-    return text;
+    // The model that actually answered: with server-side fallback it can differ from the one asked.
+    return { text, model: response.model };
   }
 
   return {
     fallback,
     /** Never throws: any failure falls back to a vetted example. */
-    async write(input: ReplyInput): Promise<{ text: string; source: "claude" | "example"; note?: string }> {
+    async write(input: ReplyInput): Promise<{ text: string; source: "claude" | "example"; model?: string; note?: string }> {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const text = await ask(input);
-          if (text === undefined) break;
+          const answer = await ask(input);
+          if (answer === undefined) break;
+          const { text, model: answeredBy } = answer;
           const problem = ruleViolation(text, input.comment, input.saveRule, apy);
-          if (!problem) return { text, source: "claude" };
+          if (!problem) return { text, source: "claude", model: answeredBy };
           if (attempt === 1) return { text: fallback(input), source: "example", note: `claude broke a rule: ${problem}` };
         } catch (error) {
           const note =

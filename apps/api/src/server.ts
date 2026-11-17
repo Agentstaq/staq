@@ -9,6 +9,7 @@ import { DynamicOperatorSignerFactory } from "./reserve/dynamicFactory.ts";
 import { createDynamicSigningClient, EnvKeyShareStore } from "@staq/reserve";
 import type { SignerFactory } from "./reserve/service.ts";
 import type { Address, PublicClient } from "viem";
+import { describeError } from "./http/describeError.ts";
 
 /** A configuration problem, whose message is safe to log: it names no secret. */
 class ConfigError extends Error {
@@ -165,12 +166,13 @@ async function main() {
 
 main().catch((error: unknown) => {
   // `ConfigError` messages are written here and name no secrets, so they are
-  // printed. Anything else gets its name only, because a driver error can
-  // carry a connection string. A crashloop whose only log line is the word
-  // "Error" costs more than it protects.
+  // printed. Anything else goes through `describeError`, which keeps the
+  // message but strips URLs (connection strings included), tokens and
+  // key-length hex: a crashloop whose only log line is the word "Error" costs
+  // more than it protects.
   console.error(
     "boot_failed",
-    error instanceof ConfigError ? error.message : error instanceof Error ? error.name : "unknown"
+    error instanceof ConfigError ? error.message : JSON.stringify(describeError(error))
   );
   process.exit(1);
 });

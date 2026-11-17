@@ -425,7 +425,13 @@ export class Repos {
 
   // ------------------------------------------------------- reserve actions
 
-  /** Reserve an action id. False means it was already taken: do not sign again. */
+  /**
+   * Reserve an action id. False means it was already taken: do not sign again.
+   *
+   * An id whose earlier attempt is marked `failed` can be claimed again: that
+   * attempt signed nothing that reached the chain, so retrying it is not a
+   * double-fire. An id that is `claimed` (in flight) or `submitted` stays taken.
+   */
   async claimAction(input: {
     actionId: Hex;
     wallet: Address;
@@ -443,7 +449,10 @@ export class Repos {
         ${input.kind}, ${input.token}, ${input.amount.toString()},
         ${input.valueUsdMicros.toString()}, 'claimed'
       )
-      ON CONFLICT (action_id) DO NOTHING
+      ON CONFLICT (action_id) DO UPDATE
+        SET status = 'claimed', completed_at = NULL,
+            value_usd_micros = EXCLUDED.value_usd_micros
+        WHERE reserve_actions.status = 'failed'
       RETURNING action_id
     `;
 

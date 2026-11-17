@@ -24,6 +24,12 @@ export const SKIP_REASONS = [
   "not_deployed",
   "rule_out_of_bounds",
   "invalid_request",
+  // The operator's policy refused the transaction (allowlist, daily cap, or
+  // an action id that was already signed). Nothing was sent.
+  "policy_refused",
+  // The operator tried to sign or broadcast and that failed. Nothing is
+  // assumed to have been sent; the cause is in the server log.
+  "operator_failed",
 ] as const;
 
 export type SkipReason = (typeof SKIP_REASONS)[number];

@@ -6,7 +6,8 @@ import { BaseAdapter, hasCode } from "@staq/chains";
 import { publicConfig, type Config } from "./config.ts";
 import type { Repos } from "./db/repos.ts";
 import { verifyActionMessage, verifyRuleUpdate, verifySaveClaim } from "./auth/verify.ts";
-import { formatRuleMessage } from "./auth/message.ts";
+import { formatRuleMessage, templateRule } from "./auth/message.ts";
+import { describeError } from "./http/describeError.ts";
 import { quote } from "./engine/quote.ts";
 import { takeSave } from "./engine/save.ts";
 import { findPending } from "./engine/pending.ts";
@@ -148,8 +149,10 @@ export function createApp(deps: AppDeps) {
   }
 
   // Errors never leak internals: no stack traces, no provider URLs, no secrets.
+  // The response stays generic; the server log gets the redacted cause, since
+  // a log with only the error's class name cannot say what actually failed.
   app.onError((error, c) => {
-    console.error("request_failed", { path: c.req.path, name: error.name });
+    console.error("request_failed", { path: c.req.path, error: describeError(error) });
     return c.json(errorBody("internal_error"), 500);
   });
 
@@ -176,16 +179,20 @@ export function createApp(deps: AppDeps) {
 
     const wallet = getAddress(parsed.data.wallet);
     const nonce = await repos.issueNonce(wallet);
+    const current = await repos.latestRule(wallet);
 
     // The exact message the wallet should sign is returned with the nonce, so
     // the agent never has to assemble the format itself and get it subtly wrong.
+    // It starts from the wallet's current rule: a template that reset the rule
+    // to a fixed default would make "change my rate" also silently drop a type
+    // (send) or flip a paused rule back on.
     return c.json(
       encode({
         nonce,
         expiresInSeconds: 300,
         template: formatRuleMessage({
           wallet,
-          rule: { mode: "percent", enabled: true, rateBps: 1_000n, types: ["buy", "sell"] },
+          rule: templateRule(current),
           nonce,
           issuedAt: new Date(),
         }),

@@ -2,7 +2,12 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { getAddress } from "viem";
 import { isSkip, type Skip } from "@staq/core";
-import { formatRuleMessage, parseRuleMessage } from "./message.ts";
+import {
+  DEFAULT_TEMPLATE_RULE,
+  formatRuleMessage,
+  parseRuleMessage,
+  templateRule,
+} from "./message.ts";
 
 const WALLET = getAddress("0x2222222222222222222222222222222222222222");
 const NONCE = "a".repeat(64);
@@ -128,7 +133,6 @@ test("a disabled rule parses, so users can always turn STAQ off", () => {
 
 // ------------------------------------------------------------ nonce template
 
-import { DEFAULT_TEMPLATE_RULE, templateRule } from "./message.ts";
 
 test("the template keeps an existing rule's types, so a rate change cannot drop send", () => {
   const current = {

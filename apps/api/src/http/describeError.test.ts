@@ -34,6 +34,16 @@ test("viem-style shortMessage and cause are used, redacted", () => {
   assert.equal(described.cause?.includes("KEY"), false);
 });
 
+test("key-length hex and long opaque blobs are removed, addresses are kept", () => {
+  const key = "0x" + "a1".repeat(32);
+  const blob = "QUJD".repeat(30);
+  const address = "0x0ca390B983af5A898FC3B9c92Ac45D8b2416a133";
+  const text = redact(`share ${key} blob ${blob} reserve ${address}`);
+  assert.equal(text.includes("a1a1a1"), false);
+  assert.equal(text.includes(blob), false);
+  assert.equal(text.includes(address), true);
+});
+
 test("non-Error values are described without throwing", () => {
   assert.deepEqual(describeError("plain string"), { name: "string", message: "plain string" });
 });

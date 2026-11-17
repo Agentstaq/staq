@@ -28,5 +28,10 @@ export function redact(text: string): string {
       // Bearer tokens and key=value style secrets.
       .replace(/\b(bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 <redacted>")
       .replace(/\b(api[-_]?key|token|secret|password|authorization)(["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1$2<redacted>")
+      // Long opaque runs. The signing path handles key shares, and an error
+      // from it could echo them; a private key is 64 hex characters. This also
+      // hides 32-byte hashes, which is an acceptable cost for a log line.
+      .replace(/\b(0x)?[0-9a-f]{64,}\b/gi, "<hex>")
+      .replace(/[A-Za-z0-9+/_-]{80,}={0,2}/g, "<blob>")
   );
 }

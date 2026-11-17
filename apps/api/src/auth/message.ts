@@ -36,6 +36,33 @@ export function formatRuleMessage(input: RuleMessage): string {
   return lines.join("\n");
 }
 
+/** The rule offered to a wallet that has never had one. */
+export const DEFAULT_TEMPLATE_RULE: Rule = {
+  mode: "percent",
+  enabled: true,
+  rateBps: 1_000n,
+  types: ["buy", "sell"],
+};
+
+/**
+ * The rule a nonce's template starts from.
+ *
+ * A wallet with a rule gets that rule back exactly, so an agent that edits one
+ * field (the rate, or `Enabled`) and signs leaves every other field as it was.
+ * Only a wallet with no rule gets the default.
+ */
+export function templateRule(current: Rule | undefined): Rule {
+  if (!current) return DEFAULT_TEMPLATE_RULE;
+  return current.mode === "percent"
+    ? { mode: "percent", enabled: current.enabled, rateBps: current.rateBps, types: [...current.types] }
+    : {
+        mode: "fixed",
+        enabled: current.enabled,
+        fixedUsdMicros: current.fixedUsdMicros,
+        types: [...current.types],
+      };
+}
+
 const LINE_PATTERN = /^([A-Za-z]+): (.+)$/;
 
 /**

@@ -2,7 +2,12 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { getAddress } from "viem";
 import { isSkip, type Skip } from "@staq/core";
-import { formatRuleMessage, parseRuleMessage } from "./message.ts";
+import {
+  DEFAULT_TEMPLATE_RULE,
+  formatRuleMessage,
+  parseRuleMessage,
+  templateRule,
+} from "./message.ts";
 
 const WALLET = getAddress("0x2222222222222222222222222222222222222222");
 const NONCE = "a".repeat(64);
@@ -124,4 +129,37 @@ test("a disabled rule parses, so users can always turn STAQ off", () => {
   assert.equal(isSkip(parsed), false);
   if (isSkip(parsed)) return;
   assert.equal(parsed.rule.enabled, false);
+});
+
+// ------------------------------------------------------------ nonce template
+
+
+test("the template keeps an existing rule's types, so a rate change cannot drop send", () => {
+  const current = {
+    mode: "percent" as const,
+    enabled: true,
+    rateBps: 1_000n,
+    types: ["buy", "sell", "send"] as const,
+  };
+  const template = formatRuleMessage({
+    wallet: WALLET,
+    rule: templateRule(current),
+    nonce: NONCE,
+    issuedAt: new Date("2026-11-17T00:00:00.000Z"),
+  });
+  assert.match(template, /^Types: buy,sell,send$/m);
+});
+
+test("the template keeps a paused rule paused and keeps its rate", () => {
+  const rule = templateRule({ mode: "percent", enabled: false, rateBps: 250n, types: ["send"] });
+  assert.deepEqual(rule, { mode: "percent", enabled: false, rateBps: 250n, types: ["send"] });
+});
+
+test("the template keeps a fixed-amount rule fixed", () => {
+  const rule = templateRule({ mode: "fixed", enabled: true, fixedUsdMicros: 500_000n, types: ["buy"] });
+  assert.deepEqual(rule, { mode: "fixed", enabled: true, fixedUsdMicros: 500_000n, types: ["buy"] });
+});
+
+test("a wallet with no rule gets the default template", () => {
+  assert.deepEqual(templateRule(undefined), DEFAULT_TEMPLATE_RULE);
 });

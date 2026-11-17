@@ -44,6 +44,12 @@ export interface ActionLog {
    */
   claim(actionId: Hex): Promise<boolean>;
   complete(actionId: Hex, txHash: Hash): Promise<void>;
+  /**
+   * Record that signing or broadcasting threw. Without this a failed attempt
+   * stays "claimed" forever: it keeps counting toward the daily cap and blocks
+   * a retry of the same action id, so one failure can wedge every later one.
+   */
+  fail(actionId: Hex): Promise<void>;
   /** Total USD micros signed for this reserve in the trailing 24 hours. */
   spentTodayUsdMicros(reserve: Address): Promise<bigint>;
 }
@@ -118,7 +124,14 @@ export class PolicyEnforcingSigner {
     const fresh = await this.deps.log.claim(actionId);
     if (!fresh) throw new DuplicateAction(actionId);
 
-    const txHash = await this.deps.inner.sendTransaction(request);
+    let txHash: Hash;
+    try {
+      txHash = await this.deps.inner.sendTransaction(request);
+    } catch (error) {
+      // Best effort: the original error is the one worth surfacing.
+      await this.deps.log.fail(actionId).catch(() => undefined);
+      throw error;
+    }
     await this.deps.log.complete(actionId, txHash);
 
     return { txHash, summary: verdict.summary };

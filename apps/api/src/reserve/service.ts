@@ -10,11 +10,14 @@ import {
 import { isSkip, planDeposit, skip, type Skip, type YieldTrigger } from "@staq/core";
 import { readPosition, vaultFor } from "@staq/morpho";
 import {
+  DuplicateAction,
   evaluatePolicy,
   PolicyEnforcingSigner,
+  PolicyViolation,
   type OperatorPolicy,
   type ReserveSigner,
 } from "@staq/reserve";
+import { describeError } from "../http/describeError.ts";
 import {
   computeActivationRef,
   hasCode,
@@ -302,6 +305,7 @@ export class ReserveService {
             valueUsdMicros: idleUsd,
           }),
         complete: async (actionId, txHash) => this.deps.repos.completeAction(actionId, txHash),
+        fail: async (actionId) => this.deps.repos.failAction(actionId),
         spentTodayUsdMicros: async (address) => this.deps.repos.spentTodayUsdMicros(address),
       },
     });
@@ -313,19 +317,32 @@ export class ReserveService {
       amount: plan.amount,
     });
 
-    return enforcing.send(
-      actionId,
-      {
-        to: reserve.reserveAddress,
-        data: encodeFunctionData({
-          abi: reserveAbi,
-          functionName: "investInVault",
-          args: [vault.address, plan.amount],
-        }),
-        value: 0n,
-      },
-      idleUsd
-    );
+    // The signer refuses by throwing. Those refusals are ordinary answers, not
+    // server faults, so they come back as typed skips instead of a bare 500.
+    try {
+      return await enforcing.send(
+        actionId,
+        {
+          to: reserve.reserveAddress,
+          data: encodeFunctionData({
+            abi: reserveAbi,
+            functionName: "investInVault",
+            args: [vault.address, plan.amount],
+          }),
+          value: 0n,
+        },
+        idleUsd
+      );
+    } catch (error) {
+      if (error instanceof PolicyViolation) return skip("policy_refused", error.violation);
+      if (error instanceof DuplicateAction) {
+        return skip("policy_refused", "this deposit was already signed; check its transaction");
+      }
+      // Signing or broadcasting failed. The cause is logged for the operator;
+      // the caller gets a stable reason with no provider details in it.
+      console.error("operator_send_failed", { actionId, error: describeError(error) });
+      return skip("operator_failed", "the operator could not send the deposit");
+    }
   }
 
   /**

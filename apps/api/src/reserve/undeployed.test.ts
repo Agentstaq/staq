@@ -153,3 +153,63 @@ test("activation is refused once the reserve is deployed", async () => {
   assert.ok(isSkip(result));
   assert.match(result.detail ?? "", /already deployed/);
 });
+
+test("activation works before any rule exists, using the hub's reserveOf", async () => {
+  // The skill deploys the reserve before the rule is signed. The database only
+  // records a reserve when a rule is stored, so activation must not need one.
+  const asked: string[] = [];
+  const service = new ReserveService({
+    adapter: {
+      chainId: 8453,
+      hub: "0x85329369F9be75d43878495Ff033EA16ba2fb55C",
+      client: { getCode: async () => "0x", readContract: async () => 0n },
+      reserveOf: async (wallet: string) => (asked.push(wallet), RESERVE),
+      balances: async () => new Map([[USDC, 200_000n]]),
+      oracleAt: () => ({ usdValueOf: async () => 200_000n }),
+    } as never,
+    repos: { findReserve: async () => undefined } as never,
+    signers: new ReadOnlySignerFactory(),
+    maxPerTxUsdMicros: 1_000_000_000n,
+    maxPerDayUsdMicros: 5_000_000_000n,
+    minGasBufferWei: 2_000_000_000_000_000n,
+    yieldTrigger: { kind: "threshold", minIdleUsdMicros: 100_000n },
+  });
+
+  const result = await service.prepareActivation({ wallet: WALLET, token: USDC });
+
+  assert.ok(!isSkip(result), `expected steps, got ${JSON.stringify(result)}`);
+  assert.equal(result.reserve, RESERVE);
+  assert.deepEqual(asked, [WALLET]);
+  assert.equal(result.steps.length, 2);
+});
+
+test("activation prefers the stored reserve and does not ask the hub", async () => {
+  let hubAsked = false;
+  const service = new ReserveService({
+    adapter: {
+      chainId: 8453,
+      hub: "0x85329369F9be75d43878495Ff033EA16ba2fb55C",
+      client: { getCode: async () => "0x", readContract: async () => 0n },
+      reserveOf: async () => ((hubAsked = true), RESERVE),
+      balances: async () => new Map([[USDC, 200_000n]]),
+      oracleAt: () => ({ usdValueOf: async () => 200_000n }),
+    } as never,
+    repos: {
+      findReserve: async () => ({
+        wallet: WALLET,
+        reserveAddress: RESERVE,
+        chainId: 8453,
+        custodyModel: "delegated" as const,
+      }),
+    } as never,
+    signers: new ReadOnlySignerFactory(),
+    maxPerTxUsdMicros: 1_000_000_000n,
+    maxPerDayUsdMicros: 5_000_000_000n,
+    minGasBufferWei: 2_000_000_000_000_000n,
+    yieldTrigger: { kind: "threshold", minIdleUsdMicros: 100_000n },
+  });
+
+  const result = await service.prepareActivation({ wallet: WALLET, token: USDC });
+  assert.ok(!isSkip(result));
+  assert.equal(hubAsked, false);
+});

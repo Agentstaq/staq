@@ -214,8 +214,18 @@ export class ReserveService {
     const hub = this.deps.adapter.hub;
     if (!hub) return skip("invalid_request", "no hub configured");
 
-    const reserve = await this.deps.repos.findReserve(input.wallet);
-    if (!reserve) return skip("no_rule", "no reserve registered");
+    // Activation must not depend on a rule. The skill deploys the reserve
+    // before the rule is signed, and the database only learns the reserve
+    // address when a rule is stored, so a database-only lookup refused every
+    // new user at setup. The hub answers `reserveOf` for any wallet, deployed
+    // or not, and it is the same address `allocate` will deploy to.
+    // A failed hub read throws, like the `hasCode` read below.
+    const known = await this.deps.repos.findReserve(input.wallet);
+    const reserve = {
+      reserveAddress: known
+        ? (known.reserveAddress as Address)
+        : await this.deps.adapter.reserveOf(input.wallet),
+    };
 
     if (await hasCode(this.deps.adapter.client, reserve.reserveAddress)) {
       return skip("dust", "this reserve is already deployed; nothing to activate");

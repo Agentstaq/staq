@@ -13,7 +13,7 @@ import { takeSave } from "./engine/save.ts";
 import { findPending } from "./engine/pending.ts";
 import { chainRecentTxs, type LogClient } from "./engine/history.ts";
 import { isSaveTransfer, type SaveReceipt } from "./engine/confirm.ts";
-import { vaultFor } from "@staq/morpho";
+import { readPosition, vaultFor, type VaultReadClient } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
 import type { ReserveService } from "./reserve/service.ts";
@@ -497,28 +497,53 @@ export function createApp(deps: AppDeps) {
     const reserve = await repos.findReserve(wallet);
     if (!reserve) return c.json(errorBody("not_found"), 404);
 
+    const reserveAddress = reserve.reserveAddress as Address;
     const [balances, quotes, saved] = await Promise.all([
-      adapter.balances(reserve.reserveAddress as Address),
+      adapter.balances(reserveAddress),
       repos.recentQuotes(wallet),
       repos.savedTotals(wallet),
     ]);
+
+    // What is actually in a vault, read from the vault itself. Balances above
+    // are what sits in the reserve, and money in the reserve is by definition
+    // not in a vault, so it is never reported as earning.
+    const deposited: { vault: Address; token: Address; shares: bigint; assets: bigint }[] = [];
+    for (const token of balances.keys()) {
+      const vault = vaultFor(token as Address);
+      if (isSkip(vault)) continue;
+      const position = await readPosition(
+        adapter.client as unknown as VaultReadClient,
+        vault.address,
+        reserveAddress
+      );
+      if (!isSkip(position) && position.shares > 0n) {
+        deposited.push({
+          vault: vault.address,
+          token: token as Address,
+          shares: position.shares,
+          assets: position.assets,
+        });
+      }
+    }
 
     return c.json(
       encode({
         wallet,
         reserve: reserve.reserveAddress,
         custodyModel: reserve.custodyModel,
-        // `earning` says whether this token has a pinned vault, so a user who
-        // asks can be told which of their savings are at work and which are
-        // idle. Only USDC has one today, and a save funded from any other
-        // asset sits in the reserve earning nothing. That is a fact worth
-        // volunteering when asked, not one to let someone discover from a
-        // balance that never moves.
+        // Idle balances in the reserve. `earning` used to mean "this token has
+        // a pinned vault", which agents read as "this money is earning" while
+        // it sat idle with no shares. It is now false for every idle balance,
+        // which is the truth; `canEarn` carries the old meaning (a deposit
+        // into a vault is possible), so an agent can offer to put it to work.
         balances: [...balances.entries()].map(([token, amount]) => ({
           token,
           amount,
-          earning: !isSkip(vaultFor(token as Address)),
+          earning: false,
+          canEarn: !isSkip(vaultFor(token as Address)),
         })),
+        // Money actually in a vault, valued by the vault's own previewRedeem.
+        deposited,
         // Saves whose own transfer was verified on chain, and nothing else. A
         // quote that allocated is a save STAQ asked for, not one that happened,
         // so the sum of quotes is never reported as savings.

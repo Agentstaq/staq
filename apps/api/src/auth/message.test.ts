@@ -163,3 +163,8 @@ test("the template keeps a fixed-amount rule fixed", () => {
 test("a wallet with no rule gets the default template", () => {
   assert.deepEqual(templateRule(undefined), DEFAULT_TEMPLATE_RULE);
 });
+
+test("the default template saves on buys, sells and sends", () => {
+  assert.deepEqual(DEFAULT_TEMPLATE_RULE.types, ["buy", "sell", "send"]);
+  assert.equal(DEFAULT_TEMPLATE_RULE.mode === "percent" && DEFAULT_TEMPLATE_RULE.rateBps, 1_000n);
+});

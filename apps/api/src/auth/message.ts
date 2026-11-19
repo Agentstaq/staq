@@ -36,12 +36,16 @@ export function formatRuleMessage(input: RuleMessage): string {
   return lines.join("\n");
 }
 
-/** The rule offered to a wallet that has never had one. */
+/**
+ * The rule offered to a wallet that has never had one: 10% of every buy, sell
+ * and send, which is what the skill offers. A default without "send" meant an
+ * agent that signed the template verbatim silently never saved on sends.
+ */
 export const DEFAULT_TEMPLATE_RULE: Rule = {
   mode: "percent",
   enabled: true,
   rateBps: 1_000n,
-  types: ["buy", "sell"],
+  types: ["buy", "sell", "send"],
 };
 
 /**

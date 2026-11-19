@@ -8,13 +8,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dynamic-labs-wallet/core": "^1.0.0",
-    "@dynamic-labs-wallet/node-evm": "^1.1.13",
+    "@dynamic-labs-wallet/core": "^1.1.55",
+    "@dynamic-labs-wallet/node-evm": "^1.1.55",
     "@staq/core": "workspace:*",
-    "viem": "^2.56.7"
+    "viem": "^2.57.13"
   },
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "^5.9.3"
   },
   "type": "module"
 }

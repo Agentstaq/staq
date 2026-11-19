@@ -1,0 +1,24 @@
+{
+  "name": "@staq/xbot",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/bot.mts",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --experimental-strip-types src/bot.mts",
+    "rehearse": "node --experimental-strip-types src/rehearsal.mts",
+    "try": "node --env-file-if-exists=.env --experimental-strip-types src/try.mts",
+    "test": "node --test --experimental-strip-types src/*.test.mts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "@staq/core": "workspace:*",
+    "playwright": "^1.64.1",
+    "postgres": "^3.4.9",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  }
+}

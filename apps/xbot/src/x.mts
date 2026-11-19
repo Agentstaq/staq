@@ -33,6 +33,17 @@ export interface Mention {
   text: string;
   author: Author;
   parent?: Parent;
+  /**
+   * "replied_to" or "quoted" when the mention answers or quotes a post, even
+   * one X did not return. A reply whose parent is missing is still a reply.
+   */
+  refKind?: string;
+  /**
+   * Whose post a reply answers, from the reply itself, so it is known even
+   * when X did not return the post. `username` is missing when X did not
+   * return that account either.
+   */
+  inReplyTo?: { id: string; username: string | undefined };
 }
 
 /** A long post's full text lives in note_tweet; `text` is cut at 280 characters. */
@@ -66,6 +77,10 @@ export function parseMentions(body: any): Mention[] {
         profileImageUrl: u.profile_image_url,
         verified: isVerified(u),
       },
+      ...(ref ? { refKind: ref.type } : {}),
+      ...(t.in_reply_to_user_id
+        ? { inReplyTo: { id: t.in_reply_to_user_id, username: users.get(t.in_reply_to_user_id)?.username } }
+        : {}),
       ...(p
         ? {
             parent: {
@@ -101,7 +116,21 @@ export class XError extends Error {
   }
 }
 
+const MENTION_FIELDS = {
+  expansions: "author_id,in_reply_to_user_id,referenced_tweets.id,referenced_tweets.id.author_id",
+  "tweet.fields": "author_id,created_at,in_reply_to_user_id,referenced_tweets,note_tweet",
+  "user.fields": "name,username,description,profile_image_url,verified,verified_type",
+};
+
 export function createX(creds: XCredentials, API: string = X_API) {
+  /**
+   * A paged read of mentions that was cut short, by a rate limit or by
+   * `maxPages`: what was read so far and where to carry on. The next read
+   * with the same `sinceId` picks it up, so a long backlog is read once, its
+   * oldest mentions included, instead of being started over or skipped.
+   */
+  let unfinished: { sinceId: string | undefined; next: string | undefined; got: Mention[] } | undefined;
+
   async function call(method: string, url: string, body?: { json: unknown } | { form: FormData }) {
     const headers: Record<string, string> = { authorization: authorizationHeader(method, url, creds) };
     let payload: string | FormData | undefined;
@@ -121,6 +150,15 @@ export function createX(creds: XCredentials, API: string = X_API) {
     return JSON.parse(text) as any;
   }
 
+  /** One page of mentions, newest first as X serves them, and the token for the next. */
+  async function mentionPage(userId: string, sinceId: string | undefined, token: string | undefined) {
+    const q = new URLSearchParams({ max_results: "100", ...MENTION_FIELDS });
+    if (sinceId) q.set("since_id", sinceId);
+    if (token) q.set("pagination_token", token);
+    const body = await call("GET", `${API}/users/${userId}/mentions?${q}`);
+    return { mentions: parseMentions(body), next: body.meta?.next_token as string | undefined };
+  }
+
   return {
     async me(): Promise<{ id: string; username: string }> {
       const { data } = await call("GET", `${API}/users/me`);
@@ -128,27 +166,44 @@ export function createX(creds: XCredentials, API: string = X_API) {
     },
 
     /**
-     * Mentions newer than `sinceId`, oldest first, so pass numbers follow the
-     * order people commented in. Follows pages up to `maxPages`.
+     * Every mention newer than `sinceId`, oldest first, so pass numbers follow
+     * the order people commented in.
+     *
+     * X pages newest first, so the oldest mentions are on the last page. A read
+     * is only handed back once it reaches that page: one cut short by a rate
+     * limit throws, and one longer than `maxPages` returns nothing yet, and in
+     * both cases the next call with the same `sinceId` carries on where it
+     * stopped. Handing back the newest pages early would move the cursor past
+     * the older ones for good.
      */
     async mentions(userId: string, sinceId: string | undefined, maxPages = 5): Promise<Mention[]> {
-      const out: Mention[] = [];
-      let next: string | undefined;
+      const resume = unfinished?.sinceId === sinceId ? unfinished : undefined;
+      unfinished = undefined;
+      const out: Mention[] = resume ? [...resume.got] : [];
+      let next = resume?.next;
       for (let page = 0; page < maxPages; page++) {
-        const q = new URLSearchParams({
-          max_results: "100",
-          expansions: "author_id,referenced_tweets.id,referenced_tweets.id.author_id",
-          "tweet.fields": "author_id,created_at,referenced_tweets,note_tweet",
-          "user.fields": "name,username,description,profile_image_url,verified,verified_type",
-        });
-        if (sinceId) q.set("since_id", sinceId);
-        if (next) q.set("pagination_token", next);
-        const body = await call("GET", `${API}/users/${userId}/mentions?${q}`);
-        out.push(...parseMentions(body));
-        next = body.meta?.next_token;
-        if (!next) break;
+        let read: { mentions: Mention[]; next: string | undefined };
+        try {
+          read = await mentionPage(userId, sinceId, next);
+        } catch (error) {
+          if (out.length > 0) unfinished = { sinceId, next, got: out };
+          throw error;
+        }
+        out.push(...read.mentions);
+        next = read.next;
+        if (!next) return out.sort(byId);
       }
-      return out.sort((a, b) => compareIds(a.id, b.id));
+      unfinished = { sinceId, next, got: out };
+      return [];
+    },
+
+    /**
+     * One page of the newest mentions, oldest first, for a first start that
+     * begins after them. Separate from `mentions`, so it never leaves a paged
+     * read unfinished.
+     */
+    async recentMentions(userId: string): Promise<Mention[]> {
+      return (await mentionPage(userId, undefined, undefined)).mentions.sort(byId);
     },
 
     async uploadImage(png: Buffer): Promise<string> {
@@ -169,6 +224,8 @@ export function createX(creds: XCredentials, API: string = X_API) {
 }
 
 export type X = ReturnType<typeof createX>;
+
+const byId = (a: Mention, b: Mention) => compareIds(a.id, b.id);
 
 /** Tweet IDs are decimal strings that grow over time. */
 export function compareIds(a: string, b: string): number {

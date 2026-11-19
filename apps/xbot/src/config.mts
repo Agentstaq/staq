@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { handleList } from "./filter.mts";
+import { X_API } from "./x.mts";
 
 /**
  * Configuration.
@@ -69,7 +70,7 @@ const envSchema = z.object({
   X_ACCESS_TOKEN: optionalString,
   X_ACCESS_SECRET: optionalString,
   /** Only for the rehearsal, which points the bot at a local stand-in for X. */
-  XBOT_X_API_BASE: z.string().url().default("https://api.x.com/2"),
+  XBOT_X_API_BASE: z.string().url().default(X_API),
 });
 
 export type Config = z.infer<typeof envSchema> & { x: XCredentials | undefined };

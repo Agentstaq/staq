@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDb, migrate } from "./db.mts";
+import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, migrate } from "./db.mts";
 import { handleMention } from "./handle.mts";
-import type { Mention, X } from "./x.mts";
+import { XError, type Mention, type X } from "./x.mts";
 import type { ReplyInput } from "./writer.mts";
 
 /**
@@ -125,24 +125,170 @@ test("the post being replied to reaches the writer, marked as STAQ's or not", { 
   }
 });
 
-test("a post that fails leaves the mention unseen, and the retry reuses the number", { skip: !url }, async () => {
+test("a post X refuses leaves the mention unseen, and the retry reuses the number", { skip: !url }, async () => {
   const { db, outDir, rendered, deps } = await setup();
   let fail = true;
   const x = {
     uploadImage: async () => "m",
     reply: async () => {
-      if (fail) throw new Error("X is down");
+      if (fail) throw new XError(403, "You are not allowed to create a Tweet with duplicate content.");
       return "r";
     },
   } as unknown as X;
   try {
-    await assert.rejects(handleMention({ ...deps, x }, mention("300", "dave")), /X is down/);
+    await assert.rejects(handleMention({ ...deps, x }, mention("300", "dave")), /X API 403/);
     assert.equal((await db`SELECT 1 FROM seen_tweets WHERE tweet_id = '300'`).length, 0);
+    assert.equal((await db`SELECT status FROM passes WHERE handle = 'dave'`)[0]!.status, "rendered");
     fail = false;
     assert.equal(await handleMention({ ...deps, x }, mention("300", "dave")), "posted");
     assert.deepEqual(rendered, [21, 21]);
   } finally {
     await db.end();
     await rm(outDir, { recursive: true });
+  }
+});
+
+for (const [why, failure] of [
+  ["the connection dropped before X answered", new TypeError("fetch failed")],
+  ["X answered 503, which it can do for a reply it created", new XError(503, "Service Unavailable")],
+  ["X answered 408, which it can do for a reply it created", new XError(408, "Request Timeout")],
+] as const) {
+  test(`a reply that may have gone out is never posted again: ${why}`, { skip: !url }, async () => {
+    const { db, outDir, deps } = await setup();
+    let calls = 0;
+    const x = {
+      uploadImage: async () => "m",
+      reply: async () => {
+        calls += 1;
+        throw failure;
+      },
+    } as unknown as X;
+    try {
+      await assert.rejects(handleMention({ ...deps, x }, mention("310", "nina")));
+      assert.equal((await db`SELECT status FROM passes WHERE handle = 'nina'`)[0]!.status, "posting");
+      assert.equal(await handleMention({ ...deps, x }, mention("310", "nina")), "post-uncertain");
+      assert.equal(calls, 1);
+      assert.equal((await db`SELECT 1 FROM seen_tweets WHERE tweet_id = '310'`).length, 1);
+    } finally {
+      await db.end();
+      await rm(outDir, { recursive: true });
+    }
+  });
+}
+
+test("two bots handling the same comment at once post one reply between them", { skip: !url }, async () => {
+  const { db, outDir, deps } = await setup();
+  let replies = 0;
+  const x = {
+    uploadImage: async () => "m",
+    reply: async () => {
+      replies += 1;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return `r${replies}`;
+    },
+  } as unknown as X;
+  try {
+    const outcomes = await Promise.all([
+      handleMention({ ...deps, x }, mention("330", "sam")),
+      handleMention({ ...deps, x }, mention("330", "sam")),
+    ]);
+    assert.equal(replies, 1);
+    assert.deepEqual(outcomes.sort(), ["post-uncertain", "posted"]);
+    assert.equal((await db`SELECT status FROM passes WHERE handle = 'sam'`)[0]!.status, "posted");
+  } finally {
+    await db.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
+test("giving up on a mention never clears the guard against a second reply", { skip: !url }, async () => {
+  const { db, outDir, deps } = await setup();
+  try {
+    await handleMention({ ...deps, x: undefined }, mention("320", "olive"));
+    await handleMention({ ...deps, x: undefined }, mention("321", "paul"));
+    await handleMention({ ...deps, x: undefined }, mention("322", "rita"));
+    await db`UPDATE passes SET status = 'posting' WHERE handle = 'paul'`;
+    await db`UPDATE passes SET status = 'posted' WHERE handle = 'rita'`;
+    for (const who of ["uolive", "upaul", "urita"]) await giveUp(db, who);
+    const rows = await db`SELECT handle, status FROM passes ORDER BY pass_no`;
+    assert.deepEqual(rows.map((r) => [r.handle, r.status]), [["olive", "failed"], ["paul", "posting"], ["rita", "posted"]]);
+  } finally {
+    await db.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
+test("a dry run numbers and remembers apart from the live tables", { skip: !url }, async () => {
+  const { db: live, outDir, rendered, deps } = await setup();
+  await live`DROP SCHEMA IF EXISTS ${live(DRY_RUN_SCHEMA)} CASCADE`;
+  const dry = createDb(url!, { schema: DRY_RUN_SCHEMA });
+  try {
+    await migrate(dry, DRY_RUN_SCHEMA);
+    await migrate(dry, DRY_RUN_SCHEMA); // runs twice without error
+    await handleMention({ ...deps, db: dry, x: undefined }, mention("600", "olga"));
+    await handleMention({ ...deps, db: dry, x: undefined }, mention("601", "pete"));
+    assert.deepEqual(rendered, [21, 22]);
+    assert.equal((await live`SELECT count(*)::int AS n FROM passes`)[0]!.n, 0);
+    assert.equal((await live`SELECT count(*)::int AS n FROM seen_tweets`)[0]!.n, 0);
+
+    // Going live, numbering starts at 21 as if the dry run never happened.
+    await handleMention({ ...deps, x: undefined }, mention("700", "quinn"));
+    assert.deepEqual(rendered, [21, 22, 21]);
+  } finally {
+    await live`DROP SCHEMA IF EXISTS ${live(DRY_RUN_SCHEMA)} CASCADE`;
+    await dry.end();
+    await live.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
+test("only one bot holds the lock; the next waits until it is released", { skip: !url }, async () => {
+  const a = createDb(url!);
+  const b = createDb(url!);
+  const stop = new AbortController();
+  try {
+    const lockA = await holdLock(a, "live", stop.signal, () => {});
+    assert.equal(await lockA.held(), true);
+    let waits = 0;
+    let bHasIt = false;
+    const gotB = holdLock(b, "live", stop.signal, () => (waits += 1)).then((lock) => ((bHasIt = true), lock));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(bHasIt, false);
+    await lockA.release();
+    const lockB = await gotB;
+    assert.equal(bHasIt, true);
+    assert.equal(waits, 1, "the wait is reported once, not on every retry");
+    await lockB.release();
+
+    // A dry run and the live bot do not block each other.
+    const live = await holdLock(a, "live", stop.signal, () => assert.fail("live waited"));
+    const dry = await holdLock(b, DRY_RUN_SCHEMA, stop.signal, () => assert.fail("dry run waited"));
+    await dry.release();
+
+    // A stop while waiting ends the wait instead of hanging.
+    const waiting = holdLock(b, "live", stop.signal, () => {});
+    stop.abort();
+    await assert.rejects(waiting, { name: "AbortError" });
+    await live.release();
+  } finally {
+    await a.end();
+    await b.end();
+  }
+});
+
+test("a lock whose connection is gone is reported as no longer held", { skip: !url }, async () => {
+  const db = createDb(url!);
+  const other = createDb(url!);
+  try {
+    const lock = await holdLock(db, "live", new AbortController().signal, () => {});
+    // Postgres ends the lock's session, as a dropped connection would.
+    await other`
+      SELECT pg_terminate_backend(pid) FROM pg_locks
+      WHERE locktype = 'advisory' AND objid = (hashtext('staq-xbot:live')::bigint & 4294967295)::oid`;
+    assert.equal(await lock.held(), false);
+    await lock.release();
+  } finally {
+    await db.end();
+    await other.end();
   }
 });

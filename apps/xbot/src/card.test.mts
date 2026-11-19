@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
+import type { Browser } from "playwright";
+import { avatarSrc, createRenderer, noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
 import { compareIds, isVerified, largeAvatar, parseMentions } from "./x.mts";
 
 test("the save rule comes from the comment, else 10", () => {
@@ -93,7 +94,73 @@ test("mentions carry the post they reply to or quote, from the same response", (
   assert.equal(b!.author.verified, true);
   assert.equal(c!.text, "@staqxyz the whole long thing");
   assert.equal(c!.parent, undefined);
+  assert.equal(c!.refKind, undefined);
   assert.equal(d!.parent, undefined, "a parent X did not return is left out");
+  assert.equal(d!.refKind, "replied_to", "but the mention is still known to be a reply");
+});
+
+/** A stand-in for Playwright's Browser: enough for createRenderer and render.js. */
+function fakeBrowser(page: { goto?: () => Promise<void> } = {}) {
+  const listeners: (() => void)[] = [];
+  const contexts: { closed: boolean; close(): Promise<void> }[] = [];
+  return {
+    contexts: () => contexts.filter((c) => !c.closed),
+    on: (event: string, fn: () => void) => (event === "disconnected" && listeners.push(fn), undefined),
+    crash: () => listeners.forEach((fn) => fn()),
+    close: async () => {},
+    newPage: async () => {
+      const context = { closed: false, close: async () => void (context.closed = true) };
+      contexts.push(context);
+      return {
+        goto: page.goto ?? (async () => {}),
+        evaluate: async () => {},
+        waitForFunction: async () => {},
+        screenshot: async () => Buffer.from("png"),
+        close: async () => context.close(),
+      };
+    },
+  };
+}
+
+const card = { pfpUrl: "", name: "n", handle: "h", passNo: 21, saveRule: 10, since: "NOV '26", noteHtml: "", verified: false };
+
+test("a browser that crashes is replaced on the next card", async () => {
+  const browsers = [fakeBrowser(), fakeBrowser()];
+  let launches = 0;
+  const renderer = createRenderer(async () => browsers[launches++] as unknown as Browser);
+  await renderer.render(card);
+  await renderer.render(card);
+  assert.equal(launches, 1, "one browser is kept between cards");
+  browsers[0]!.crash();
+  await renderer.render(card);
+  assert.equal(launches, 2);
+});
+
+test("a browser that fails to start is tried again on the next card", async () => {
+  let launches = 0;
+  const renderer = createRenderer(async () => {
+    launches += 1;
+    if (launches === 1) throw new Error("no chromium");
+    return fakeBrowser() as unknown as Browser;
+  });
+  await assert.rejects(renderer.render(card), /no chromium/);
+  assert.equal((await renderer.render(card)).toString(), "png");
+  assert.equal(launches, 2);
+});
+
+test("closing a renderer whose browser never started does not throw", async () => {
+  const renderer = createRenderer(async () => Promise.reject(new Error("no chromium")));
+  const failed = renderer.render(card);
+  await renderer.close();
+  await assert.rejects(failed, /no chromium/);
+});
+
+test("a card that fails to render does not leave its page open", async () => {
+  const browser = fakeBrowser({ goto: async () => Promise.reject(new Error("timed out")) });
+  const renderer = createRenderer(async () => browser as unknown as Browser);
+  await assert.rejects(renderer.render(card), /timed out/);
+  await assert.rejects(renderer.render(card), /timed out/);
+  assert.equal(browser.contexts().length, 0);
 });
 
 test("profile pictures are fetched at 400x400", () => {

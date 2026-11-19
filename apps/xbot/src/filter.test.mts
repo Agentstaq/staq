@@ -74,3 +74,20 @@ test("handle lists accept @, commas, spaces and any case", () => {
   assert.deepEqual([...handleList(" @BankrBot,aero_agent  foo ")], ["bankrbot", "aero_agent", "foo"]);
   assert.deepEqual([...handleList("")], []);
 });
+
+test("a reply whose parent X did not return is still a reply, and its own words decide", () => {
+  const orphan = (text: string): Mention => ({ ...mention("someone", text), refKind: "replied_to" });
+  assert.deepEqual(shouldAnswer(orphan("@listmaker @agentSTAQ thanks for the list!"), audience), { answer: false, reason: "only-tagged" });
+  assert.ok(answers(orphan("@listmaker @agentSTAQ how do I turn STAQ on?")));
+  // A quote of a post X did not return is still a post of its own.
+  assert.ok(answers({ ...mention("someone", "@agentSTAQ look"), refKind: "quoted" }));
+});
+
+test("a reply to the bot's own post that X did not return is answered, from whose post it replies to", () => {
+  const toBot: Mention = { ...mention("fan", "@agentSTAQ gm, in"), refKind: "replied_to", inReplyTo: { id: "b1", username: undefined } };
+  assert.ok(answers(toBot));
+  const toTeam: Mention = { ...mention("fan", "@BasedKabeer @agentSTAQ in"), refKind: "replied_to", inReplyTo: { id: "u9", username: "BasedKabeer" } };
+  assert.ok(answers(toTeam));
+  const toStranger: Mention = { ...mention("fan", "@stranger @agentSTAQ nice"), refKind: "replied_to", inReplyTo: { id: "u8", username: "stranger" } };
+  assert.deepEqual(shouldAnswer(toStranger, audience), { answer: false, reason: "only-tagged" });
+});

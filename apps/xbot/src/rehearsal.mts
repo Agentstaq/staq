@@ -56,6 +56,10 @@ const claudeCalls: Array<{ comment: string; ok: string[]; parent: string }> = []
 const problems: string[] = [];
 let badSignatures = 0;
 let failNextPostFor: string | undefined;
+let refusedPosts = 0;
+/** When a rate limit on reading mentions lifts, and whether the bot read again before then. */
+let mentionsLimitedUntil: number | undefined;
+let mentionsReadEarly = false;
 let rateLimitNextMentions = false;
 const claudeSeen = new Map<string, number>();
 
@@ -129,9 +133,12 @@ const server = createServer(async (req, res) => {
     checkSignature(req, base);
     if (req.method === "GET" && url.pathname === "/2/users/me") return json(res, 200, { data: { id: BOT_ID, username: "staqxyz" } });
     if (req.method === "GET" && url.pathname === `/2/users/${BOT_ID}/mentions`) {
+      if (mentionsLimitedUntil !== undefined && Date.now() < mentionsLimitedUntil) mentionsReadEarly = true;
       if (rateLimitNextMentions) {
         rateLimitNextMentions = false;
-        return json(res, 429, { title: "Too Many Requests" }, { "x-rate-limit-reset": String(Math.floor(Date.now() / 1000) + 3) });
+        const reset = Math.floor(Date.now() / 1000) + 3;
+        mentionsLimitedUntil = reset * 1000;
+        return json(res, 429, { title: "Too Many Requests" }, { "x-rate-limit-reset": String(reset) });
       }
       const since = url.searchParams.get("since_id");
       const max = Number(url.searchParams.get("max_results") ?? 100);
@@ -168,7 +175,10 @@ const server = createServer(async (req, res) => {
       const b = JSON.parse((await body(req)).toString());
       if (failNextPostFor && b.reply?.in_reply_to_tweet_id === failNextPostFor) {
         failNextPostFor = undefined;
-        return json(res, 503, { title: "Service Unavailable" });
+        refusedPosts += 1;
+        // A refusal, so nothing was posted and the bot may try again. (A 5xx
+        // would not be retried: X can send one for a reply it did create.)
+        return json(res, 429, { title: "Too Many Requests" }, { "x-rate-limit-reset": String(Math.floor(Date.now() / 1000) + 3) });
       }
       posts.push({ text: b.text, inReplyTo: b.reply?.in_reply_to_tweet_id, mediaIds: b.media?.media_ids ?? [] });
       return json(res, 201, { data: { id: `r${posts.length}`, text: b.text } });
@@ -288,7 +298,7 @@ const wave1 = [
   tweet("grace", "this one, tagging you", { pfp: `${BASE}/pfp/missing_normal.jpg` }, { type: "quoted", id: thirdParty.id }),
   tweet("heidi", "save 100% of my bags"),
 ];
-failNextPostFor = wave1[1]!.id; // X fails bob's reply once
+failNextPostFor = wave1[1]!.id; // X refuses bob's reply once
 rateLimitNextMentions = true; // and the next mentions read is rate limited
 await waitFor("all eight replies", () => wave1.every((t) => posts.some((p) => p.inReplyTo === t.id)), 180);
 
@@ -365,8 +375,8 @@ check(
 check("AI phrasing twice in a row fell back to a vetted example", noteFor("dave")?.writer === "example" && /AI/.test(noteFor("dave")?.note ?? ""));
 check("a refusal fell back to a vetted example", noteFor("erin")?.writer === "example");
 check("a Claude API failure fell back to a vetted example", noteFor("frank")?.writer === "example" && /500/.test(noteFor("frank")?.note ?? ""));
-check("X failing a post once was retried on the next poll", events.some((e) => e.event === "failed" && /503/.test(e.error)) && posts.filter((p) => p.inReplyTo === wave1[1]!.id).length === 1);
-check("a rate limit was waited out, not hammered", events.some((e) => e.event === "rate-limited"));
+check("X refusing a post once was waited out and posted once", refusedPosts === 1 && posts.filter((p) => p.inReplyTo === wave1[1]!.id).length === 1);
+check("a rate limit on reading mentions was waited out, not hammered", mentionsLimitedUntil !== undefined && !mentionsReadEarly);
 check("nothing in the stand-ins went wrong", problems.length === 0, problems.join("; "));
 
 for (const [i, png] of uploads.entries()) await writeFile(join(OUT, `upload-${String(i + 1).padStart(2, "0")}.png`), png);

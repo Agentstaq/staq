@@ -27,6 +27,26 @@ An account is answered once. A mention is marked seen only after it is fully
 handled, so a crash retries it; a mention that fails three times is skipped so
 it cannot block the rest.
 
+The reply itself is never sent twice. Just before it goes out, the pass is
+claimed by moving it from `rendered` to `posting` in one statement, so only one
+bot can ever post it. If X refuses the reply (a 4xx other than 408, rate limits
+included), nothing was posted and it is retried. Anything else may have posted:
+a 5xx or 408, which X can send for a reply it did create, a dropped connection,
+or an answer that could not be recorded. Then the pass stays `posting`, the bot
+logs `post-uncertain` and moves on, and giving up on the mention leaves it that
+way. Check those by hand with
+`SELECT handle, source_tweet FROM passes WHERE status = 'posting'`.
+
+Only one bot runs at a time. Each one holds a Postgres advisory lock (one for
+the live tables, another for a dry run's), so during a redeploy the new bot
+logs `waiting-for-lock` until the old one has stopped. A bot that finds its
+lock gone, because its connection dropped, logs `lock-lost` and exits so its
+restart waits its turn.
+
+Mentions are read up to five pages (500) per poll. A longer backlog is carried
+over to the next poll and handed on whole, oldest first, so no commenter is
+skipped; a rate limit part way keeps the pages already read.
+
 ## Running it
 
 ```sh
@@ -52,6 +72,19 @@ pnpm --filter @staq/xbot start
 
 It starts as a **dry run**: it reads real mentions but writes each card and
 reply to `out/` instead of posting. Set `XBOT_DRY_RUN=false` to post.
+
+A dry run keeps its passes and seen tweets in their own schema,
+`xbot_dry_run`, apart from the live tables, so it never uses up a real pass
+number. Going live therefore starts at #21 and, like any first start, from the
+newest mention: comments made during the dry run are not answered, unless
+`XBOT_BACKFILL=true` is set for that first live start, which answers every
+mention X still returns. To start a dry run over, `DROP SCHEMA xbot_dry_run
+CASCADE`.
+
+Dry runs of earlier versions of the bot wrote to the live tables. If one ran
+against the database the live bot will use, clear those tables before going
+live, or its passes and seen tweets carry over:
+`TRUNCATE passes, seen_tweets; ALTER SEQUENCE pass_seq RESTART WITH 21;`
 
 ## Settings
 

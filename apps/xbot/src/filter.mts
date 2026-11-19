@@ -37,9 +37,16 @@ export function shouldAnswer(m: Mention, a: Audience): Verdict {
   // The team's passes are 1-20, handed out by hand.
   if (a.home.has(author)) return { answer: false, reason: "team" };
 
+  // A reply whose parent X did not return (deleted, protected) is still a
+  // reply. Whose post it answers comes from the reply itself; when even that
+  // is unknown, its own words decide.
   const p = m.parent;
-  if (!p || p.kind !== "replied_to") return { answer: true };
-  if (p.authorId === a.bot.id || a.home.has(p.authorUsername.toLowerCase())) return { answer: true };
+  if ((p?.kind ?? m.refKind) !== "replied_to") return { answer: true };
+  const parentId = p?.authorId ?? m.inReplyTo?.id;
+  const parentHandle = p?.authorUsername ?? m.inReplyTo?.username;
+  if (parentId === a.bot.id || (parentHandle !== undefined && a.home.has(parentHandle.toLowerCase()))) {
+    return { answer: true };
+  }
 
   const names = new RegExp(`\\b(?:${escape(a.bot.username)}|staq|reserve)\\b`, "i");
   return names.test(ownWords(m.text)) ? { answer: true } : { answer: false, reason: "only-tagged" };

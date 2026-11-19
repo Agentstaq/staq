@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import Anthropic from "@anthropic-ai/sdk";
 import { describeConfig, loadConfig } from "./config.mts";
-import { createDb, isSeen, markSeen, migrate, newestSeen, setStatus } from "./db.mts";
+import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, isSeen, markSeen, migrate, newestSeen, type Lock } from "./db.mts";
 import { createRenderer } from "./card.mts";
 import { createWriter, loadExamples, loadPrompt } from "./writer.mts";
 import { createX, RateLimited } from "./x.mts";
@@ -26,8 +26,34 @@ async function main() {
   log({ event: "start", ...describeConfig(config) });
   if (!config.x) throw new Error("the bot reads mentions from X, so the four X credentials are needed even for a dry run; use `pnpm try` to test without them");
 
-  const db = createDb(config.XBOT_DATABASE_URL);
-  await migrate(db);
+  const stopped = new AbortController();
+  const stopping = () => stopped.signal.aborted;
+  const stop = () => {
+    if (stopping()) return;
+    stopped.abort();
+    log({ event: "stopping" });
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+
+  // A dry run keeps its own passes and seen tweets, apart from the live ones.
+  const schema = config.XBOT_DRY_RUN ? DRY_RUN_SCHEMA : undefined;
+  const db = createDb(config.XBOT_DATABASE_URL, schema ? { schema } : {});
+
+  // The lock comes before the tables, so two bots starting together never
+  // both try to create them.
+  let lock: Lock;
+  try {
+    lock = await holdLock(db, schema ?? "live", stopped.signal, () =>
+      log({ event: "waiting-for-lock", detail: "another bot is running with these tables" })
+    );
+  } catch (error) {
+    await db.end();
+    if (stopping()) return log({ event: "stopped" });
+    throw error;
+  }
+  await migrate(db, schema);
+  log({ event: "database", tables: schema ?? "live" });
 
   const x = createX(config.x, config.XBOT_X_API_BASE);
   const bot = await x.me();
@@ -42,23 +68,26 @@ async function main() {
   const renderer = createRenderer();
   const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, outDir: config.XBOT_OUT_DIR, log, bot };
   const audience = { bot, home: config.XBOT_HOME_ACCOUNTS, skip: config.XBOT_SKIP_ACCOUNTS };
-
-  let stopping = false;
-  const stop = () => {
-    stopping = true;
-    log({ event: "stopping" });
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  // Sleeps end early on SIGTERM, so a redeploy is not held up by a poll interval.
+  const pause = (ms: number) => sleep(ms, undefined, { signal: stopped.signal }).catch(() => {});
 
   const attempts = new Map<string, number>();
+  let exitCode = 0;
 
-  while (!stopping) {
+  while (!stopping()) {
     try {
+      // A check that cannot run (the database is down) throws, and is retried
+      // next poll like any other poll error. Only a lock known to be gone ends
+      // the bot: another may be answering by now, so the restart waits its turn.
+      if (!(await lock.held())) {
+        log({ event: "lock-lost" });
+        exitCode = 1;
+        break;
+      }
       let since = await newestSeen(db);
       if (!since && !config.XBOT_BACKFILL) {
         // First start: begin after the newest mention instead of answering history.
-        const waiting = await x.mentions(me, undefined, 1);
+        const waiting = await x.recentMentions(me);
         const newest = waiting.at(-1);
         if (newest) {
           await markSeen(db, newest.id);
@@ -69,7 +98,7 @@ async function main() {
 
       const mentions = since === undefined && !config.XBOT_BACKFILL ? [] : await x.mentions(me, since);
       for (const m of mentions) {
-        if (stopping) break;
+        if (stopping()) break;
         if (m.author.id === me || (await isSeen(db, m.id))) continue;
         const verdict = shouldAnswer(m, audience);
         if (!verdict.answer) {
@@ -87,7 +116,7 @@ async function main() {
           attempts.set(m.id, n);
           log({ event: "failed", tweet: m.id, attempt: n, error: (error as Error).message });
           if (n >= MAX_ATTEMPTS) {
-            await setStatus(db, m.author.id, "failed");
+            await giveUp(db, m.author.id);
             await markSeen(db, m.id);
             attempts.delete(m.id);
             log({ event: "gave-up", tweet: m.id });
@@ -100,17 +129,19 @@ async function main() {
       if (error instanceof RateLimited) {
         const wait = Math.max(error.resetAt.getTime() - Date.now(), 0) + 5_000;
         log({ event: "rate-limited", resumeAt: error.resetAt.toISOString() });
-        await sleep(wait).catch(() => {});
+        await pause(wait);
         continue;
       }
       log({ event: "poll-error", error: (error as Error).message });
     }
-    if (!stopping) await sleep(config.XBOT_POLL_SECONDS * 1000);
+    if (!stopping()) await pause(config.XBOT_POLL_SECONDS * 1000);
   }
 
   await renderer.close();
+  await lock.release();
   await db.end();
   log({ event: "stopped" });
+  process.exitCode = exitCode;
 }
 
 main().catch((error) => {

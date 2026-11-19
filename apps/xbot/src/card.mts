@@ -80,16 +80,45 @@ export async function avatarSrc(url: string | undefined, fetchImpl: typeof fetch
   return `data:image/jpeg;base64,${(await readFile(DEFAULT_AVATAR)).toString("base64")}`;
 }
 
-/** One browser for the life of the process; a page per card. */
-export function createRenderer() {
+/**
+ * One browser, kept between cards; a page per card.
+ *
+ * A browser that crashes, or fails to start, is replaced on the next card
+ * rather than kept: holding on to a dead one would fail every card after it
+ * until the process restarts.
+ */
+export function createRenderer(launch: () => Promise<Browser> = () => chromium.launch()) {
   let browser: Promise<Browser> | undefined;
+  const start = () => {
+    const launching = launch().then((b) => {
+      b.on("disconnected", () => {
+        if (browser === launching) browser = undefined;
+      });
+      return b;
+    });
+    launching.catch(() => {
+      if (browser === launching) browser = undefined;
+    });
+    return launching;
+  };
   return {
     async render(data: CardData, outPath?: string): Promise<Buffer> {
-      browser ??= chromium.launch();
-      return renderCard(await browser, data, outPath);
+      browser ??= start();
+      const b = await browser;
+      try {
+        return await renderCard(b, data, outPath);
+      } catch (error) {
+        // The handoff's renderCard leaves its page open when it throws. Cards
+        // render one at a time, so whatever is still open belongs to this one.
+        await Promise.all(b.contexts().map((context) => context.close().catch(() => {})));
+        throw error;
+      }
     },
     async close() {
-      if (browser) await (await browser).close();
+      const open = browser;
+      browser = undefined;
+      // A browser that never started has nothing to close; shutdown goes on.
+      if (open) await open.then((b) => b.close()).catch(() => {});
     },
   };
 }

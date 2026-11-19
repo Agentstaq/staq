@@ -13,7 +13,10 @@ import {NotOwner, NotAuthorized} from "../src/Errors.sol";
 
 contract MockToken is ERC20 {
     constructor() ERC20("Mock USD", "mUSD") {}
-    function mint(address to, uint256 amount) external { _mint(to, amount); }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
 }
 
 contract MockVault is ERC4626 {
@@ -45,9 +48,7 @@ contract StaqFeeV2Test is Test {
         feeConfig = new StaqFeeConfig(FEE_BPS, feeWallet);
         impl = new StaqReserveV2(operator, registry, feeConfig);
 
-        reserve = StaqReserveV2(
-            payable(Clones.cloneWithImmutableArgs(address(impl), abi.encode(user)))
-        );
+        reserve = StaqReserveV2(payable(Clones.cloneWithImmutableArgs(address(impl), abi.encode(user))));
     }
 
     /// Put `amount` into the reserve and then into the vault.
@@ -75,9 +76,7 @@ contract StaqFeeV2Test is Test {
         // two under the notional 100e18. The fee is charged on what was
         // actually realised, never on a figure the vault did not pay out.
         assertApproxEqAbs(token.balanceOf(feeWallet), 10e18, 2, "fee is 10% of the realised gain");
-        assertApproxEqAbs(
-            token.balanceOf(address(reserve)), 1_090e18, 2, "user keeps principal plus 90% of gain"
-        );
+        assertApproxEqAbs(token.balanceOf(address(reserve)), 1_090e18, 2, "user keeps principal plus 90% of gain");
     }
 
     function test_NoFeeWithoutYield() public {

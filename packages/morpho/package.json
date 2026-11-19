@@ -8,7 +8,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@morpho-org/morpho-sdk": "^5.13.0",
     "@staq/core": "workspace:*",
     "viem": "^2.57.13"
   },

@@ -22,8 +22,14 @@ import {NotAuthorized, NotOwner, ZeroAmount} from "../src/Errors.sol";
 
 contract MockUsdc is ERC20 {
     constructor() ERC20("Mock USDC", "mUSDC") {}
-    function decimals() public pure override returns (uint8) { return 6; }
-    function mint(address to, uint256 amount) external { _mint(to, amount); }
+
+    function decimals() public pure override returns (uint8) {
+        return 6;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
 }
 
 contract StaqAutoSaveTest is Test {
@@ -128,7 +134,9 @@ contract StaqAutoSaveTest is Test {
         vm.prank(user);
         usdc.approve(address(autoSave), 1_000e6);
 
-        for (uint256 i; i < 5; ++i) _save(PER_SAVE, keccak256(abi.encode(i)));
+        for (uint256 i; i < 5; ++i) {
+            _save(PER_SAVE, keccak256(abi.encode(i)));
+        }
         assertEq(autoSave.remainingToday(user), 0);
 
         vm.prank(operator);
@@ -159,9 +167,7 @@ contract StaqAutoSaveTest is Test {
 
         vm.prank(operator);
         vm.expectRevert(
-            abi.encodeWithSelector(
-                IERC20Errors.ERC20InsufficientAllowance.selector, address(autoSave), 1e6, 2e6
-            )
+            abi.encodeWithSelector(IERC20Errors.ERC20InsufficientAllowance.selector, address(autoSave), 1e6, 2e6)
         );
         autoSave.save(user, 2e6, keccak256("b"));
     }

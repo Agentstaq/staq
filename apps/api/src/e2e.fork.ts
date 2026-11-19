@@ -188,10 +188,19 @@ async function main() {
   const balance = await adapter.balances(ACCOUNT.address);
   check("test wallet funded with USDC", (balance.get(USDC) ?? 0n) >= parseUnits("500", 6), balance.get(USDC));
 
-  // The user's own trade: send $200 of USDC to someone.
+  // Every send waits for its receipt before the test reads the chain: anvil can
+  // answer a send before the block holding it is mined, and a read in between
+  // sees the state from before the transaction.
   const userClient = createWalletClient({ account: ACCOUNT, chain: base, transport: http(RPC) });
+  const sendAndWait = async (request: { to: Address; data: `0x${string}` }) => {
+    const hash = await userClient.sendTransaction(request);
+    await adapter.client.waitForTransactionReceipt({ hash });
+    return hash;
+  };
+
+  // The user's own trade: send $200 of USDC to someone.
   const send200 = () =>
-    userClient.sendTransaction({
+    sendAndWait({
       to: USDC,
       data: encodeFunctionData({
         abi: erc20Abi,
@@ -226,7 +235,7 @@ async function main() {
     steps?.[1]
   );
   for (const step of steps ?? []) {
-    await userClient.sendTransaction({ to: step.to as Address, data: step.data as `0x${string}` });
+    await sendAndWait({ to: step.to as Address, data: step.data as `0x${string}` });
   }
   const code = (await rpc("eth_getCode", [reserve, "latest"])) as { result: string };
   check("the reserve now has code", code.result.length > 2);
@@ -310,7 +319,7 @@ async function main() {
   }
 
   const before = await adapter.balances(reserve as Address);
-  const saveTx = await userClient.sendTransaction({
+  const saveTx = await sendAndWait({
     to: USDC,
     data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [reserve as Address, parseUnits("20", 6)] }),
   });

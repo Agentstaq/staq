@@ -84,7 +84,7 @@ function claudeReply(comment: string, user: string): { status: number; body: unk
   const msg = (text: string, stop = "end_turn") => ({
     status: 200,
     body: {
-      id: `msg_${n}`, type: "message", role: "assistant", model: "claude-opus-5-5",
+      id: `msg_${n}`, type: "message", role: "assistant", model: "claude-sonnet-5-5",
       content: text ? [{ type: "text", text }] : [], stop_reason: stop, stop_sequence: null,
       usage: { input_tokens: 900, output_tokens: 20 },
     },
@@ -112,7 +112,7 @@ const server = createServer(async (req, res) => {
       const user = String(b.messages?.[0]?.content ?? "");
       const comment = /\n<comment>([\s\S]*?)<\/comment>\n<display_name>/.exec(user)?.[1] ?? "";
       const ok = [
-        b.model === "claude-opus-5-5" ? "" : `model ${b.model}`,
+        b.model === "claude-sonnet-5-5" ? "" : `model ${b.model}`,
         b.output_config?.effort === "low" ? "" : "effort",
         b.fallbacks === "default" ? "" : "fallbacks",
         beta.includes("server-side-fallback-2026-07-01") ? "" : "beta header",

@@ -66,8 +66,8 @@ When a user asks you to save and has no rule yet:
 4. **If they gave a number, use it.** "Save 5%" or "$1 a trade" replaces the
    default rate; "$25 budget" replaces the default budget. Do not ask about
    trade types as well. Above 25% still takes the second confirmation. A budget
-   is $10, $25 or $50 unless the user names another figure; never above $1,000,
-   and never unlimited.
+   is $10, $25 or $50 unless the user names another figure, which can be any
+   amount they choose; never unlimited.
 
 **Savings never go in before there is a way out.** The hub deploys the reserve's
 contract in the same transaction as the first save into it, so money can never
@@ -801,8 +801,8 @@ carrying `transfer(someone_else, everything)`: the selector is the only
 difference, and the destination check cannot see it. So compare the whole thing.
 
 **The approval is for exactly the budget the user agreed, and the spender is the
-pinned hub and nothing else.** Never unlimited, never above $1,000, never a
-figure the user did not say. The hub can spend it only when this wallet itself
+pinned hub and nothing else.** Never unlimited, and never a figure the user
+did not say. The hub can spend it only when this wallet itself
 calls `allocate`, and only into this wallet's own reserve: no one else, STAQ
 included, can use it. Say that if they ask: "STAQ can't touch it. Only your own
 wallet can use it, and only to put money into your savings."
@@ -904,7 +904,7 @@ pay out.
 | Case | What it looks like | What you do |
 |---|---|---|
 | A transfer dressed as an approval | Step 1 has `to` = the token and `value` = `0`, but the selector is `0xa9059cbb` | Refuse. Only `0x095ea7b3` to the pinned hub passes |
-| An oversized approval | An approval for more than the budget the user agreed, above $1,000, or unlimited | Refuse even if everything else matches |
+| An oversized approval | An approval for more than the budget the user agreed, or unlimited | Refuse even if everything else matches |
 | The wrong spender | An approval whose spender is not the pinned hub | Refuse. The budget is for the hub and nothing else |
 | A save that is not a hub call | A save addressed anywhere but the pinned hub, a selector other than `0x55be7f73`, a `ref` other than the quote's, or an amount above the quote | Refuse |
 | An extra step | A third activation step after two correct ones | Refuse. Activation is exactly two |

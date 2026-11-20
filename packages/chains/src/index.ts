@@ -88,6 +88,7 @@ export interface BaseAdapterConfig extends ClientConfig {
   readonly hubAddress?: Address;
   /** Addresses STAQ controls on this chain: reserves, and any hub or router. */
   readonly staqAddresses: readonly Address[];
+  readonly indexTokens?: readonly Address[];
   readonly receiptTimeoutMs?: number;
 }
 
@@ -112,6 +113,7 @@ export class BaseAdapter implements ChainAdapter {
   ): Promise<VerifiedTx | Skip> {
     return verifySourceTx(this.client, wallet, txHash, this.chainId, {
       staqAddresses: [...this.config.staqAddresses, ...extraStaqAddresses],
+      ...(this.config.indexTokens === undefined ? {} : { indexTokens: this.config.indexTokens }),
       ...(this.config.receiptTimeoutMs === undefined
         ? {}
         : { receiptTimeoutMs: this.config.receiptTimeoutMs }),

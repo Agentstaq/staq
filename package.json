@@ -2,9 +2,11 @@
   "name": "staq-monorepo",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "test": "pnpm -r --no-bail run test",
-    "typecheck": "pnpm -r run typecheck",
+    "test": "node --test --experimental-strip-types \"tools/*.test.ts\" && pnpm -r --no-bail run test",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r run typecheck",
+    "comments": "node --experimental-strip-types tools/comments.ts",
     "dev:api": "pnpm --filter @staq/api dev"
   },
   "devDependencies": {

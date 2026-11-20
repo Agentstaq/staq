@@ -569,7 +569,7 @@ footer{border-top:1px solid var(--bd);padding:56px 0 28px;overflow:hidden;backgr
 @keyframes belt{to{transform:translateX(-50%)}}
 .chip{display:inline-flex;align-items:center;gap:12px;padding:9px 16px 9px 9px;border-radius:999px;background:#0B0E0B;color:#F1F4EC;white-space:nowrap;transition:transform .4s var(--spring),box-shadow .3s}
 .chip:hover{transform:translateY(-4px) rotate(-2deg) scale(1.04);box-shadow:0 12px 24px -10px rgba(0,0,0,.6)}
-.chip .bot{width:38px;height:38px;flex:none;padding:3px;border-radius:50%;background:#1B221B;animation:bob 2.4s ease-in-out infinite}
+.chip .bot{width:38px;height:38px;flex:none;padding:1px;border-radius:10px;background:transparent;animation:bob 2.4s ease-in-out infinite}
 .chip:nth-child(3n) .bot{animation-delay:-.8s}.chip:nth-child(3n+1) .bot{animation-delay:-1.6s}
 @keyframes bob{50%{transform:translateY(-2px) rotate(-6deg)}}
 .chip .cw{display:flex;flex-direction:column;gap:3px}
@@ -921,6 +921,76 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
 
 /* mobile menu: coming soon pill */
 .soonp{display:inline-flex;align-items:center;margin-left:10px;padding:4px 9px;border-radius:999px;font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;vertical-align:middle;color:var(--sblue);background:color-mix(in srgb,var(--sblue) 12%,transparent);border:1px solid color-mix(in srgb,var(--sblue) 30%,transparent)}
+
+/* ================= SPEED + TOUCH ================= */
+/* no blue flash or copy menu when tapping things */
+html{-webkit-tap-highlight-color:transparent}
+a,button,label,summary,input,.chip,.tile,.crow,.say,.seg,.tabs,.ist,.st-t,#stepsL li,.mnav a{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation}
+a,button,label,summary,.chip,.tile,.seg,.tabs,#stepsL li,.mnav a,.nav,.btn,.go,.k{-webkit-user-select:none;user-select:none}
+code,pre,.say span,.crow code,.dtable b,.dtable code{-webkit-user-select:text;user-select:text}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accTx);outline-offset:3px;border-radius:10px}
+/* background: static soft colour, no moving blur */
+body:before{animation:none!important;filter:none!important;transform:none!important}
+/* frosted blur only where it is seen: top bar, mobile menu, docs menu */
+*:not(.nav):not(.mnav):not(.dnav){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+:root{--glass:rgba(255,253,247,.82)}
+:root[data-theme="dark"]{--glass:rgba(22,28,22,.86)}
+/* fewer things moving at once */
+.chip .bot,.chip .bot .ey{animation:none!important}
+.belt-track{will-change:transform}
+/* top bar + menu: frosted, and solid enough that nothing behind shows through */
+.nav{background:color-mix(in srgb,var(--bg) 82%,transparent)!important;-webkit-backdrop-filter:blur(16px) saturate(150%)!important;backdrop-filter:blur(16px) saturate(150%)!important}
+.mnav{background:color-mix(in srgb,var(--bg) 93%,transparent)!important;-webkit-backdrop-filter:blur(22px)!important;backdrop-filter:blur(22px)!important;box-shadow:0 24px 60px -20px rgba(0,0,0,.25)}
+.dnav{background:color-mix(in srgb,var(--bg) 90%,transparent)!important}
+
+/* ================= PHONE POLISH ================= */
+@media (max-width:640px){
+  .hero .caret{display:none}
+  .hero{padding-bottom:36px}
+  .belt-h{flex-wrap:nowrap;gap:10px;padding:10px 16px}
+  .belt-h .bc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .belt-h .bs{margin-left:auto;flex:none;font-size:0;text-decoration:none}
+  .belt-h .bs:after{content:"Basescan ↗";font-size:12px;text-decoration:underline;text-underline-offset:3px}
+  .belt-wrap{margin-top:28px}
+  .explore{padding-top:24px!important}
+  .tiles{gap:12px}
+  .tile{min-height:0;padding:22px}
+  .tile h3{margin-top:22px}
+  .crow code{font-size:10.4px;letter-spacing:-.01em;word-break:break-all}
+}
+
+/* hero headline: always two clean lines, sized to fit */
+.hero h1{font-size:min(96px,calc((100vw - 40px)/9.3))!important;line-height:1.02;letter-spacing:-.045em}
+.hero h1 .l1,.hero h1 .l{display:block;white-space:nowrap}
+
+/* footer line: tagline drops to its own line on phones instead of breaking mid-phrase */
+.fcopy span{white-space:nowrap}
+.fbot .fcopy,.fbot .fcopy span{white-space:nowrap}
+@media (max-width:640px){
+  .fbot{flex-direction:column;align-items:flex-start;gap:12px}
+  .fbot .fcopy{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+  .fbot .fcopy i{display:none}
+}
+/* Stocks Maxxing in dark mode: page stays dark, only the stock tickers are light */
+:root[data-theme="dark"] .sm .tick span{background:#EEF0FF;color:#1A1AE6;border-color:#C9CEFF}
+/* hero: no blinking block after the headline */
+.hero .caret{display:none}
+
+/* footer status: blinking green dot */
+.fstat{display:inline-flex;align-items:center;gap:8px}
+.sdot{width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:sblink 1.6s ease-in-out infinite}
+@keyframes sblink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.55)}50%{opacity:.35;box-shadow:0 0 0 5px rgba(34,197,94,0)}}
+@media (prefers-reduced-motion:reduce){.sdot{animation:none}}
+
+/* phones: docs flow as a clean numbered 2x2 grid; badge centred */
+@media (max-width:640px){
+  .dflow{display:grid;grid-template-columns:1fr 1fr;gap:8px;counter-reset:fl}
+  .dflow i{display:none}
+  .dflow span{counter-increment:fl;display:flex;flex-direction:column;gap:6px;padding:12px;font-size:12px;line-height:1.25;white-space:normal}
+  .dflow span:before{content:"0" counter(fl);font:600 10px/1 var(--mono);letter-spacing:.1em;opacity:.55}
+  .origin .o-badge{justify-self:center;width:118px;margin-top:4px}
+}
 </style>
 </head>
 <body>
@@ -959,7 +1029,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
   <div class="w">
     <div class="hc">
       <span class="pillk rv"><b>LIVE</b> On Base · for any agent</span>
-      <h1 class="split" data-split>Your agent can spend. <span class="l">Now it can STAQ.</span><span class="caret"></span></h1>
+      <h1 class="split" data-split><span class="l1">Your agent can spend.</span> <span class="l">Now it can STAQ.</span><span class="caret"></span></h1>
       <p class="sub rv">The financial allocation layer for onchain agents.</p>
       <div class="cta rv">
         <a class="btn lime" href="/install">Install STAQ <span class="ar">→</span></a>
@@ -1519,7 +1589,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
           <div><span class="k">Trust</span><a href="/security">Security</a><a href="/security">Contracts</a><a href="/install">Install</a><a href="https://docs.agentstaq.xyz/">Docs</a><a href="https://docs.agentstaq.xyz/#d-brand" data-doc="d-brand">Brand kit</a></div>
         </div>
       </div>
-      <div class="fbot"><span><span class="live"></span> Live on Base</span><span>© 2026 AGENTSTAQ · The allocation layer for onchain agents</span><span>Built on <img src="/assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:inline-block;margin-left:6px;vertical-align:-1px"></span></div>
+      <div class="fbot"><span class="fstat"><span class="sdot"></span> All systems operational</span><span class="fcopy">© 2026 AGENTSTAQ<i> · </i><span>The allocation layer for onchain agents</span></span><span>Built on <img src="/assets/logo-base.svg" alt="Base" style="height:13px;width:41px;display:inline-block;margin-left:6px;vertical-align:-1px"></span></div>
     </div>
     <div class="fw">STAQ</div>
   </div>
@@ -1612,13 +1682,24 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
   const money=(amt,token)=>{if(token===USDC){const v=Number(amt)/1e6;return v<0.01?'<$0.01':'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     if(/^0x0+$/.test(token)){return (Number(amt)/1e18).toFixed(6)+' ETH';}return 'token';};
   // friendly robot avatars: round head, dark visor, glowing eyes; colour + face picked from the wallet address
-  const BOTC=['#A4FF00','#7CC7FF','#B9A6FF','#6EE7B7','#FFB27A','#FFD84D','#8FA2FF','#FF9EC7'];
-  const bot=(a)=>{const n=parseInt(a.slice(2,10),16)>>>0,c=BOTC[n%BOTC.length],e=(n>>>5)%3,cap=(n>>>8)%2,g=(n>>>11)%2?'#A4FF00':'#7CF3FF';
-    const eyes=e===0?`<circle class="ey" cx="12.5" cy="17.5" r="1.9" fill="${g}"/><circle class="ey" cx="19.5" cy="17.5" r="1.9" fill="${g}"/>`
-      :e===1?`<path d="M10.6 18.3q1.9-2.6 3.8 0M17.6 18.3q1.9-2.6 3.8 0" stroke="${g}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`
-      :`<rect class="ey" x="10.8" y="15.6" width="3.4" height="4" rx="1.7" fill="${g}"/><rect class="ey" x="17.8" y="15.6" width="3.4" height="4" rx="1.7" fill="${g}"/>`;
-    const top=cap?`<rect x="13" y="6.2" width="6" height="3" rx="1.5" fill="${c}"/>`:`<line x1="16" y1="9" x2="16" y2="5" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="4" r="2" fill="${c}"/>`;
-    return `<svg class="bot" viewBox="0 0 32 32" aria-hidden="true">${top}<circle cx="4.6" cy="18" r="2.2" fill="${c}"/><circle cx="27.4" cy="18" r="2.2" fill="${c}"/><rect x="5" y="9" width="22" height="18" rx="8" fill="${c}"/><rect x="8" y="12" width="16" height="11" rx="5.5" fill="#0B0E0B"/>${eyes}<path d="M14.3 21.2q1.7 1.1 3.4 0" stroke="${g}" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".8"/></svg>`;};
+  // retro-computer agent: shell colour, eye colour and eye shape are picked from the wallet address
+  const BOTC=['#F2EFE8','#C9F27A','#9FD3FF','#C7B8FF','#8FE3C0','#FFC59A','#FFE07A','#FFB3D1','#B8C2FF','#E3E3DC'];
+  const EYEC=['#5CF2E6','#A4FF00','#FFD84D','#7CC7FF','#FF8FD0','#B9A6FF'];
+  const bot=(a,o={})=>{const n=parseInt(a.slice(2,10),16)>>>0,c=o.c||BOTC[n%BOTC.length],g=o.g||EYEC[(n>>>7)%EYEC.length],e=o.e??(n>>>13)%3;
+    const eyes=e===0?`<rect class="ey" x="12.1" y="7.6" width="1.7" height="3.6" rx=".5" fill="${g}"/><rect class="ey" x="18.2" y="7.6" width="1.7" height="3.6" rx=".5" fill="${g}"/>`
+      :e===1?`<circle class="ey" cx="13" cy="9.4" r="1.25" fill="${g}"/><circle class="ey" cx="19" cy="9.4" r="1.25" fill="${g}"/>`
+      :`<path d="M11.8 10.2q1.2-1.6 2.4 0M17.8 10.2q1.2-1.6 2.4 0" stroke="${g}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+    return `<svg class="bot" viewBox="0 0 32 32" aria-hidden="true">`
+      +`<rect x="4.4" y="17" width="3.4" height="7.4" rx="1.2" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="24.2" y="17" width="3.4" height="7.4" rx="1.2" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="10.6" y="23.5" width="4.4" height="6.6" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="17" y="23.5" width="4.4" height="6.6" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="10.2" y="29" width="5.2" height="2" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="16.6" y="29" width="5.2" height="2" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="7.6" y="2" width="16.8" height="22.6" rx="2.6" fill="${c}"/>`
+      +`<rect x="7.6" y="2" width="16.8" height="22.6" rx="2.6" fill="none" stroke="#000" stroke-opacity=".12" stroke-width=".6"/>`
+      +`<rect x="9.8" y="4.3" width="12.4" height="10.4" rx="1.6" fill="#101210"/>`
+      +`<rect x="9.8" y="4.3" width="12.4" height="3.2" rx="1.6" fill="#fff" opacity=".06"/>`
+      +`<line x1="7.9" y1="17.4" x2="24.1" y2="17.4" stroke="#000" stroke-opacity=".13" stroke-width=".5"/>`
+      +`<rect x="17.2" y="18.6" width="4.6" height=".9" rx=".45" fill="#000" opacity=".18"/>`
+      +eyes+`</svg>`;};
   const lfl=$('#lfl'), lfc=$('#lfc');
   const render=(rows,label)=>{
     lfc.textContent=label;
@@ -1688,7 +1769,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
   // Base-style bar field for Stocks Maxxing
   const cv=$('#bars'),cx=cv.getContext('2d');
   const colsL=['#C9B8FF','#B9D4FF','#E9DCFF','#DDF5B8'], colsD=['#2B2F9E','#1E3A8A','#3B2A8C','#2A3F12'];
-  let cols=colsL;
+  let cols=document.documentElement.dataset.theme==='dark'?colsD:colsL;
   let W,H,DPR;
   const size=()=>{DPR=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);};
   const draw=t=>{
@@ -1712,15 +1793,15 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
     cx.globalAlpha=1;
   };
   size();draw(0);addEventListener('resize',()=>{size();draw(0);});
-  if(!reduce){let vis=false;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe(cv);const loop=n=>{if(vis)draw(n/1000);requestAnimationFrame(loop);};requestAnimationFrame(loop);}
+  if(!reduce){let vis=false,raf=0;const loop=n=>{draw(n/1000);raf=vis?requestAnimationFrame(loop):0;};new IntersectionObserver(e=>{vis=e[0].isIntersecting;if(vis&&!raf)raf=requestAnimationFrame(loop);}).observe(cv);}
 
 
   // install: copy bubbles + robot on the "Any agent" tab
   $$('.ist .cp').forEach(b=>b.onclick=()=>{try{navigator.clipboard.writeText(b.dataset.copy);}catch(e){}b.textContent='✓';b.classList.add('ok');setTimeout(()=>{b.textContent='⧉';b.classList.remove('ok');},1300);});
-  const ab=$('#anybot'); if(ab) ab.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const ab=$('#anybot'); if(ab) ab.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
 
   // ---------- How it works: auto-playing save ----------
-  const hb=$('#howbot'); if(hb) hb.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const hb=$('#howbot'); if(hb) hb.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
   const stepsL=$$('#stepsL li'), scenes=$$('#player .scene');
   let hs=0, hTimer=null;
 
@@ -1794,7 +1875,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
 
 
   // ---------- docs ----------
-  const db=$('#docbot'); if(db) db.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const db=$('#docbot'); if(db) db.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
   const dnav=$$('#dnav a');
   const goDoc=id=>{const t=document.getElementById(id);if(t)scrollTo({top:t.getBoundingClientRect().top+scrollY-90,behavior:'smooth'});};
   dnav.forEach(a=>a.addEventListener('click',e=>{e.preventDefault();goDoc(a.getAttribute('href').slice(1));}));

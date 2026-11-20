@@ -11,6 +11,7 @@ non-obvious decisions behind it live here instead.
 | [0002](0002-pinned-morpho-vaults.md) | Yield goes only to pinned, verified Morpho vaults | `packages/morpho/src/vaults.ts`, `packages/morpho/src/vaultClient.ts` |
 | [0003](0003-loop-guard-index-buys.md) | The loop guard recognises STAQ's own index buys by the token they deliver | `packages/chains/src/verify.ts`, `packages/chains/src/index.ts`, `apps/api/src/config.ts`, `apps/api/src/server.ts` |
 | [0004](0004-minimum-index-buy.md) | The minimum index buy is computed from Bankr's rule, not set by hand | `packages/core/src/indexBuy.ts`, `packages/chains/src/bankrIndex.ts` |
+| [0005](0005-rule-v2-split.md) | The signed rule carries the stocks split as a v2 line, and v1 stays valid as all Morpho | `packages/core/src/rules.ts`, `apps/api/src/auth/message.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/db/schema.sql` |
 
 ## Writing one
 

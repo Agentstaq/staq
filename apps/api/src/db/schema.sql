@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS rules (
 );
 
 CREATE INDEX IF NOT EXISTS rules_wallet_version_idx ON rules (wallet, version DESC);
+ALTER TABLE rules ADD COLUMN IF NOT EXISTS stocks_bps numeric(78,0) NOT NULL DEFAULT 0
+  CHECK (stocks_bps >= 0 AND stocks_bps <= 10000);
 
 -- Single-use, short-lived challenges for rule changes.
 CREATE TABLE IF NOT EXISTS nonces (

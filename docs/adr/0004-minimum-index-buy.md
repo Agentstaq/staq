@@ -50,15 +50,18 @@ A quote at each minimum was accepted, and one base unit less was refused with
 
 | Index | Active tokens | Fee pips (Bankr / creator / holders) | Minimum spend (USDC base units) |
 |---|---|---|---|
-| BNKRMAX | 2 | 1000 / 450 / 1050 | 1,001,604 |
-| SPACE | 2 | 2000 / 1950 / 1050 | 1,004,118 |
+| BNKRMAX | 4 | 1000 / 450 / 1050 | 1,001,604 |
+| SPACE | 4 | 2000 / 1950 / 1050 | 1,004,118 |
 | HEAT | 2 | 4000 / 3000 / 3000 | 1,007,202 |
 | BSTACK | 5 | 2000 / 1500 / 1500 | 1,254,581 |
 | MAG7 | 7 | 2000 / 2400 / 600 | 1,758,001 |
 | B12 | 12 | 2000 / 450 / 2550 | 3,007,825 |
 
-The active token counts were found by matching quotes: only one count in 2–20
-made the predicted minimum exact.
+The active token count is `components().length` on the index's vault, read on
+2026-11-20. It is the list Bankr's check counts: `openMint` takes `_active`, and
+`components()` returns `_active`. For four tokens or fewer the floor is $1
+whatever the count, so the quotes alone could not tell 2 from 4. Only the direct
+read can.
 
 ## Consequences
 
@@ -71,5 +74,3 @@ made the predicted minimum exact.
 - The tests are fixtures. If Bankr changes its constants or fee math, they still
   pass, and only a fresh measurement catches the change. Measure again when the
   IndexHook changes: quote at the predicted minimum and one unit below it.
-- Still open, for reading the terms on chain: a direct read of the active token
-  count, rather than matching quotes.

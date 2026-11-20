@@ -966,7 +966,12 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 
 /* footer line: tagline drops to its own line on phones instead of breaking mid-phrase */
 .fcopy span{white-space:nowrap}
-@media (max-width:640px){.fcopy i{display:none}.fcopy span{display:block;margin-top:4px}}
+.fbot .fcopy,.fbot .fcopy span{white-space:nowrap}
+@media (max-width:640px){
+  .fbot{flex-direction:column;align-items:flex-start;gap:12px}
+  .fbot .fcopy{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+  .fbot .fcopy i{display:none}
+}
 /* Stocks Maxxing stays light in dark mode */
 :root[data-theme="dark"] .sm{
   --bg:#FAF4E6;--bg2:#F4ECDA;--card:#FFFDF7;--card2:#F6EEDC;--raise:#FFFFFF;
@@ -982,6 +987,15 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 .sdot{width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:sblink 1.6s ease-in-out infinite}
 @keyframes sblink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.55)}50%{opacity:.35;box-shadow:0 0 0 5px rgba(34,197,94,0)}}
 @media (prefers-reduced-motion:reduce){.sdot{animation:none}}
+
+/* phones: docs flow as a clean numbered 2x2 grid; badge centred */
+@media (max-width:640px){
+  .dflow{display:grid;grid-template-columns:1fr 1fr;gap:8px;counter-reset:fl}
+  .dflow i{display:none}
+  .dflow span{counter-increment:fl;display:flex;flex-direction:column;gap:6px;padding:12px;font-size:12px;line-height:1.25;white-space:normal}
+  .dflow span:before{content:"0" counter(fl);font:600 10px/1 var(--mono);letter-spacing:.1em;opacity:.55}
+  .origin .o-badge{justify-self:center;width:118px;margin-top:4px}
+}
 </style>
 </head>
 <body>

@@ -9,23 +9,7 @@ import {
 import { skip, type Skip, type TokenBaseUnits } from "@staq/core";
 import { isAllowedVault, vaultForAsset, type VaultSpec } from "./vaults.ts";
 
-/**
- * Only the capability this module needs.
- *
- * Taking the full `PublicClient` would tie these reads to one chain's
- * transaction types and make a Base-typed client structurally incompatible for
- * no reason: all we do here is `readContract`.
- */
 export type VaultReadClient = Pick<PublicClient, "readContract">;
-
-/**
- * Morpho vault integration.
- *
- * This module builds transaction *requests*; it never signs. The requests go
- * through the reserve's policy layer, which independently re-checks the vault
- * address and the receiver arguments. Two checks of the same fact, because
- * this one runs in code that also talks to a third-party SDK.
- */
 
 export const erc4626Abi = [
   {
@@ -100,16 +84,10 @@ export const erc4626Abi = [
 export interface VaultPosition {
   readonly vault: Address;
   readonly shares: bigint;
-  /** Current value of those shares in the underlying asset's base units. */
   readonly assets: TokenBaseUnits;
-  /** What can actually be withdrawn right now, which can be less than `assets`. */
   readonly liquidAssets: TokenBaseUnits;
 }
 
-/**
- * Confirm a pinned vault is what the allowlist claims before anything is
- * deposited into it.
- */
 export async function verifyVault(
   client: VaultReadClient,
   vault: VaultSpec
@@ -131,13 +109,6 @@ export async function verifyVault(
   }
 }
 
-/**
- * Read a reserve's position.
- *
- * `maxWithdraw` is read alongside the share value because a vault can be fully
- * solvent and still illiquid: the user must never be told their savings are
- * instantly available when the vault cannot currently pay them out.
- */
 export async function readPosition(
   client: VaultReadClient,
   vault: Address,
@@ -180,15 +151,6 @@ export interface VaultCall {
   readonly description: string;
 }
 
-/**
- * Build the calls for a deposit: approve exactly the amount, then deposit with
- * the reserve as receiver.
- *
- * The approval is for the exact amount rather than the usual infinite
- * allowance. A standing infinite approval to a vault is a standing invitation
- * for any future vault bug to take the whole balance, and this path runs often
- * enough that the extra approval is not worth that.
- */
 export function buildDepositCalls(
   vault: VaultSpec,
   reserve: Address,
@@ -213,14 +175,6 @@ export function buildDepositCalls(
   ];
 }
 
-/**
- * Build a redemption back into the reserve.
- *
- * The receiver is always the reserve, never the end user: funds come home
- * first, and paying the user is a separate transfer that the policy checks
- * against the registered wallet. Collapsing the two steps would mean the
- * recipient check happens inside a vault call instead of where we control it.
- */
 export function buildRedeemCall(
   vault: VaultSpec,
   reserve: Address,
@@ -242,7 +196,6 @@ export function vaultFor(asset: Address): VaultSpec | Skip {
   return vault ?? skip("disabled", "no verified vault for this asset");
 }
 
-// Encoders kept local so the call shapes are visible next to the policy that checks them.
 function encodeApprove(spender: Address, amount: bigint): Hex {
   return encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender, amount] });
 }

@@ -921,6 +921,42 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
 
 /* mobile menu: coming soon pill */
 .soonp{display:inline-flex;align-items:center;margin-left:10px;padding:4px 9px;border-radius:999px;font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;vertical-align:middle;color:var(--sblue);background:color-mix(in srgb,var(--sblue) 12%,transparent);border:1px solid color-mix(in srgb,var(--sblue) 30%,transparent)}
+
+/* ================= SPEED + TOUCH ================= */
+/* no blue flash or copy menu when tapping things */
+html{-webkit-tap-highlight-color:transparent}
+a,button,label,summary,input,.chip,.tile,.crow,.say,.seg,.tabs,.ist,.st-t,#stepsL li,.mnav a{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation}
+a,button,label,summary,.chip,.tile,.seg,.tabs,#stepsL li,.mnav a,.nav,.btn,.go,.k{-webkit-user-select:none;user-select:none}
+code,pre,.say span,.crow code,.dtable b,.dtable code{-webkit-user-select:text;user-select:text}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accTx);outline-offset:3px;border-radius:10px}
+/* background: static soft colour, no moving blur */
+body:before{animation:none!important;filter:none!important;transform:none!important}
+/* frosted blur only where it is seen: top bar, mobile menu, docs menu */
+*:not(.nav):not(.mnav):not(.dnav){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+:root{--glass:rgba(255,253,247,.82)}
+:root[data-theme="dark"]{--glass:rgba(22,28,22,.86)}
+/* fewer things moving at once */
+.chip .bot,.chip .bot .ey{animation:none!important}
+.belt-track{will-change:transform}
+@media (pointer:coarse){.nav,.mnav,.dnav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .nav{background:color-mix(in srgb,var(--bg) 94%,transparent)}}
+
+/* ================= PHONE POLISH ================= */
+@media (max-width:640px){
+  .hero .caret{display:none}
+  .hero{padding-bottom:36px}
+  .belt-h{flex-wrap:nowrap;gap:10px;padding:10px 16px}
+  .belt-h .bc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .belt-h .bs{margin-left:auto;flex:none;font-size:0;text-decoration:none}
+  .belt-h .bs:after{content:"Basescan ↗";font-size:12px;text-decoration:underline;text-underline-offset:3px}
+  .belt-wrap{margin-top:28px}
+  .explore{padding-top:24px!important}
+  .tiles{gap:12px}
+  .tile{min-height:0;padding:22px}
+  .tile h3{margin-top:22px}
+  .crow code{font-size:10.4px;letter-spacing:-.01em;word-break:break-all}
+}
 </style>
 </head>
 <body>
@@ -1723,7 +1759,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
     cx.globalAlpha=1;
   };
   size();draw(0);addEventListener('resize',()=>{size();draw(0);});
-  if(!reduce){let vis=false;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe(cv);const loop=n=>{if(vis)draw(n/1000);requestAnimationFrame(loop);};requestAnimationFrame(loop);}
+  if(!reduce){let vis=false,raf=0;const loop=n=>{draw(n/1000);raf=vis?requestAnimationFrame(loop):0;};new IntersectionObserver(e=>{vis=e[0].isIntersecting;if(vis&&!raf)raf=requestAnimationFrame(loop);}).observe(cv);}
 
 
   // install: copy bubbles + robot on the "Any agent" tab

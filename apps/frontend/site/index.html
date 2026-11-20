@@ -939,8 +939,10 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 /* fewer things moving at once */
 .chip .bot,.chip .bot .ey{animation:none!important}
 .belt-track{will-change:transform}
-@media (pointer:coarse){.nav,.mnav,.dnav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .nav{background:color-mix(in srgb,var(--bg) 94%,transparent)}}
+/* top bar + menu: frosted, and solid enough that nothing behind shows through */
+.nav{background:color-mix(in srgb,var(--bg) 82%,transparent)!important;-webkit-backdrop-filter:blur(16px) saturate(150%)!important;backdrop-filter:blur(16px) saturate(150%)!important}
+.mnav{background:color-mix(in srgb,var(--bg) 93%,transparent)!important;-webkit-backdrop-filter:blur(22px)!important;backdrop-filter:blur(22px)!important;box-shadow:0 24px 60px -20px rgba(0,0,0,.25)}
+.dnav{background:color-mix(in srgb,var(--bg) 90%,transparent)!important}
 
 /* ================= PHONE POLISH ================= */
 @media (max-width:640px){
@@ -957,6 +959,23 @@ body:before{animation:none!important;filter:none!important;transform:none!import
   .tile h3{margin-top:22px}
   .crow code{font-size:10.4px;letter-spacing:-.01em;word-break:break-all}
 }
+
+/* hero headline: always two clean lines, sized to fit */
+.hero h1{font-size:min(96px,calc((100vw - 40px)/9.3))!important;line-height:1.02;letter-spacing:-.045em}
+.hero h1 .l1,.hero h1 .l{display:block;white-space:nowrap}
+
+/* footer line: tagline drops to its own line on phones instead of breaking mid-phrase */
+.fcopy span{white-space:nowrap}
+@media (max-width:640px){.fcopy i{display:none}.fcopy span{display:block;margin-top:4px}}
+/* Stocks Maxxing stays light in dark mode */
+:root[data-theme="dark"] .sm{
+  --bg:#FAF4E6;--bg2:#F4ECDA;--card:#FFFDF7;--card2:#F6EEDC;--raise:#FFFFFF;
+  --tx:#0B0E0B;--tx2:#565A51;--tx3:#8D9088;--bd:#E6DCC6;--bd2:#D6CAAE;--accTx:#3F6200;
+  --glass:rgba(255,253,247,.82);--glassBd:rgba(255,255,255,.75);--glassHi:inset 0 1px 0 rgba(255,255,255,.9);
+  --sbg:#FFFFFF;--stx:#0A0B0D;--stx2:#4A505C;--sbd:#E4E7EE;--scard:rgba(255,255,255,.92);--sblue:#0000FF;--sblueSoft:#F2F3FF;
+  color-scheme:light;color:var(--stx);background:var(--sbg)}
+:root[data-theme="dark"] .sm canvas{opacity:.55}
+:root[data-theme="dark"] .sm .lands .lg-lt{display:block}:root[data-theme="dark"] .sm .lands .lg-dk{display:none}
 </style>
 </head>
 <body>
@@ -995,7 +1014,7 @@ body:before{animation:none!important;filter:none!important;transform:none!import
   <div class="w">
     <div class="hc">
       <span class="pillk rv"><b>LIVE</b> On Base · for any agent</span>
-      <h1 class="split" data-split>Your agent can spend. <span class="l">Now it can STAQ.</span><span class="caret"></span></h1>
+      <h1 class="split" data-split><span class="l1">Your agent can spend.</span> <span class="l">Now it can STAQ.</span><span class="caret"></span></h1>
       <p class="sub rv">The financial allocation layer for onchain agents.</p>
       <div class="cta rv">
         <a class="btn lime" href="/install">Install STAQ <span class="ar">→</span></a>
@@ -1555,7 +1574,7 @@ body:before{animation:none!important;filter:none!important;transform:none!import
           <div><span class="k">Trust</span><a href="/security">Security</a><a href="/security">Contracts</a><a href="/install">Install</a><a href="https://docs.agentstaq.xyz/">Docs</a><a href="https://docs.agentstaq.xyz/#d-brand" data-doc="d-brand">Brand kit</a></div>
         </div>
       </div>
-      <div class="fbot"><span><span class="live"></span> Live on Base</span><span>© 2026 AGENTSTAQ · The allocation layer for onchain agents</span><span>Built on <img src="/assets/logo-base.svg" alt="Base" style="height:13px;width:auto;display:inline-block;margin-left:6px;vertical-align:-1px"></span></div>
+      <div class="fbot"><span><span class="live"></span> Live on Base</span><span class="fcopy">© 2026 AGENTSTAQ<i> · </i><span>The allocation layer for onchain agents</span></span><span>Built on <img src="/assets/logo-base.svg" alt="Base" style="height:13px;width:41px;display:inline-block;margin-left:6px;vertical-align:-1px"></span></div>
     </div>
     <div class="fw">STAQ</div>
   </div>
@@ -1739,7 +1758,7 @@ body:before{animation:none!important;filter:none!important;transform:none!import
   let W,H,DPR;
   const size=()=>{DPR=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);};
   const draw=t=>{
-    cols=document.documentElement.dataset.theme==='dark'?colsD:colsL;
+    cols=colsL;
     cx.clearRect(0,0,W,H);
     const step=7,bw=3;
     for(let x=0;x<W;x+=step){

@@ -1,3 +1,7 @@
 # /skill without the trailing slash was falling through to the SPA rewrite and
 # serving the homepage, so every link to it showed the wrong page.
 /skill  /skill/  301
+
+# Docs live on their own subdomain.
+/docs     https://docs.agentstaq.xyz/  301
+/docs/*   https://docs.agentstaq.xyz/  301

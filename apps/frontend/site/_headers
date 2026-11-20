@@ -5,6 +5,24 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
 
+/install
+  Cache-Control: public, max-age=0, must-revalidate
+
+/how-it-works
+  Cache-Control: public, max-age=0, must-revalidate
+
+/calculator
+  Cache-Control: public, max-age=0, must-revalidate
+
+/check-savings
+  Cache-Control: public, max-age=0, must-revalidate
+
+/stocks-maxxing
+  Cache-Control: public, max-age=0, must-revalidate
+
+/security
+  Cache-Control: public, max-age=0, must-revalidate
+
 /skill/*
   Cache-Control: public, max-age=0, must-revalidate
 

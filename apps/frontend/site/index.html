@@ -569,7 +569,7 @@ footer{border-top:1px solid var(--bd);padding:56px 0 28px;overflow:hidden;backgr
 @keyframes belt{to{transform:translateX(-50%)}}
 .chip{display:inline-flex;align-items:center;gap:12px;padding:9px 16px 9px 9px;border-radius:999px;background:#0B0E0B;color:#F1F4EC;white-space:nowrap;transition:transform .4s var(--spring),box-shadow .3s}
 .chip:hover{transform:translateY(-4px) rotate(-2deg) scale(1.04);box-shadow:0 12px 24px -10px rgba(0,0,0,.6)}
-.chip .bot{width:38px;height:38px;flex:none;padding:3px;border-radius:50%;background:#1B221B;animation:bob 2.4s ease-in-out infinite}
+.chip .bot{width:38px;height:38px;flex:none;padding:1px;border-radius:10px;background:transparent;animation:bob 2.4s ease-in-out infinite}
 .chip:nth-child(3n) .bot{animation-delay:-.8s}.chip:nth-child(3n+1) .bot{animation-delay:-1.6s}
 @keyframes bob{50%{transform:translateY(-2px) rotate(-6deg)}}
 .chip .cw{display:flex;flex-direction:column;gap:3px}
@@ -1612,13 +1612,24 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
   const money=(amt,token)=>{if(token===USDC){const v=Number(amt)/1e6;return v<0.01?'<$0.01':'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     if(/^0x0+$/.test(token)){return (Number(amt)/1e18).toFixed(6)+' ETH';}return 'token';};
   // friendly robot avatars: round head, dark visor, glowing eyes; colour + face picked from the wallet address
-  const BOTC=['#A4FF00','#7CC7FF','#B9A6FF','#6EE7B7','#FFB27A','#FFD84D','#8FA2FF','#FF9EC7'];
-  const bot=(a)=>{const n=parseInt(a.slice(2,10),16)>>>0,c=BOTC[n%BOTC.length],e=(n>>>5)%3,cap=(n>>>8)%2,g=(n>>>11)%2?'#A4FF00':'#7CF3FF';
-    const eyes=e===0?`<circle class="ey" cx="12.5" cy="17.5" r="1.9" fill="${g}"/><circle class="ey" cx="19.5" cy="17.5" r="1.9" fill="${g}"/>`
-      :e===1?`<path d="M10.6 18.3q1.9-2.6 3.8 0M17.6 18.3q1.9-2.6 3.8 0" stroke="${g}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`
-      :`<rect class="ey" x="10.8" y="15.6" width="3.4" height="4" rx="1.7" fill="${g}"/><rect class="ey" x="17.8" y="15.6" width="3.4" height="4" rx="1.7" fill="${g}"/>`;
-    const top=cap?`<rect x="13" y="6.2" width="6" height="3" rx="1.5" fill="${c}"/>`:`<line x1="16" y1="9" x2="16" y2="5" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="4" r="2" fill="${c}"/>`;
-    return `<svg class="bot" viewBox="0 0 32 32" aria-hidden="true">${top}<circle cx="4.6" cy="18" r="2.2" fill="${c}"/><circle cx="27.4" cy="18" r="2.2" fill="${c}"/><rect x="5" y="9" width="22" height="18" rx="8" fill="${c}"/><rect x="8" y="12" width="16" height="11" rx="5.5" fill="#0B0E0B"/>${eyes}<path d="M14.3 21.2q1.7 1.1 3.4 0" stroke="${g}" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".8"/></svg>`;};
+  // retro-computer agent: shell colour, eye colour and eye shape are picked from the wallet address
+  const BOTC=['#F2EFE8','#C9F27A','#9FD3FF','#C7B8FF','#8FE3C0','#FFC59A','#FFE07A','#FFB3D1','#B8C2FF','#E3E3DC'];
+  const EYEC=['#5CF2E6','#A4FF00','#FFD84D','#7CC7FF','#FF8FD0','#B9A6FF'];
+  const bot=(a,o={})=>{const n=parseInt(a.slice(2,10),16)>>>0,c=o.c||BOTC[n%BOTC.length],g=o.g||EYEC[(n>>>7)%EYEC.length],e=o.e??(n>>>13)%3;
+    const eyes=e===0?`<rect class="ey" x="12.1" y="7.6" width="1.7" height="3.6" rx=".5" fill="${g}"/><rect class="ey" x="18.2" y="7.6" width="1.7" height="3.6" rx=".5" fill="${g}"/>`
+      :e===1?`<circle class="ey" cx="13" cy="9.4" r="1.25" fill="${g}"/><circle class="ey" cx="19" cy="9.4" r="1.25" fill="${g}"/>`
+      :`<path d="M11.8 10.2q1.2-1.6 2.4 0M17.8 10.2q1.2-1.6 2.4 0" stroke="${g}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+    return `<svg class="bot" viewBox="0 0 32 32" aria-hidden="true">`
+      +`<rect x="4.4" y="17" width="3.4" height="7.4" rx="1.2" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="24.2" y="17" width="3.4" height="7.4" rx="1.2" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="10.6" y="23.5" width="4.4" height="6.6" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="17" y="23.5" width="4.4" height="6.6" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="10.2" y="29" width="5.2" height="2" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/><rect x="16.6" y="29" width="5.2" height="2" rx="1" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width=".5"/>`
+      +`<rect x="7.6" y="2" width="16.8" height="22.6" rx="2.6" fill="${c}"/>`
+      +`<rect x="7.6" y="2" width="16.8" height="22.6" rx="2.6" fill="none" stroke="#000" stroke-opacity=".12" stroke-width=".6"/>`
+      +`<rect x="9.8" y="4.3" width="12.4" height="10.4" rx="1.6" fill="#101210"/>`
+      +`<rect x="9.8" y="4.3" width="12.4" height="3.2" rx="1.6" fill="#fff" opacity=".06"/>`
+      +`<line x1="7.9" y1="17.4" x2="24.1" y2="17.4" stroke="#000" stroke-opacity=".13" stroke-width=".5"/>`
+      +`<rect x="17.2" y="18.6" width="4.6" height=".9" rx=".45" fill="#000" opacity=".18"/>`
+      +eyes+`</svg>`;};
   const lfl=$('#lfl'), lfc=$('#lfc');
   const render=(rows,label)=>{
     lfc.textContent=label;
@@ -1717,10 +1728,10 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
 
   // install: copy bubbles + robot on the "Any agent" tab
   $$('.ist .cp').forEach(b=>b.onclick=()=>{try{navigator.clipboard.writeText(b.dataset.copy);}catch(e){}b.textContent='✓';b.classList.add('ok');setTimeout(()=>{b.textContent='⧉';b.classList.remove('ok');},1300);});
-  const ab=$('#anybot'); if(ab) ab.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const ab=$('#anybot'); if(ab) ab.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
 
   // ---------- How it works: auto-playing save ----------
-  const hb=$('#howbot'); if(hb) hb.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const hb=$('#howbot'); if(hb) hb.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
   const stepsL=$$('#stepsL li'), scenes=$$('#player .scene');
   let hs=0, hTimer=null;
 
@@ -1794,7 +1805,7 @@ body:before{background:radial-gradient(40% 34% at 20% 18%,rgba(11,14,11,.035),tr
 
 
   // ---------- docs ----------
-  const db=$('#docbot'); if(db) db.innerHTML=bot('0x7c00000000000000000000000000000000000000');
+  const db=$('#docbot'); if(db) db.innerHTML=bot('0x7c00000000000000000000000000000000000000',{c:'#F2EFE8',g:'#5CF2E6',e:0});
   const dnav=$$('#dnav a');
   const goDoc=id=>{const t=document.getElementById(id);if(t)scrollTo({top:t.getBoundingClientRect().top+scrollY-90,behavior:'smooth'});};
   dnav.forEach(a=>a.addEventListener('click',e=>{e.preventDefault();goDoc(a.getAttribute('href').slice(1));}));

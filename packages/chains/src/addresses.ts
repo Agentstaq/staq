@@ -84,6 +84,11 @@ export const FEEDS = {
   sequencerUptime: getAddress("0xBCF85224fc0756B9Fa45aA7892530B47e10b6433"),
 } as const;
 
+export const BANKR_INDEX = {
+  hook: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888"),
+  priceModule: getAddress("0xb9E0157850D5646A6D317681e3b9f1AA415aE17f"),
+} as const;
+
 /**
  * Canonical ERC-4337 EntryPoints. A Bankr smart account's real sender comes
  * from a `UserOperationEvent` emitted by one of these, never from `tx.from`,

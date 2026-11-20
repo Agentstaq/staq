@@ -1,12 +1,21 @@
 import type { Address, Hash } from "viem";
 import { erc20Abi, getAddress } from "viem";
-import { isSkip, skip, type AssetSpec, type Skip, type TokenBaseUnits, type UsdMicros } from "@staq/core";
+import {
+  isSkip,
+  skip,
+  type AssetSpec,
+  type IndexBuyTerms,
+  type Skip,
+  type TokenBaseUnits,
+  type UsdMicros,
+} from "@staq/core";
 import { ALLOCATION_PRIORITY, BASE_CHAIN_ID, FEEDS, FUNDING_PRIORITY, TOKENS } from "./addresses.ts";
 import { createBaseClient, type BaseClient, type ClientConfig } from "./client.ts";
 import { readAllowance, readBalances } from "./balances.ts";
 import { BasePriceOracle, type PriceOracle } from "./pricing.ts";
 import { classify, valuableOutflows, verifySourceTx, type VerifiedTx } from "./verify.ts";
 import { computeRef } from "./ref.ts";
+import { readIndexBuyTerms } from "./bankrIndex.ts";
 
 export * from "./addresses.ts";
 export * from "./client.ts";
@@ -14,6 +23,7 @@ export * from "./balances.ts";
 export * from "./pricing.ts";
 export * from "./verify.ts";
 export * from "./ref.ts";
+export * from "./bankrIndex.ts";
 
 /**
  * One chain, one adapter.
@@ -39,6 +49,7 @@ export interface ChainAdapter {
   allowance(token: Address, owner: Address, spender: Address): Promise<bigint>;
   oracleAt(nowSeconds: bigint): PriceOracle & { sources(): string[] };
   ref(txHash: Hash): Hash;
+  indexBuyTerms(index: Address): Promise<IndexBuyTerms | Skip>;
 }
 
 /**
@@ -220,6 +231,10 @@ export class BaseAdapter implements ChainAdapter {
       functionName: "reserveOf",
       args: [wallet],
     });
+  }
+
+  indexBuyTerms(index: Address): Promise<IndexBuyTerms | Skip> {
+    return readIndexBuyTerms(this.client, index);
   }
 
   /**

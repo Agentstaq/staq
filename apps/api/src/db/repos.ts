@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Address, Hash, Hex } from "viem";
-import type { Rule, TxType } from "@staq/core";
+import { BPS_DENOMINATOR, splitOf, type Rule, type TxType } from "@staq/core";
 import type { Db } from "./client.ts";
 
 /**
@@ -59,9 +59,10 @@ export class Repos {
         rate_bps: string | null;
         fixed_usd_micros: string | null;
         types: string[];
+        stocks_bps: string;
       }[]
     >`
-      SELECT wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types
+      SELECT wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types, stocks_bps
       FROM rules
       WHERE wallet = ${wallet.toLowerCase()}
       ORDER BY version DESC
@@ -71,11 +72,13 @@ export class Repos {
     const row = rows[0];
     if (!row) return undefined;
 
+    const stocksBps = BigInt(row.stocks_bps);
     const common = {
       wallet: wallet as Address,
       version: row.version,
       enabled: row.enabled,
       types: row.types as TxType[],
+      split: { morphoBps: BPS_DENOMINATOR - stocksBps, stocksBps },
     };
 
     return row.mode === "percent"
@@ -114,9 +117,10 @@ export class Repos {
 
       const rateBps = input.rule.mode === "percent" ? input.rule.rateBps.toString() : null;
       const fixed = input.rule.mode === "fixed" ? input.rule.fixedUsdMicros.toString() : null;
+      const stocksBps = splitOf(input.rule).stocksBps.toString();
 
       const inserted = await tx<{ version: number }[]>`
-        INSERT INTO rules (wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types, message, signature)
+        INSERT INTO rules (wallet, version, enabled, mode, rate_bps, fixed_usd_micros, types, stocks_bps, message, signature)
         SELECT
           ${wallet},
           COALESCE(MAX(version), 0) + 1,
@@ -125,6 +129,7 @@ export class Repos {
           ${rateBps},
           ${fixed},
           ${input.rule.types as unknown as string[]},
+          ${stocksBps},
           ${input.message},
           ${input.signature}
         FROM rules WHERE wallet = ${wallet}

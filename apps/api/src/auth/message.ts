@@ -1,5 +1,16 @@
 import { getAddress, isAddress, type Address } from "viem";
-import { skip, validateRule, TX_TYPES, type Rule, type Skip, type TxType } from "@staq/core";
+import {
+  ALL_MORPHO,
+  isSkip,
+  skip,
+  splitOf,
+  validateRule,
+  TX_TYPES,
+  type Rule,
+  type RuleSplit,
+  type Skip,
+  type TxType,
+} from "@staq/core";
 
 /**
  * The signed rule message.
@@ -10,7 +21,8 @@ import { skip, validateRule, TX_TYPES, type Rule, type Skip, type TxType } from 
  * a message that reads "1%" to a human gets stored as 100%.
  */
 
-export const MESSAGE_VERSION = "STAQ rule update v1";
+export const MESSAGE_VERSION = "STAQ rule update v2";
+export const MESSAGE_VERSION_V1 = "STAQ rule update v1";
 
 export interface RuleMessage {
   readonly wallet: Address;
@@ -20,6 +32,7 @@ export interface RuleMessage {
 }
 
 export function formatRuleMessage(input: RuleMessage): string {
+  const { morphoBps, stocksBps } = splitOf(input.rule);
   const lines = [
     MESSAGE_VERSION,
     `Wallet: ${input.wallet}`,
@@ -30,6 +43,7 @@ export function formatRuleMessage(input: RuleMessage): string {
       ? `Rate: ${input.rule.rateBps} bps`
       : `Amount: ${input.rule.fixedUsdMicros} usd-micros`,
     `Types: ${input.rule.types.join(",")}`,
+    `Split: morpho=${morphoBps},stocks=${stocksBps}`,
     `Nonce: ${input.nonce}`,
     `Issued: ${input.issuedAt.toISOString()}`,
   ];
@@ -46,6 +60,7 @@ export const DEFAULT_TEMPLATE_RULE: Rule = {
   enabled: true,
   rateBps: 1_000n,
   types: ["buy", "sell", "send"],
+  split: ALL_MORPHO,
 };
 
 /**
@@ -57,17 +72,29 @@ export const DEFAULT_TEMPLATE_RULE: Rule = {
  */
 export function templateRule(current: Rule | undefined): Rule {
   if (!current) return DEFAULT_TEMPLATE_RULE;
+  const split = splitOf(current);
   return current.mode === "percent"
-    ? { mode: "percent", enabled: current.enabled, rateBps: current.rateBps, types: [...current.types] }
+    ? { mode: "percent", enabled: current.enabled, rateBps: current.rateBps, types: [...current.types], split }
     : {
         mode: "fixed",
         enabled: current.enabled,
         fixedUsdMicros: current.fixedUsdMicros,
         types: [...current.types],
+        split,
       };
 }
 
 const LINE_PATTERN = /^([A-Za-z]+): (.+)$/;
+const SPLIT_PATTERN = /^morpho=(\d+),stocks=(\d+)$/;
+const V1_FIELDS = ["Wallet", "Chain", "Enabled", "Mode", "Types", "Nonce", "Issued"];
+const V2_FIELDS = [...V1_FIELDS, "Split"];
+const AMOUNT_FIELDS = ["Rate", "Amount"];
+
+function parseSplit(raw: string): RuleSplit | Skip {
+  const match = SPLIT_PATTERN.exec(raw);
+  if (!match) return skip("invalid_request", "bad split");
+  return { morphoBps: BigInt(match[1]!), stocksBps: BigInt(match[2]!) };
+}
 
 /**
  * Parse a signed message back into a rule.
@@ -80,7 +107,11 @@ const LINE_PATTERN = /^([A-Za-z]+): (.+)$/;
 export function parseRuleMessage(message: string): RuleMessage | Skip {
   const lines = message.split("\n");
 
-  if (lines[0] !== MESSAGE_VERSION) return skip("invalid_request", "unknown message version");
+  const version = lines[0];
+  if (version !== MESSAGE_VERSION && version !== MESSAGE_VERSION_V1) {
+    return skip("invalid_request", "unknown message version");
+  }
+  const expected = version === MESSAGE_VERSION ? V2_FIELDS : V1_FIELDS;
 
   const fields = new Map<string, string>();
   for (const line of lines.slice(1)) {
@@ -93,7 +124,11 @@ export function parseRuleMessage(message: string): RuleMessage | Skip {
     fields.set(key, value);
   }
 
-  const expected = ["Wallet", "Chain", "Enabled", "Mode", "Types", "Nonce", "Issued"];
+  for (const key of fields.keys()) {
+    if (!expected.includes(key) && !AMOUNT_FIELDS.includes(key)) {
+      return skip("invalid_request", `unknown field ${key}`);
+    }
+  }
   for (const key of expected) {
     if (!fields.has(key)) return skip("invalid_request", `missing field ${key}`);
   }
@@ -118,6 +153,9 @@ export function parseRuleMessage(message: string): RuleMessage | Skip {
     return skip("invalid_request", "bad types");
   }
 
+  const split = version === MESSAGE_VERSION ? parseSplit(fields.get("Split")!) : ALL_MORPHO;
+  if (isSkip(split)) return split;
+
   let rule: Rule;
   if (mode === "percent") {
     const rateRaw = fields.get("Rate");
@@ -130,6 +168,7 @@ export function parseRuleMessage(message: string): RuleMessage | Skip {
       enabled,
       rateBps: BigInt(match[1]!),
       types: types as TxType[],
+      split,
     };
   } else {
     const amountRaw = fields.get("Amount");
@@ -142,6 +181,7 @@ export function parseRuleMessage(message: string): RuleMessage | Skip {
       enabled,
       fixedUsdMicros: BigInt(match[1]!),
       types: types as TxType[],
+      split,
     };
   }
 

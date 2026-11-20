@@ -35,6 +35,19 @@ test("blank optional values are treated as absent, not as invalid", () => {
   assert.equal(config.canSign, false);
 });
 
+test("the index address is checksummed when set, and absent when blank", () => {
+  const set = loadConfig({
+    ...base,
+    STAQ_INDEX_ADDRESS: "0x498581ff718922c3f8e6a244956af099b2652b2b",
+  } as NodeJS.ProcessEnv);
+  assert.equal(set.indexAddress, "0x498581fF718922c3f8e6A244956aF099B2652b2b");
+
+  const blank = loadConfig({ ...base, STAQ_INDEX_ADDRESS: "" } as NodeJS.ProcessEnv);
+  assert.equal("indexAddress" in blank, false);
+
+  assert.throws(() => loadConfig({ ...base, STAQ_INDEX_ADDRESS: "MAG7" } as NodeJS.ProcessEnv));
+});
+
 test("a custodial reserve is refused in production without an explicit acknowledgement", () => {
   assert.throws(
     () =>

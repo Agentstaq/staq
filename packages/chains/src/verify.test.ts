@@ -15,6 +15,9 @@ import { TOKENS } from "./addresses.ts";
 const WALLET: Address = "0x2222222222222222222222222222222222222222";
 const RESERVE: Address = "0x1111111111111111111111111111111111111111";
 const STRANGER: Address = "0x3333333333333333333333333333333333333333";
+const INDEX: Address = "0x5555555555555555555555555555555555555555";
+const POOL_MANAGER: Address = "0x498581fF718922c3f8e6A244956aF099B2652b2b";
+const ROUTER: Address = "0x6fF5693b99212Da76ad316178A184AB56D299b43";
 const USDC = TOKENS.USDC.address as Address;
 const WETH = TOKENS.WETH.address as Address;
 const TX: Hash = `0x${"ab".repeat(32)}`;
@@ -96,10 +99,40 @@ test("a stranger's transfer to the reserve in the same tx does not implicate us"
     WALLET,
     TX,
     8453,
-    { staqAddresses: [RESERVE] }
+    { staqAddresses: [RESERVE], indexTokens: [INDEX] }
   );
 
   assert.equal(isSkip(result), false);
+});
+
+function indexBuy(recipient: Address) {
+  return receipt(
+    [
+      transferLog(USDC, WALLET, POOL_MANAGER, 5_000_000n),
+      transferLog(INDEX, POOL_MANAGER, recipient, 4_970_000_000_000_000_000n),
+    ],
+    ROUTER
+  );
+}
+
+test("an index buy paid into the reserve is recognised as STAQ's own move", async () => {
+  const result = await verifySourceTx(client(indexBuy(RESERVE)), WALLET, TX, 8453, {
+    staqAddresses: [RESERVE],
+    indexTokens: [INDEX],
+  });
+
+  assert.equal(isSkip(result), true);
+  assert.equal((result as Skip).reason, "staq_tx");
+});
+
+test("buying the index into the wallet itself is still the user's own trade", async () => {
+  const result = await verifySourceTx(client(indexBuy(WALLET)), WALLET, TX, 8453, {
+    staqAddresses: [RESERVE],
+    indexTokens: [INDEX],
+  });
+
+  assert.equal(isSkip(result), false);
+  assert.equal(classify(result as VerifiedTx, [USDC]), "buy");
 });
 
 test("a failed transaction never allocates", async () => {
@@ -337,4 +370,18 @@ test("a plain USDC send with no WETH involvement stays a send", async () => {
     { staqAddresses: [] }
   );
   assert.equal(classify(verified as VerifiedTx, [USDC]), "send");
+});
+
+test("the adapter hands its index tokens to the guard, alongside the caller's reserve", async () => {
+  const withIndex = new BaseAdapter({
+    rpcUrls: ["http://127.0.0.1:1"],
+    staqAddresses: [],
+    indexTokens: [INDEX],
+  });
+  Object.assign(withIndex.client, client(indexBuy(RESERVE)));
+
+  const result = await withIndex.verifySourceTx(WALLET, TX, [RESERVE]);
+
+  assert.equal(isSkip(result), true);
+  assert.equal((result as Skip).reason, "staq_tx");
 });

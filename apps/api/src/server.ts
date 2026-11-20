@@ -89,6 +89,7 @@ async function main() {
     // added per request, since every wallet has a different one.
     staqAddresses: config.hubAddress ? [config.hubAddress] : [],
     ...(config.hubAddress === undefined ? {} : { hubAddress: config.hubAddress }),
+    ...(config.indexAddress === undefined ? {} : { indexTokens: [config.indexAddress] }),
   });
 
   const pinned = await adapter.verifyPinnedAddresses();

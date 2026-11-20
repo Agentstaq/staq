@@ -47,6 +47,7 @@ export interface VerifyOptions {
    * like an ordinary send, and then saving triggers another save.
    */
   readonly staqAddresses: readonly Address[];
+  readonly indexTokens?: readonly Address[];
   /** How long to wait for a pending transaction before skipping. */
   readonly receiptTimeoutMs?: number;
 }
@@ -87,9 +88,9 @@ export async function verifySourceTx(
   if (!isAddressEqual(sender, wallet)) return skip("not_wallet_tx");
 
   const touched = collectTouchedAddresses(receipt, wallet);
-  const isStaqTx = touched.some((address) =>
-    options.staqAddresses.some((staq) => isAddressEqual(address, staq))
-  );
+  const isStaqTx =
+    touched.some((address) => options.staqAddresses.some((staq) => isAddressEqual(address, staq))) ||
+    deliversIndexToStaq(receipt, options.staqAddresses, options.indexTokens ?? []);
   // The recursion guard: STAQ's own saves and claims must never themselves be
   // treated as qualifying trades, or a save triggers a save.
   if (isStaqTx) return skip("staq_tx");
@@ -245,6 +246,22 @@ function collectTouchedAddresses(receipt: TransactionReceipt, wallet: Address): 
   }
 
   return [...addresses] as Address[];
+}
+
+function deliversIndexToStaq(
+  receipt: TransactionReceipt,
+  staqAddresses: readonly Address[],
+  indexTokens: readonly Address[]
+): boolean {
+  return receipt.logs.some((log) => {
+    if (!indexTokens.some((token) => isAddressEqual(log.address, token))) return false;
+    try {
+      const { to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      return staqAddresses.some((staq) => isAddressEqual(to, staq));
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**

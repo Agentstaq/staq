@@ -93,7 +93,7 @@ async function main() {
 
   const pinned = await adapter.verifyPinnedAddresses();
   if (!pinned.ok) {
-    console.error("pinned_address_check_failed", pinned.problems);
+    console.error(JSON.stringify({ event: "pinned_address_check_failed", problems: pinned.problems }));
     if (config.env.NODE_ENV === "production") process.exit(1);
   }
 
@@ -147,7 +147,9 @@ async function main() {
     } catch (error: unknown) {
       // A failed sweep is not worth refusing traffic over: the next one runs
       // in a few minutes and nothing about correctness depends on it.
-      console.error("nonce_sweep_failed", error instanceof Error ? error.name : "unknown");
+      console.error(
+        JSON.stringify({ event: "nonce_sweep_failed", error: error instanceof Error ? error.name : "unknown" })
+      );
     }
   };
   await sweep();
@@ -171,8 +173,10 @@ main().catch((error: unknown) => {
   // key-length hex: a crashloop whose only log line is the word "Error" costs
   // more than it protects.
   console.error(
-    "boot_failed",
-    error instanceof ConfigError ? error.message : JSON.stringify(describeError(error))
+    JSON.stringify({
+      event: "boot_failed",
+      error: error instanceof ConfigError ? error.message : describeError(error),
+    })
   );
   process.exit(1);
 });

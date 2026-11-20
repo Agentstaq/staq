@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, migrate } from "./db.mts";
-import { handleMention } from "./handle.mts";
-import { XError, type Mention, type X } from "./x.mts";
-import type { ReplyInput } from "./writer.mts";
+import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, migrate } from "./db.ts";
+import { handleMention } from "./handle.ts";
+import { XError, type Mention, type X } from "./x.ts";
+import type { ReplyInput } from "./writer.ts";
 
 /**
  * Against a real Postgres, skipped unless XBOT_TEST_DATABASE_URL is set:
@@ -77,7 +77,7 @@ test("an account keeps its number, and is answered only once when posting", { sk
   } as unknown as X;
   try {
     assert.equal(await handleMention({ ...deps, x }, mention("200", "carol")), "posted");
-    assert.equal(await handleMention({ ...deps, x }, mention("201", "carol", "again!")), "already-has-pass");
+    assert.equal(await handleMention({ ...deps, x }, mention("201", "carol", "again!")), "already_has_pass");
     assert.deepEqual(rendered, [21]);
     assert.deepEqual(posted, ["@carol, stacking on Base."]);
     const [row] = await db`SELECT status, reply_tweet FROM passes WHERE handle = 'carol'`;
@@ -166,7 +166,7 @@ for (const [why, failure] of [
     try {
       await assert.rejects(handleMention({ ...deps, x }, mention("310", "nina")));
       assert.equal((await db`SELECT status FROM passes WHERE handle = 'nina'`)[0]!.status, "posting");
-      assert.equal(await handleMention({ ...deps, x }, mention("310", "nina")), "post-uncertain");
+      assert.equal(await handleMention({ ...deps, x }, mention("310", "nina")), "post_uncertain");
       assert.equal(calls, 1);
       assert.equal((await db`SELECT 1 FROM seen_tweets WHERE tweet_id = '310'`).length, 1);
     } finally {
@@ -193,7 +193,7 @@ test("two bots handling the same comment at once post one reply between them", {
       handleMention({ ...deps, x }, mention("330", "sam")),
     ]);
     assert.equal(replies, 1);
-    assert.deepEqual(outcomes.sort(), ["post-uncertain", "posted"]);
+    assert.deepEqual(outcomes.sort(), ["post_uncertain", "posted"]);
     assert.equal((await db`SELECT status FROM passes WHERE handle = 'sam'`)[0]!.status, "posted");
   } finally {
     await db.end();

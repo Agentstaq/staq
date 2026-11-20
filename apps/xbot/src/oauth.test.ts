@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorizationHeader, percentEncode } from "./oauth.mts";
+import { authorizationHeader, percentEncode } from "./oauth.ts";
 
 // The worked example from X's "Creating a signature" documentation.
 test("signature matches X's documented example", () => {

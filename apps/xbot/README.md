@@ -5,7 +5,7 @@ with a one-line reply and their numbered Reserve Pass card.
 
 The card design, renderer, reply prompt, example replies and schema are the
 handoff as delivered, except that the template's blue tick now shows only for
-verified accounts (`card-template.html`, `render.js`, `reply-prompt.md`,
+verified accounts (`card-template.html`, `render.cjs`, `reply-prompt.md`,
 `replies/`, `schema.sql`, `assets/`, `fonts/`, `examples/`). The bot is `src/`.
 
 ## How a mention is handled
@@ -19,7 +19,7 @@ verified accounts (`card-template.html`, `render.js`, `reply-prompt.md`,
    guide. The prompt's hard rules are checked in code, plus no em dashes and no
    stock AI phrasing; a reply that breaks one is retried once, then replaced by
    the closest hand-written example. So is a refusal or an API failure.
-3. **Card.** `render.js` renders `card-template.html` in headless Chromium. A
+3. **Card.** `render.cjs` renders `card-template.html` in headless Chromium. A
    missing or broken profile picture is replaced by the cream STAQ logo.
 4. **Post.** The card is uploaded and posted as a reply, as `@handle, <reply>`.
 
@@ -33,14 +33,14 @@ bot can ever post it. If X refuses the reply (a 4xx other than 408, rate limits
 included), nothing was posted and it is retried. Anything else may have posted:
 a 5xx or 408, which X can send for a reply it did create, a dropped connection,
 or an answer that could not be recorded. Then the pass stays `posting`, the bot
-logs `post-uncertain` and moves on, and giving up on the mention leaves it that
+logs `post_uncertain` and moves on, and giving up on the mention leaves it that
 way. Check those by hand with
 `SELECT handle, source_tweet FROM passes WHERE status = 'posting'`.
 
 Only one bot runs at a time. Each one holds a Postgres advisory lock (one for
 the live tables, another for a dry run's), so during a redeploy the new bot
-logs `waiting-for-lock` until the old one has stopped. A bot that finds its
-lock gone, because its connection dropped, logs `lock-lost` and exits so its
+logs `waiting_for_lock` until the old one has stopped. A bot that finds its
+lock gone, because its connection dropped, logs `lock_lost` and exits so its
 restart waits its turn.
 
 Mentions are read up to five pages (500) per poll. A longer backlog is carried

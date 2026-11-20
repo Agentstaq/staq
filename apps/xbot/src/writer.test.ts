@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closestExamples, createWriter, styleExamples, loadExamples, loadPrompt, otherRates, ruleViolation, untrusted } from "./writer.mts";
+import { closestExamples, createWriter, styleExamples, loadExamples, loadPrompt, otherRates, ruleViolation, untrusted } from "./writer.ts";
 
 const examples = await loadExamples("4.2%");
 
@@ -89,7 +89,7 @@ test("the APY is filled into the prompt", async () => {
 });
 
 test("only Claude models get the Anthropic-only request options", async () => {
-  const { isClaude } = await import("./writer.mts");
+  const { isClaude } = await import("./writer.ts");
   assert.ok(isClaude("claude-opus-5-5"));
   assert.ok(isClaude("claude-opus-4.8"));
   assert.ok(!isClaude("minimax-m3.1-flash"));

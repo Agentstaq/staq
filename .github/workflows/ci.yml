@@ -1,0 +1,83 @@
+name: CI
+
+# Type checks and tests on every pull request and on master, so a change that
+# breaks something is caught before it merges rather than after it deploys.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    runs-on: ubuntu-latest
+
+    # The database tests skip without a database. Here they get one, so they
+    # run: the API's against staq_test, the bot's against xbot_test.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: staq
+          POSTGRES_PASSWORD: staq
+          POSTGRES_DB: staq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U staq"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      STAQ_TEST_DATABASE_URL: postgres://staq:staq@localhost:5432/staq_test
+      XBOT_TEST_DATABASE_URL: postgres://staq:staq@localhost:5432/xbot_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Takes pnpm's version from package.json's packageManager.
+      - uses: pnpm/action-setup@v4
+
+      # Node 22, as in the API's image.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Create the bot's test database
+        run: docker exec ${{ job.services.postgres.id }} psql -U staq -d staq_test -c "CREATE DATABASE xbot_test"
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned, because forge fmt's output can change between releases.
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.6
+
+      - run: forge fmt --check
+
+      # The fork test returns early without BASE_RPC, so this needs no network
+      # beyond the install.
+      - run: forge test

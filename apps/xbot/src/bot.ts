@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import Anthropic from "@anthropic-ai/sdk";
-import { describeConfig, loadConfig } from "./config.mts";
-import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, isSeen, markSeen, migrate, newestSeen, type Lock } from "./db.mts";
-import { createRenderer } from "./card.mts";
-import { createWriter, loadExamples, loadPrompt } from "./writer.mts";
-import { createX, RateLimited } from "./x.mts";
-import { handleMention } from "./handle.mts";
-import { shouldAnswer } from "./filter.mts";
+import { describeConfig, loadConfig } from "./config.ts";
+import { createDb, DRY_RUN_SCHEMA, giveUp, holdLock, isSeen, markSeen, migrate, newestSeen, type Lock } from "./db.ts";
+import { createRenderer } from "./card.ts";
+import { createWriter, loadExamples, loadPrompt } from "./writer.ts";
+import { createX, RateLimited } from "./x.ts";
+import { handleMention } from "./handle.ts";
+import { shouldAnswer } from "./filter.ts";
 
 /**
  * The reply-card bot: poll the account's mentions, and answer each new
@@ -45,7 +45,7 @@ async function main() {
   let lock: Lock;
   try {
     lock = await holdLock(db, schema ?? "live", stopped.signal, () =>
-      log({ event: "waiting-for-lock", detail: "another bot is running with these tables" })
+      log({ event: "waiting_for_lock", detail: "another bot is running with these tables" })
     );
   } catch (error) {
     await db.end();
@@ -80,7 +80,7 @@ async function main() {
       // next poll like any other poll error. Only a lock known to be gone ends
       // the bot: another may be answering by now, so the restart waits its turn.
       if (!(await lock.held())) {
-        log({ event: "lock-lost" });
+        log({ event: "lock_lost" });
         exitCode = 1;
         break;
       }
@@ -91,7 +91,7 @@ async function main() {
         const newest = waiting.at(-1);
         if (newest) {
           await markSeen(db, newest.id);
-          log({ event: "cursor-set", after: newest.id, skipped: waiting.length });
+          log({ event: "cursor_set", after: newest.id, skipped: waiting.length });
         }
         since = newest?.id;
       }
@@ -119,7 +119,7 @@ async function main() {
             await giveUp(db, m.author.id);
             await markSeen(db, m.id);
             attempts.delete(m.id);
-            log({ event: "gave-up", tweet: m.id });
+            log({ event: "gave_up", tweet: m.id });
           }
           // Stop this batch: everything after it is retried next poll, in order.
           break;
@@ -128,11 +128,11 @@ async function main() {
     } catch (error) {
       if (error instanceof RateLimited) {
         const wait = Math.max(error.resetAt.getTime() - Date.now(), 0) + 5_000;
-        log({ event: "rate-limited", resumeAt: error.resetAt.toISOString() });
+        log({ event: "rate_limited", resumeAt: error.resetAt.toISOString() });
         await pause(wait);
         continue;
       }
-      log({ event: "poll-error", error: (error as Error).message });
+      log({ event: "poll_error", error: (error as Error).message });
     }
     if (!stopping()) await pause(config.XBOT_POLL_SECONDS * 1000);
   }

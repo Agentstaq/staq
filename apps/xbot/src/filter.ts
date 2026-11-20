@@ -1,4 +1,4 @@
-import type { Mention } from "./x.mts";
+import type { Mention } from "./x.ts";
 
 /**
  * Which mentions get a pass. X counts a reply as a mention of everyone in the
@@ -24,7 +24,7 @@ export interface Audience {
   skip: ReadonlySet<string>;
 }
 
-export type Verdict = { answer: true } | { answer: false; reason: "skip-list" | "team" | "only-tagged" };
+export type Verdict = { answer: true } | { answer: false; reason: "skip_list" | "team" | "only_tagged" };
 
 /** "@a @b, hello @c" → "hello @c": the handles X put at the front of a reply. */
 export function ownWords(text: string): string {
@@ -33,7 +33,7 @@ export function ownWords(text: string): string {
 
 export function shouldAnswer(m: Mention, a: Audience): Verdict {
   const author = m.author.username.toLowerCase();
-  if (a.skip.has(author)) return { answer: false, reason: "skip-list" };
+  if (a.skip.has(author)) return { answer: false, reason: "skip_list" };
   // The team's passes are 1-20, handed out by hand.
   if (a.home.has(author)) return { answer: false, reason: "team" };
 
@@ -49,7 +49,7 @@ export function shouldAnswer(m: Mention, a: Audience): Verdict {
   }
 
   const names = new RegExp(`\\b(?:${escape(a.bot.username)}|staq|reserve)\\b`, "i");
-  return names.test(ownWords(m.text)) ? { answer: true } : { answer: false, reason: "only-tagged" };
+  return names.test(ownWords(m.text)) ? { answer: true } : { answer: false, reason: "only_tagged" };
 }
 
 /** "@Foo, bar baz" or "foo bar" → {"foo", "bar", "baz"}. */

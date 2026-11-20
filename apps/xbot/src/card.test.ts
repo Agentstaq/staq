@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Browser } from "playwright";
-import { avatarSrc, createRenderer, noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
-import { compareIds, isVerified, largeAvatar, parseMentions } from "./x.mts";
+import { avatarSrc, createRenderer, noteHtml, saveRuleFrom, sinceLabel } from "./card.ts";
+import { compareIds, isVerified, largeAvatar, parseMentions } from "./x.ts";
 
 test("the save rule comes from the comment, else 10", () => {
   assert.equal(saveRuleFrom("save 20% pls"), 20);
@@ -99,7 +99,7 @@ test("mentions carry the post they reply to or quote, from the same response", (
   assert.equal(d!.refKind, "replied_to", "but the mention is still known to be a reply");
 });
 
-/** A stand-in for Playwright's Browser: enough for createRenderer and render.js. */
+/** A stand-in for Playwright's Browser: enough for createRenderer and render.cjs. */
 function fakeBrowser(page: { goto?: () => Promise<void> } = {}) {
   const listeners: (() => void)[] = [];
   const contexts: { closed: boolean; close(): Promise<void> }[] = [];

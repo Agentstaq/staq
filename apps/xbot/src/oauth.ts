@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
-import type { XCredentials } from "./config.mts";
+import type { XCredentials } from "./config.ts";
 
 /**
  * OAuth 1.0a request signing (HMAC-SHA1), as X documents it.

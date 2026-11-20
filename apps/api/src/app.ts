@@ -152,7 +152,7 @@ export function createApp(deps: AppDeps) {
   // The response stays generic; the server log gets the redacted cause, since
   // a log with only the error's class name cannot say what actually failed.
   app.onError((error, c) => {
-    console.error("request_failed", { path: c.req.path, error: describeError(error) });
+    console.error(JSON.stringify({ event: "request_failed", path: c.req.path, error: describeError(error) }));
     return c.json(errorBody("internal_error"), 500);
   });
 
@@ -477,7 +477,7 @@ export function createApp(deps: AppDeps) {
           claimed: (hashes) => repos.claimedSources(adapter.chainId, hashes),
           quote: routedQuote,
           onQuoteError: (txHash, error) =>
-            console.error("pending_quote_failed", { txHash, name: (error as Error)?.name }),
+            console.error(JSON.stringify({ event: "pending_quote_failed", txHash, name: (error as Error)?.name })),
         }
       );
     } catch {

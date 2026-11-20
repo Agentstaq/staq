@@ -7,8 +7,8 @@ const USDC_PRICE_ON_2026_11_20 = 999_848_230_000_000_000n;
 
 const measuredOnBase = [
   { index: "MAG7", activeTokens: 7, bankrPips: 2000n, creatorPips: 2400n, holderPips: 600n, minimum: 1_758_001n },
-  { index: "BNKRMAX", activeTokens: 2, bankrPips: 1000n, creatorPips: 450n, holderPips: 1050n, minimum: 1_001_604n },
-  { index: "SPACE", activeTokens: 2, bankrPips: 2000n, creatorPips: 1950n, holderPips: 1050n, minimum: 1_004_118n },
+  { index: "BNKRMAX", activeTokens: 4, bankrPips: 1000n, creatorPips: 450n, holderPips: 1050n, minimum: 1_001_604n },
+  { index: "SPACE", activeTokens: 4, bankrPips: 2000n, creatorPips: 1950n, holderPips: 1050n, minimum: 1_004_118n },
   { index: "HEAT", activeTokens: 2, bankrPips: 4000n, creatorPips: 3000n, holderPips: 3000n, minimum: 1_007_202n },
   { index: "BSTACK", activeTokens: 5, bankrPips: 2000n, creatorPips: 1500n, holderPips: 1500n, minimum: 1_254_581n },
   { index: "B12", activeTokens: 12, bankrPips: 2000n, creatorPips: 450n, holderPips: 2550n, minimum: 3_007_825n },

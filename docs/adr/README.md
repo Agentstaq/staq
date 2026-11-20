@@ -1,0 +1,43 @@
+# Architecture decision records
+
+Code in this repo carries no comments ([0001](0001-no-comments.md)). The
+non-obvious decisions behind it live here instead.
+
+**Before changing a file, find it in the "Applies to" column and read those ADRs.**
+
+| ADR | Decision | Applies to |
+|---|---|---|
+| [0001](0001-no-comments.md) | No comments in code; decisions live in ADRs | every file `pnpm comments` checks |
+| [0002](0002-pinned-morpho-vaults.md) | Yield goes only to pinned, verified Morpho vaults | `packages/morpho/src/vaults.ts`, `packages/morpho/src/vaultClient.ts` |
+
+## Writing one
+
+One ADR per decision, not per comment. Several comments explaining the same
+decision become one ADR. A decision an existing ADR already covers extends
+that ADR: add to its "Applies to" rather than writing a near-copy.
+
+Number them in order and name them `NNNN-short-title.md`:
+
+```markdown
+# NNNN. The decision, stated as a decision
+
+- **Status:** Accepted
+- **Date:** YYYY-MM-DD
+- **Applies to:** `path/to/file.ts` (`symbol`), ...
+
+## Context
+
+What forces the decision: the constraint, the failure it prevents, the fact
+that makes the obvious approach wrong. Keep exact figures, addresses and error
+names exactly as they were.
+
+## Decision
+
+What the code does, and the alternative it deliberately does not take.
+
+## Consequences
+
+What a change to this code must keep true, and which tests pin it.
+```
+
+Then add a row to the table above.

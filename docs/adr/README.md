@@ -10,7 +10,7 @@ non-obvious decisions behind it live here instead.
 | [0001](0001-no-comments.md) | No comments in code; decisions live in ADRs | every file `pnpm comments` checks |
 | [0002](0002-pinned-morpho-vaults.md) | Yield goes only to pinned, verified Morpho vaults | `packages/morpho/src/vaults.ts`, `packages/morpho/src/vaultClient.ts` |
 | [0003](0003-loop-guard-index-buys.md) | The loop guard recognises STAQ's own index buys by the token they deliver | `packages/chains/src/verify.ts`, `packages/chains/src/index.ts`, `apps/api/src/config.ts`, `apps/api/src/server.ts` |
-| [0004](0004-minimum-index-buy.md) | The minimum index buy is computed from Bankr's rule, not set by hand | `packages/core/src/indexBuy.ts` |
+| [0004](0004-minimum-index-buy.md) | The minimum index buy is computed from Bankr's rule, not set by hand | `packages/core/src/indexBuy.ts`, `packages/chains/src/bankrIndex.ts` |
 
 ## Writing one
 

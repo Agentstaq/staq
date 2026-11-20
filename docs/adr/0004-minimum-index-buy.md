@@ -2,7 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-20
-- **Applies to:** `packages/core/src/indexBuy.ts` (`minimumIndexBuy`, `indexBuyValueE18`, `indexMinimumValueE18`), `packages/core/src/indexBuy.test.ts`
+- **Applies to:**
+  - `packages/core/src/indexBuy.ts` (`minimumIndexBuy`, `indexBuyValueE18`, `indexMinimumValueE18`) and its tests
+  - `packages/chains/src/bankrIndex.ts` (`readIndexBuyTerms`), `BaseAdapter.indexBuyTerms`, `BANKR_INDEX` in `packages/chains/src/addresses.ts`, and its tests
 
 ## Context
 
@@ -37,6 +39,12 @@ gives the rule.
   (`IndexHook.feeRatesOf`), its active token count, and `PriceModule.price(USDC)`.
 - `minimumIndexBuy` solves it in closed form: the smallest spend whose value
   after the fee reaches the floor.
+- `readIndexBuyTerms` reads the three values in one go:
+  - `components()` on the index's vault, for the active token count;
+  - `IndexHook.feeRatesOf(vault)`, for the fee;
+  - `PriceModule.price(USDC)`, for the price.
+- If any read fails, it gives no terms (`unpriceable`). That includes an
+  address that isn't a Bankr index, or one with no active components.
 - **Not taken: a fixed threshold.** $1.01 is too low for any basket over four
   tokens (B12 needs $3.01), and any fixed number goes wrong when the fee or the
   price moves.
@@ -71,6 +79,8 @@ read can.
   - that the holders' share doesn't count;
   - the direction the USDC price pushes the minimum;
   - that there is no minimum without a price.
+- Read live on 2026-11-20, the six indexes' terms gave exactly the measured
+  minimums.
 - The tests are fixtures. If Bankr changes its constants or fee math, they still
   pass, and only a fresh measurement catches the change. Measure again when the
   IndexHook changes: quote at the predicted minimum and one unit below it.

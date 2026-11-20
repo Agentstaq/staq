@@ -972,15 +972,10 @@ body:before{animation:none!important;filter:none!important;transform:none!import
   .fbot .fcopy{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
   .fbot .fcopy i{display:none}
 }
-/* Stocks Maxxing stays light in dark mode */
-:root[data-theme="dark"] .sm{
-  --bg:#FAF4E6;--bg2:#F4ECDA;--card:#FFFDF7;--card2:#F6EEDC;--raise:#FFFFFF;
-  --tx:#0B0E0B;--tx2:#565A51;--tx3:#8D9088;--bd:#E6DCC6;--bd2:#D6CAAE;--accTx:#3F6200;
-  --glass:rgba(255,253,247,.82);--glassBd:rgba(255,255,255,.75);--glassHi:inset 0 1px 0 rgba(255,255,255,.9);
-  --sbg:#FFFFFF;--stx:#0A0B0D;--stx2:#4A505C;--sbd:#E4E7EE;--scard:rgba(255,255,255,.92);--sblue:#0000FF;--sblueSoft:#F2F3FF;
-  color-scheme:light;color:var(--stx);background:var(--sbg)}
-:root[data-theme="dark"] .sm canvas{opacity:.55}
-:root[data-theme="dark"] .sm .lands .lg-lt{display:block}:root[data-theme="dark"] .sm .lands .lg-dk{display:none}
+/* Stocks Maxxing in dark mode: page stays dark, only the stock tickers are light */
+:root[data-theme="dark"] .sm .tick span{background:#EEF0FF;color:#1A1AE6;border-color:#C9CEFF}
+/* hero: no blinking block after the headline */
+.hero .caret{display:none}
 
 /* footer status: blinking green dot */
 .fstat{display:inline-flex;align-items:center;gap:8px}
@@ -1774,11 +1769,11 @@ body:before{animation:none!important;filter:none!important;transform:none!import
   // Base-style bar field for Stocks Maxxing
   const cv=$('#bars'),cx=cv.getContext('2d');
   const colsL=['#C9B8FF','#B9D4FF','#E9DCFF','#DDF5B8'], colsD=['#2B2F9E','#1E3A8A','#3B2A8C','#2A3F12'];
-  let cols=colsL;
+  let cols=document.documentElement.dataset.theme==='dark'?colsD:colsL;
   let W,H,DPR;
   const size=()=>{DPR=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);};
   const draw=t=>{
-    cols=colsL;
+    cols=document.documentElement.dataset.theme==='dark'?colsD:colsL;
     cx.clearRect(0,0,W,H);
     const step=7,bw=3;
     for(let x=0;x<W;x+=step){

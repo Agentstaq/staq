@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createX, parseMentions, RateLimited } from "./x.mts";
+import { createX, parseMentions, RateLimited } from "./x.ts";
 
 const creds = { consumerKey: "ck", consumerSecret: "cs", token: "t", tokenSecret: "ts" };
 

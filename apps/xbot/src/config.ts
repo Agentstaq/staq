@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { handleList } from "./filter.mts";
-import { X_API } from "./x.mts";
+import { handleList } from "./filter.ts";
+import { X_API } from "./x.ts";
 
 /**
  * Configuration.
@@ -116,7 +116,7 @@ export function describeConfig(c: Config) {
     model: c.XBOT_MODEL,
     home: [...c.XBOT_HOME_ACCOUNTS],
     skip: [...c.XBOT_SKIP_ACCOUNTS],
-    writer: c.ANTHROPIC_API_KEY ? "claude" : "examples-only",
+    writer: c.ANTHROPIC_API_KEY ? "claude" : "examples_only",
     x: c.x ? "configured" : "absent",
   };
 }

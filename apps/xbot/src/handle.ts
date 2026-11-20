@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { claimPost, issuePass, markRendered, markSeen, setStatus, unclaimPost, type Db } from "./db.mts";
-import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel, type Renderer } from "./card.mts";
-import { largeAvatar, RateLimited, XError, type Mention, type X } from "./x.mts";
-import type { Writer } from "./writer.mts";
-import { writeDryRunPreview } from "./preview.mts";
+import { claimPost, issuePass, markRendered, markSeen, setStatus, unclaimPost, type Db } from "./db.ts";
+import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel, type Renderer } from "./card.ts";
+import { largeAvatar, RateLimited, XError, type Mention, type X } from "./x.ts";
+import type { Writer } from "./writer.ts";
+import { writeDryRunPreview } from "./preview.ts";
 
 export interface Deps {
   db: Db;
@@ -26,12 +26,12 @@ export interface Deps {
  * account whose card is already posted is skipped. The mention is marked seen
  * only once it is fully handled, so a crash part way retries it. The one step
  * that is never repeated is the reply itself, once it may have gone out: see
- * `posting` in db.mts.
+ * `posting` in db.ts.
  */
 export async function handleMention(
   deps: Deps,
   m: Mention
-): Promise<"posted" | "dry-run" | "already-has-pass" | "post-uncertain"> {
+): Promise<"posted" | "dry_run" | "already_has_pass" | "post_uncertain"> {
   const { db, writer, renderer, x, outDir, log, bot } = deps;
 
   const pass = await issuePass(db, {
@@ -43,15 +43,15 @@ export async function handleMention(
   });
   if (pass.status === "posted") {
     await markSeen(db, m.id);
-    log({ event: "skip", reason: "already-has-pass", tweet: m.id, passNo: pass.passNo });
-    return "already-has-pass";
+    log({ event: "skip", reason: "already_has_pass", tweet: m.id, passNo: pass.passNo });
+    return "already_has_pass";
   }
   if (pass.status === "posting") {
     // A reply was sent for this account and X's answer was never recorded, so
     // it may be live. Posting again could put a second reply under the comment.
     await markSeen(db, m.id);
-    log({ event: "skip", reason: "post-uncertain", tweet: m.id, passNo: pass.passNo, handle: m.author.username });
-    return "post-uncertain";
+    log({ event: "skip", reason: "post_uncertain", tweet: m.id, passNo: pass.passNo, handle: m.author.username });
+    return "post_uncertain";
   }
 
   const parent = m.parent && {
@@ -98,16 +98,16 @@ export async function handleMention(
     );
     const preview = await writeDryRunPreview(outDir);
     await markSeen(db, m.id);
-    log({ event: "dry-run", ...base, file: `${stem}.png`, preview });
-    return "dry-run";
+    log({ event: "dry_run", ...base, file: `${stem}.png`, preview });
+    return "dry_run";
   }
 
   const mediaId = await x.uploadImage(png);
   if (!(await claimPost(db, m.author.id))) {
     // Another bot claimed this reply after this one read the pass.
     await markSeen(db, m.id);
-    log({ event: "skip", reason: "post-claimed", tweet: m.id, passNo: pass.passNo, handle: m.author.username });
-    return "post-uncertain";
+    log({ event: "skip", reason: "post_claimed", tweet: m.id, passNo: pass.passNo, handle: m.author.username });
+    return "post_uncertain";
   }
   let replyId: string;
   try {

@@ -11,11 +11,14 @@ FROM mcr.microsoft.com/playwright:v1.64.1-noble
 ENV NODE_ENV=production
 WORKDIR /app
 
-# The pnpm the repo pins in package.json's packageManager.
-RUN npm install -g pnpm@10.12.4
-
 # Manifests first, so dependencies are only reinstalled when they change.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# The pnpm the repo pins in package.json's packageManager, read from it so the
+# version lives in one place. (The API's image uses corepack for this; this
+# image's Node has none.)
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+
 COPY apps/xbot/package.json ./apps/xbot/
 COPY packages/core/package.json ./packages/core/
 
@@ -30,4 +33,4 @@ USER pwuser
 ENV XBOT_OUT_DIR=/tmp/out
 
 WORKDIR /app/apps/xbot
-CMD ["node", "--experimental-strip-types", "src/bot.mts"]
+CMD ["node", "--experimental-strip-types", "src/bot.ts"]

@@ -1,5 +1,5 @@
-import type { XCredentials } from "./config.mts";
-import { authorizationHeader } from "./oauth.mts";
+import type { XCredentials } from "./config.ts";
+import { authorizationHeader } from "./oauth.ts";
 
 /**
  * The three X API v2 calls the bot needs: read its mentions, upload a card,

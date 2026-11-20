@@ -1,4 +1,4 @@
-// Reference renderer: node render.js  -> examples/*.png
+// Reference renderer: node render.cjs  -> examples/*.png
 // Usage in the bot: const png = await renderCard(browser, data)
 const { chromium } = require('playwright');
 const path = require('path');

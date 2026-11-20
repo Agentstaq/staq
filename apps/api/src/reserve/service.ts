@@ -350,7 +350,7 @@ export class ReserveService {
       }
       // Signing or broadcasting failed. The cause is logged for the operator;
       // the caller gets a stable reason with no provider details in it.
-      console.error("operator_send_failed", { actionId, error: describeError(error) });
+      console.error(JSON.stringify({ event: "operator_send_failed", actionId, error: describeError(error) }));
       return skip("operator_failed", "the operator could not send the deposit");
     }
   }

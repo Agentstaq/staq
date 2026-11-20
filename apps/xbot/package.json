@@ -2,12 +2,13 @@
   "name": "@staq/xbot",
   "version": "1.0.0",
   "private": true,
-  "main": "src/bot.mts",
+  "type": "module",
+  "main": "src/bot.ts",
   "scripts": {
-    "start": "node --env-file-if-exists=.env --experimental-strip-types src/bot.mts",
-    "rehearse": "node --experimental-strip-types src/rehearsal.mts",
-    "try": "node --env-file-if-exists=.env --experimental-strip-types src/try.mts",
-    "test": "node --test --experimental-strip-types src/*.test.mts",
+    "start": "node --env-file-if-exists=.env --experimental-strip-types src/bot.ts",
+    "rehearse": "node --experimental-strip-types src/rehearsal.ts",
+    "try": "node --env-file-if-exists=.env --experimental-strip-types src/try.ts",
+    "test": "node --test --experimental-strip-types src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

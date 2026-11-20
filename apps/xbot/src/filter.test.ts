@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleList, ownWords, shouldAnswer, type Audience } from "./filter.mts";
-import type { Mention } from "./x.mts";
+import { handleList, ownWords, shouldAnswer, type Audience } from "./filter.ts";
+import type { Mention } from "./x.ts";
 
 const audience: Audience = {
   bot: { id: "b1", username: "agentSTAQ" },
@@ -37,7 +37,7 @@ test("replies under the bot's own posts and the team's are answered, even when o
 
 test("a reply in someone else's thread where STAQ is only tagged is skipped", () => {
   const thanks = mention("web3hommie", "@realkaicrypto @AscendLaunch @agentSTAQ @frontrunvc Thanks for sharing", { by: "realkaicrypto" });
-  assert.deepEqual(shouldAnswer(thanks, audience), { answer: false, reason: "only-tagged" });
+  assert.deepEqual(shouldAnswer(thanks, audience), { answer: false, reason: "only_tagged" });
   assert.ok(!answers(mention("basehip051", "@bankrbot @agentSTAQ @basedkabeer Ca", { by: "bankrbot" })));
 });
 
@@ -64,7 +64,7 @@ test("posts of their own and quotes that tag the bot are answered", () => {
 test("accounts on the skip list are never answered, wherever they post", () => {
   assert.deepEqual(shouldAnswer(mention("bankrbot", "@dxfareedI @agentSTAQ tell me what agentstaq needs", { by: "dxfareedI" }), audience), {
     answer: false,
-    reason: "skip-list",
+    reason: "skip_list",
   });
   assert.ok(!answers(mention("Aero_Agent", "@agentSTAQ you're checked in", { by: "agentSTAQ", id: "b1" })));
   assert.ok(!answers(mention("bankrbot", "hey @agentSTAQ")));
@@ -77,7 +77,7 @@ test("handle lists accept @, commas, spaces and any case", () => {
 
 test("a reply whose parent X did not return is still a reply, and its own words decide", () => {
   const orphan = (text: string): Mention => ({ ...mention("someone", text), refKind: "replied_to" });
-  assert.deepEqual(shouldAnswer(orphan("@listmaker @agentSTAQ thanks for the list!"), audience), { answer: false, reason: "only-tagged" });
+  assert.deepEqual(shouldAnswer(orphan("@listmaker @agentSTAQ thanks for the list!"), audience), { answer: false, reason: "only_tagged" });
   assert.ok(answers(orphan("@listmaker @agentSTAQ how do I turn STAQ on?")));
   // A quote of a post X did not return is still a post of its own.
   assert.ok(answers({ ...mention("someone", "@agentSTAQ look"), refKind: "quoted" }));
@@ -89,5 +89,5 @@ test("a reply to the bot's own post that X did not return is answered, from whos
   const toTeam: Mention = { ...mention("fan", "@BasedKabeer @agentSTAQ in"), refKind: "replied_to", inReplyTo: { id: "u9", username: "BasedKabeer" } };
   assert.ok(answers(toTeam));
   const toStranger: Mention = { ...mention("fan", "@stranger @agentSTAQ nice"), refKind: "replied_to", inReplyTo: { id: "u8", username: "stranger" } };
-  assert.deepEqual(shouldAnswer(toStranger, audience), { answer: false, reason: "only-tagged" });
+  assert.deepEqual(shouldAnswer(toStranger, audience), { answer: false, reason: "only_tagged" });
 });

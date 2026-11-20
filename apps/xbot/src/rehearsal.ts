@@ -4,14 +4,14 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createDb } from "./db.mts";
-import { authorizationHeader } from "./oauth.mts";
-import { compareIds } from "./x.mts";
-import { otherRates, ruleViolation } from "./writer.mts";
-import { writePreview } from "./preview.mts";
+import { createDb } from "./db.ts";
+import { authorizationHeader } from "./oauth.ts";
+import { compareIds } from "./x.ts";
+import { otherRates, ruleViolation } from "./writer.ts";
+import { writePreview } from "./preview.ts";
 
 /**
- * A full dress rehearsal: the real bot (src/bot.mts), posting switched on, run
+ * A full dress rehearsal: the real bot (src/bot.ts), posting switched on, run
  * against local stand-ins for X and for Claude. Nothing leaves this machine.
  *
  *   pnpm rehearse [--db postgres://.../xbot_rehearsal] [--out out/rehearsal]
@@ -212,7 +212,7 @@ elsewhere.push(launch, thirdParty);
 const toLaunch = { type: "replied_to" as const, id: launch.id };
 
 function startBot(): ChildProcess {
-  const child = spawn(process.execPath, ["--experimental-strip-types", "src/bot.mts"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", "src/bot.ts"], {
     cwd: new URL("..", import.meta.url).pathname,
     env: {
       PATH: process.env.PATH,
@@ -283,8 +283,8 @@ tweet("early_two", "is this live?");
 
 step("start the bot (posting on, pointed at the stand-ins)");
 let bot = startBot();
-await waitFor("the cursor to be set", () => events.some((e) => e.event === "cursor-set"));
-check("first start skips comments made before launch", events.find((e) => e.event === "cursor-set")?.skipped === 2);
+await waitFor("the cursor to be set", () => events.some((e) => e.event === "cursor_set"));
+check("first start skips comments made before launch", events.find((e) => e.event === "cursor_set")?.skipped === 2);
 
 step("launch: eight people comment");
 const wave1 = [

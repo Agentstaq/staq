@@ -3,8 +3,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
-import { createRenderer, noteHtml, saveRuleFrom, sinceLabel } from "./card.mts";
-import { createWriter, loadExamples, loadPrompt } from "./writer.mts";
+import { createRenderer, noteHtml, saveRuleFrom, sinceLabel } from "./card.ts";
+import { createWriter, loadExamples, loadPrompt } from "./writer.ts";
 
 /**
  * Make one card and reply locally, with no X account and no database:

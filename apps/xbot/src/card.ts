@@ -3,11 +3,11 @@ import { chromium, type Browser } from "playwright";
 import { RULE_BOUNDS } from "@staq/core";
 
 /**
- * Cards come from the handoff's render.js and card-template.html.
- * render.js is CommonJS, hence the require.
+ * Cards come from the handoff's render.cjs and card-template.html.
+ * render.cjs is CommonJS, hence the require.
  */
 const require = createRequire(import.meta.url);
-const { renderCard } = require("../render.js") as {
+const { renderCard } = require("../render.cjs") as {
   renderCard(browser: Browser, data: CardData, outPath?: string): Promise<Buffer>;
 };
 

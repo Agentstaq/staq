@@ -63,6 +63,8 @@ const envSchema = z.object({
    */
   STAQ_HUB_ADDRESS: optionalAddress,
 
+  STAQ_INDEX_ADDRESS: optionalAddress,
+
   /** Dynamic. Absent in read-only deployments, which simply cannot sign. */
   DYNAMIC_ENVIRONMENT_ID: optionalString,
   DYNAMIC_AUTH_TOKEN: optionalString,
@@ -155,6 +157,7 @@ export interface Config {
   readonly yieldMinIdleUsdMicros: bigint;
   readonly canSign: boolean;
   readonly hubAddress?: Address;
+  readonly indexAddress?: Address;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -196,6 +199,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
         env.DYNAMIC_OPERATOR_KEY_SHARES
     ),
     ...(env.STAQ_HUB_ADDRESS === undefined ? {} : { hubAddress: env.STAQ_HUB_ADDRESS }),
+    ...(env.STAQ_INDEX_ADDRESS === undefined ? {} : { indexAddress: env.STAQ_INDEX_ADDRESS }),
   };
 }
 

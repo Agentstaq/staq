@@ -1,0 +1,56 @@
+# 0003. The loop guard recognises STAQ's own index buys by the token they deliver
+
+- **Status:** Accepted
+- **Date:** 2026-11-20
+- **Applies to:**
+  - `packages/chains/src/verify.ts` (`deliversIndexToStaq`, `VerifyOptions.indexTokens`)
+  - `packages/chains/src/index.ts` (`BaseAdapterConfig.indexTokens`)
+  - `apps/api/src/config.ts` (`STAQ_INDEX_ADDRESS`)
+  - `apps/api/src/server.ts` (the adapter's `indexTokens`)
+  - `packages/chains/src/verify.test.ts`
+
+## Context
+
+The loop guard skips STAQ's own transactions (`staq_tx`), so that a save never
+counts as a trade and triggers another save. It finds them by looking for a STAQ
+address (the hub, or the caller's reserve) among the contracts called, the
+contracts that emitted logs, and the other side of the wallet's own transfers.
+
+An index buy defeats all three. It goes through Bankr's Universal Router
+(`0x6fF5693b99212Da76ad316178A184AB56D299b43`) with the reserve as the recipient:
+- the wallet pays USDC to Uniswap v4's pool manager
+  (`0x498581fF718922c3f8e6A244956aF099B2652b2b`);
+- the pool manager pays the index token to the reserve.
+
+The reserve is never called, emits nothing, and is never the wallet's
+counterparty. A probe against Base confirmed that an index buy passed the guard
+and classified as a send. Every save that buys the index would have triggered
+another save.
+
+## Decision
+
+- A transaction is STAQ's own if one of STAQ's index tokens is transferred to a
+  STAQ address (`deliversIndexToStaq`), in addition to the existing checks.
+- **Only the index tokens count.** Any other token a third party pays into the
+  reserve in the same transaction is still not this wallet saving. That keeps
+  the existing rule that a stranger's transfer doesn't implicate the wallet.
+- **The index is configured once,** as `STAQ_INDEX_ADDRESS`, and the adapter
+  hands it to the guard. The buy will read the same value, so the token STAQ
+  buys and the token the guard recognises can't drift apart.
+- **It's optional.** Without it nothing buys the index, so there is no buy to
+  guard.
+- Not taken: treating any token that reaches the reserve as STAQ's. That would
+  break the stranger rule. And Bankr's IndexHook alone can't say which token is
+  STAQ's.
+
+## Consequences
+
+- Moving STAQ to a different index means keeping the old token in
+  `indexTokens` until no buy of it can still be in flight.
+- `verify.test.ts` pins:
+  - an index buy into the reserve is `staq_tx`;
+  - buying the index into the wallet itself is still the user's own `buy`;
+  - a stranger's USDC into the reserve doesn't implicate the wallet, even with
+    an index configured;
+  - the adapter passes its index tokens to the guard. Removing the rule fails
+    the first test, and dropping the pass-through fails the last.

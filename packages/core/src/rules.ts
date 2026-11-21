@@ -1,5 +1,6 @@
 import {
   applyBasisPoints,
+  BPS_DENOMINATOR,
   isDust,
   USD_MICROS_PER_DOLLAR,
   type BasisPoints,
@@ -18,9 +19,20 @@ export type TxType = (typeof TX_TYPES)[number];
  * with optional fields, so "percent rule with no rate" is unrepresentable
  * instead of being a runtime `!` assertion.
  */
+export interface RuleSplit {
+  readonly morphoBps: BasisPoints;
+  readonly stocksBps: BasisPoints;
+}
+
+export const ALL_MORPHO: RuleSplit = { morphoBps: BPS_DENOMINATOR, stocksBps: 0n };
+
 export type Rule =
-  | { mode: "percent"; enabled: boolean; rateBps: BasisPoints; types: readonly TxType[] }
-  | { mode: "fixed"; enabled: boolean; fixedUsdMicros: UsdMicros; types: readonly TxType[] };
+  | { mode: "percent"; enabled: boolean; rateBps: BasisPoints; types: readonly TxType[]; split?: RuleSplit }
+  | { mode: "fixed"; enabled: boolean; fixedUsdMicros: UsdMicros; types: readonly TxType[]; split?: RuleSplit };
+
+export function splitOf(rule: Rule): RuleSplit {
+  return rule.split ?? ALL_MORPHO;
+}
 
 /** Bounds from the spec. A rule outside these is rejected at write time. */
 export const RULE_BOUNDS = {
@@ -49,6 +61,11 @@ export function validateRule(rule: Rule): Skip | undefined {
     ) {
       return skip("rule_out_of_bounds", "fixed amount outside $0.01-$1,000");
     }
+  }
+
+  const { morphoBps, stocksBps } = splitOf(rule);
+  if (morphoBps < 0n || stocksBps < 0n || morphoBps + stocksBps !== BPS_DENOMINATOR) {
+    return skip("rule_out_of_bounds", "split must add up to 100%");
   }
 
   return undefined;

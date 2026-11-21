@@ -1,5 +1,5 @@
 import { erc20Abi, parseAbi, type Address, type PublicClient } from "viem";
-import { skip, type IndexBuyTerms, type Skip } from "@staq/core";
+import { isSkip, skip, type IndexBuyTerms, type IndexNav, type Skip } from "@staq/core";
 import { BANKR_INDEX, TOKENS } from "./addresses.ts";
 
 export type IndexReadClient = Pick<PublicClient, "readContract">;
@@ -39,6 +39,12 @@ export async function readIndexHolding(
   }
   if (shares === 0n) return { shares, valueUsdMicros: 0n };
 
+  const nav = await readIndexNav(client, index);
+  if (isSkip(nav) || !nav.complete) return { shares };
+  return { shares, valueUsdMicros: (shares * nav.navPerShareE18) / NAV_PER_SHARE_SCALE / USD_E18_PER_USD_MICRO };
+}
+
+export async function readIndexNav(client: IndexReadClient, index: Address): Promise<IndexNav | Skip> {
   try {
     const [, , navPerShareE18, complete] = await client.readContract({
       address: BANKR_INDEX.lens,
@@ -46,10 +52,9 @@ export async function readIndexHolding(
       functionName: "navUsdE18",
       args: [index],
     });
-    if (!complete) return { shares };
-    return { shares, valueUsdMicros: (shares * navPerShareE18) / NAV_PER_SHARE_SCALE / USD_E18_PER_USD_MICRO };
+    return { navPerShareE18, complete };
   } catch {
-    return { shares };
+    return skip("unpriceable", "the index's NAV could not be read");
   }
 }
 

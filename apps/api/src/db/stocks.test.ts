@@ -27,7 +27,9 @@ async function withRepos(run: (repos: Repos, db: Db) => Promise<void>) {
   }
 }
 
-function plan(shareOfSave: bigint, buy?: bigint): StocksPlan {
+const nowSeconds = () => BigInt(Math.floor(Date.now() / 1000));
+
+function plan(shareOfSave: bigint, buy?: bigint, deadline = nowSeconds() + 900n): StocksPlan {
   return {
     shareOfSave,
     waitingBefore: 0n,
@@ -44,7 +46,7 @@ function plan(shareOfSave: bigint, buy?: bigint): StocksPlan {
             data: "0x3593564c",
             value: 0n,
             gasLimit: 7_000_000n,
-            deadline: 1_795_000_900n,
+            deadline,
           },
         }),
   };
@@ -196,5 +198,24 @@ test("a smart account's one transaction can be both the buy and the save of the 
     const report = { chainId: 8453, sourceTx, wallet, saveTx: batched, buyTx: batched, usdMicros: usd(10), indexBought: usd(5) };
     assert.equal(await repos.confirmSave(report), true);
     assert.equal(await repos.confirmSave(report), true);
+  });
+});
+
+test("a quoted buy that is never confirmed stops counting an hour after its deadline, so its share is offered again", { skip: !url }, async () => {
+  await withRepos(async (repos) => {
+    const forgotten = freshWallet();
+    await confirm(repos, forgotten, await quoteSave(repos, forgotten, plan(usd(5))));
+    await quoteSave(repos, forgotten, plan(usd(1), usd(6), nowSeconds() - 7_200n));
+    assert.equal(await repos.waitingForStocks(forgotten), usd(5), "a buy two hours past its deadline is not in flight");
+
+    const inFlight = freshWallet();
+    await confirm(repos, inFlight, await quoteSave(repos, inFlight, plan(usd(5))));
+    await quoteSave(repos, inFlight, plan(usd(1), usd(6)));
+    assert.equal(await repos.waitingForStocks(inFlight), 0n, "a buy within its deadline may be in flight: never offered twice");
+
+    const late = freshWallet();
+    await confirm(repos, late, await quoteSave(repos, late, plan(usd(5))));
+    await quoteSave(repos, late, plan(usd(1), usd(6), nowSeconds() - 1_800n));
+    assert.equal(await repos.waitingForStocks(late), 0n, "within the hour after its deadline it still counts, while its confirm may come");
   });
 });

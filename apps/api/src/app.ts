@@ -468,7 +468,7 @@ export function createApp(deps: AppDeps) {
       sourceTx,
       wallet,
       ...(saveTx === undefined ? {} : { saveTx }),
-      ...(buyTx === undefined ? {} : { buyTx }),
+      ...(buyTx !== undefined && (check.indexBought ?? 0n) > 0n ? { buyTx } : {}),
       usdMicros: check.savedUsdMicros,
       ...(check.indexBought === undefined ? {} : { indexBought: check.indexBought }),
     });

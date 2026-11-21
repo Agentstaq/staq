@@ -42,6 +42,8 @@ export interface QuoteRow {
   readonly stocks?: StocksPlan;
 }
 
+export const UNCONFIRMED_BUY_GRACE_SECONDS = 3_600;
+
 export class Repos {
   private readonly db: Db;
 
@@ -273,7 +275,13 @@ export class Repos {
     const rows = await this.db<{ owed: string; bought: string }[]>`
       SELECT
         COALESCE(SUM(q.stocks_share) FILTER (WHERE c.confirmed_at IS NOT NULL), 0) AS owed,
-        COALESCE(SUM(COALESCE(c.index_bought, q.index_buy)), 0) AS bought
+        COALESCE(SUM(
+          CASE
+            WHEN c.confirmed_at IS NOT NULL THEN COALESCE(c.index_bought, q.index_buy)
+            WHEN to_timestamp((q.stocks->'buy'->>'deadline')::double precision)
+              > now() - make_interval(secs => ${UNCONFIRMED_BUY_GRACE_SECONDS}) THEN q.index_buy
+          END
+        ), 0) AS bought
       FROM quotes q
       LEFT JOIN save_claims c ON c.chain_id = q.chain_id AND c.source_tx = lower(q.source_tx)
       WHERE q.wallet = ${wallet.toLowerCase()} AND q.decision = 'allocate' AND q.stocks_share IS NOT NULL

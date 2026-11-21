@@ -171,3 +171,18 @@ test("a smart account's single transaction that both buys and allocates the rest
     indexBought: SPEND,
   });
 });
+
+test("a buy that reverted is no buy: the whole save allocated still confirms it", () => {
+  const reverted: SaveReceipt = { ...forkBuy, status: "reverted", logs: [] };
+  const wholeSave = usdcTransfer(BUYER, BUYER_RESERVE, SAVE);
+  assert.deepEqual(checkReportedSave(quotedSplit, { ...reportedBy, buy: reverted, allocate: wholeSave }), {
+    confirmed: true,
+    savedUsdMicros: SAVE,
+    indexBought: 0n,
+  });
+  const plain: QuotedSave = { token: USDC, amount: SAVE, allocUsdMicros: SAVE };
+  assert.deepEqual(checkReportedSave(plain, { ...reportedBy, buy: reverted, allocate: wholeSave }), {
+    confirmed: true,
+    savedUsdMicros: SAVE,
+  });
+});

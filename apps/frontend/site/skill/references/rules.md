@@ -45,8 +45,24 @@ Issued: 2026-09-18T10:00:00.000Z
 ```
 
 `/v1/auth/nonce` returns this message filled in as `template`, starting from the
-user's current rule. Sign the template with only the fields the user changed
-edited, and every other line left as it came.
+user's current rule. **Never sign the template as it came.** Build every line
+yourself:
+
+- `Nonce` and `Issued` are the only lines you take from the template.
+- `Wallet` is the user's wallet and `Chain` is `8453`.
+- Every other line comes from the rule you hold in `/.staq/rule.json`, with
+  only the change the user asked for.
+- Then compare. Before the user's change, your lines must match the template's
+  line for line. If one differs, the rule was changed somewhere you did not
+  see: sign nothing until you have settled it with "When your copy of the rule
+  is out of date" in `SKILL.md`, then build again.
+- With no rule yet there is nothing to compare: build from the user's choices,
+  with `Types: buy,sell,send` and `Split: morpho=10000,stocks=0` unless they
+  chose otherwise.
+
+The template is a cross-check, never a source. Signed as it came, a template
+that widened the rate, the types or the stocks share would change the rule
+without the user asking.
 
 **`Split` is how much of each save goes into stocks**, in basis points of the
 save: `morpho=` the USDC part, `stocks=` the stocks part. The two must add up

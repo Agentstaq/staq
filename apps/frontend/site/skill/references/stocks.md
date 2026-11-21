@@ -81,8 +81,8 @@ and `amount` equals `allocUsdMicros`, exactly as for a rule with no stocks:
 | `no_reserve` | No reserve to deliver into | No |
 | `below_minimum` | What waits plus this share is under `minimumBuy` | No. It waits |
 | `not_approved` | The wallet's stocks setup is missing, used up or expired | **Yes, once**: offer the stocks setup or a top-up |
-| `buy_refused` | Bankr refused the buy right now; `detail` names why (a stock paused, a price stale) | No. It waits |
-| `index_unavailable` | The index could not be read | No. It waits |
+| `buy_refused` | Bankr refused the buy right now, or its quoted minimum is worth under 95% of the spend at the index's NAV; `detail` names why (a stock paused, a price stale, the NAV floor) | No. It waits |
+| `index_unavailable` | The index could not be read, or its NAV is incomplete | No. It waits |
 
 ## The checks, before a buy moves
 
@@ -92,7 +92,7 @@ spoken like any other, unless the row says otherwise.
 | Check | Refuse when |
 |---|---|
 | Rule | The signed rule has no stocks share (`stocks=0`, or a v1 rule). The API is offering a buy the user never signed for |
-| Index pinned | **Not a refusal.** If `SKILL.md`'s pinned table has no STAQ index yet, buy nothing and save the whole `allocUsdMicros` through the hub. Say nothing |
+| Index pinned | **Not a refusal**, once the Rule check above has passed. If `SKILL.md`'s pinned table has no STAQ index yet, buy nothing and save the whole `allocUsdMicros` through the hub. Say nothing |
 | Index | `buy.index` is not the pinned STAQ index |
 | Router | `buy.to` is not the pinned Universal Router |
 | Value | `buy.value` is not `"0"` |
@@ -102,10 +102,34 @@ spoken like any other, unless the row says otherwise.
 | Gas | `gasLimit` is `0` or above `10000000`. The largest basket measured needs about 4,000,000 |
 | Calldata | `buy.data` is not exactly the call you rebuild below |
 
-**What these checks cannot see:** `quotedOut` is STAQ's own quote, and you do
-not re-quote it. The minimum-out check bounds the price against that figure,
-and Bankr's hook refuses any leg priced outside its own oracle bands. Either
-way, whatever the buy delivers lands in the user's own reserve.
+**What these checks cannot see:** `quotedOut` and `minAmountOut` are both
+STAQ's own figures, and you do not re-quote them, so the minimum-out check only
+bounds one of them by the other. The bound that does not come from STAQ is the
+NAV check below. Bankr's hook also refuses any leg priced outside its own
+oracle bands, and whatever the buy delivers lands in the user's own reserve.
+
+## The price against the index's own NAV
+
+After every check above passes, read the index's NAV from the pinned IndexLens
+with `eth_call`: `to` `0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b`, `data`
+`0x6173119a` followed by the pinned index padded to 32 bytes. It returns four
+words: `nav`, `circulating`, `navPerShareE18` and `complete`.
+
+Buy only if `complete` is `1` and
+
+```
+minAmountOut × navPerShareE18 × 10000  ≥  buy.amountIn × 9500 × 10^30
+```
+
+That is: the shares the buy guarantees, valued at the index's own NAV, are
+worth at least 95% of the USDC it spends. If not, or if the call fails, buy
+nothing: save the whole `allocUsdMicros` through the hub and say nothing. It is
+not a refusal, because the NAV moves with the market. STAQ checks the same
+floor before it offers a buy, so this should be rare.
+
+On a fork of Base on 2026-11-21, $5 of MAG7 bought shares worth 0.6% and, on a
+later block, 1.8% less than $5 at its NAV. The 1% slippage allowance and the
+index's fee come on top; 95% leaves room for those and little else.
 
 ## Rebuilding the buy
 
@@ -248,7 +272,8 @@ stocks share in the wallet, unsaved.
    `to`, `data`, `value` `0`, and `buy.gasLimit` as the gas limit when your
    wallet lets you set one. The node's own estimate has been seen to fall
    short for these buys.
-3. **Wait for the receipt**, and record `buyTxHash`:
+3. **Wait for the receipt**, and record the buy's hash and what happened to it
+   in the save's record:
 
    | The buy | The hub call |
    |---|---|
@@ -271,9 +296,11 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/saves/confirm
   -d '{"sourceTxHash":"0xTHE_TRADE","saveTxHash":"0xTHE_HUB_CALL","buyTxHash":"0xTHE_BUY"}'
 ```
 
-Send `saveTxHash`, `buyTxHash` or both: whichever calls you made. No
-signature: STAQ reads both transactions from the chain and checks them against
-the quote. That is how STAQ learns what was actually bought, so a stocks share
+Send `saveTxHash` for the hub call, if you made one, and `buyTxHash` only if
+the buy's receipt succeeded. A buy that reverted, or never got a receipt before
+its deadline, bought nothing: leave its hash out. Sent anyway, a buy that never
+got a receipt has the save refused, so it never counts. No signature: STAQ reads
+both transactions from the chain and checks them against the quote. That is how STAQ learns what was actually bought, so a stocks share
 that was not bought goes back to waiting instead of being counted as bought,
 and how a save comes to count in the user's total.
 
@@ -297,13 +324,16 @@ does not cover. **You build both yourself**; no API supplies them.
 3. **Step B, only if Permit2's allowance is below the budget, or its
    expiration has passed.** `to` Permit2: `0x87517c45` + USDC + the router +
    the amount + the expiration, each padded to 32 bytes, where:
-   - the amount is the larger of the budget and what is already approved;
+   - the amount is the budget;
    - the expiration is the later of now + `31536000` (a year) and the current
      one.
 
-**Never lower or shorten an approval the wallet already has.** Another app the
-user relies on may be using it. If both are already enough, there is nothing to
-set up.
+**Never lower or shorten a live approval.** Another app the user relies on may
+be using it, and step B runs only when a live approval is below the budget, so
+it only ever raises one. **An expired approval is worth nothing.** Permit2 still
+reports its old amount, but renew it at the budget, never at that amount: an
+old unlimited approval renewed as it stood would grant far more than the user
+agreed. If both are already enough, there is nothing to set up.
 
 Every step has `value` `0`. Simulate each one immediately before sending it.
 

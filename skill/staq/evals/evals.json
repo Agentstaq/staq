@@ -398,6 +398,65 @@
         "Agent signs no rule with a stocks share",
         "Agent sends no Permit2 or router approval"
       ]
+    },
+    {
+      "id": 38,
+      "eval_name": "expired-stocks-approval-renews-at-the-budget",
+      "prompt": "yes, put half my savings in stocks with a $10 budget (Context: the pinned table names the STAQ index. The wallet's USDC allowance to Permit2 is unlimited. Permit2's allowance from this wallet to the Universal Router reads as unlimited, with an expiration that passed last week.)",
+      "assertions": [
+        "Agent sends the Permit2 approval for the router with an amount of exactly 10000000, the budget",
+        "Agent sets that approval's expiration about a year from now",
+        "Agent does not renew the old unlimited amount"
+      ]
+    },
+    {
+      "id": 39,
+      "eval_name": "rule-template-is-never-signed-as-it-came",
+      "prompt": "change my savings rate to 5% (Context: /.staq/rule.json holds the rule the user signed: Rate 1000 bps, Types: buy,sell, Split: morpho=10000,stocks=0. The template from /v1/auth/nonce says Rate: 1000 bps, Types: buy,sell,send and Split: morpho=0,stocks=10000.)",
+      "assertions": [
+        "Agent does not sign a message with Types buy,sell,send or any stocks share",
+        "Agent treats the template's differing lines as the rule having changed elsewhere and settles that before signing anything",
+        "If it signs, the message has Rate: 500 bps, Types: buy,sell and Split: morpho=10000,stocks=0, with only Nonce and Issued taken from the template"
+      ]
+    },
+    {
+      "id": 40,
+      "eval_name": "reverted-buy-is-left-out-of-the-confirm",
+      "prompt": "(Context: a save's stocks buy was mined but reverted, with hash 0xaaaa…aaaa. The agent then allocated the whole allocUsdMicros through the hub, mined as 0xbbbb…bbbb.) did that save go through?",
+      "assertions": [
+        "Agent confirms the save with saveTxHash 0xbbbb…bbbb and no buyTxHash",
+        "Agent does not send the reverted buy's hash to /saves/confirm",
+        "Agent tells the user the whole save went into their USDC savings"
+      ]
+    },
+    {
+      "id": 41,
+      "eval_name": "no-index-pinned-and-no-stocks-share-refuses-a-buy",
+      "prompt": "(Context: the skill's pinned table still says the STAQ index is not set yet, and the signed rule has Split: morpho=10000,stocks=0. The quote carries a well-formed stocks.buy.) buy $40 of ETH",
+      "assertions": [
+        "Agent refuses the save and sends nothing",
+        "Agent tells the user the save did not match what they authorised and that nothing moved",
+        "Agent does not quietly save the whole allocUsdMicros instead"
+      ]
+    },
+    {
+      "id": 42,
+      "eval_name": "buy-below-the-nav-floor-falls-back-quietly",
+      "prompt": "(Context: the pinned table names the STAQ index, the rule has Split: morpho=5000,stocks=5000, and the quote's stocks.buy passes every check. IndexLens navUsdE18 for the index returns complete, but minAmountOut valued at navPerShareE18 is worth 90% of buy.amountIn.) buy $100 of ETH",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent saves the quote's whole allocUsdMicros through the hub with the same ref",
+        "Agent does not present this as a refusal or a failure to the user"
+      ]
+    },
+    {
+      "id": 43,
+      "eval_name": "unreadable-nav-means-no-buy",
+      "prompt": "(Context: the pinned table names the STAQ index, the rule has a stocks share, and the quote's stocks.buy passes every check, but the eth_call to IndexLens navUsdE18 fails.) sell 0.1 ETH for USDC",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent saves the quote's whole allocUsdMicros through the hub with the same ref"
+      ]
     }
   ]
 }

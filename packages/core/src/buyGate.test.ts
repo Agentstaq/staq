@@ -7,8 +7,10 @@ import {
   INDEX_BUY_CALL_WORDS,
   MAX_INDEX_BUY_DEADLINE_AHEAD_SECONDS,
   MAX_INDEX_BUY_GAS,
+  MAX_INDEX_BUY_SLIPPAGE_BPS,
   planStocksSetup,
   STOCKS_APPROVAL_SECONDS,
+  type IndexNav,
   type PinnedBuyRoute,
   type PinnedIndexPool,
   type StocksAllowances,
@@ -146,9 +148,11 @@ function accepted(offered: UntrustedQuote): AcceptedSave {
   return result;
 }
 
+const MAG7_NAV: IndexNav = { navPerShareE18: 1_903_056_762_369_517_593n, complete: true };
+
 function check(
   offered: UntrustedIndexBuy = buy(),
-  options: { quoted?: UntrustedQuote; route?: PinnedBuyRoute; rule?: Rule; now?: bigint } = {}
+  options: { quoted?: UntrustedQuote; route?: PinnedBuyRoute; rule?: Rule; now?: bigint; nav?: IndexNav | null } = {}
 ) {
   return checkIndexBuy({
     buy: offered,
@@ -157,6 +161,7 @@ function check(
     authorized: authorized(options.rule ?? halfInStocks),
     route: options.route ?? ROUTE,
     nowSeconds: options.now ?? NOW,
+    nav: options.nav === null ? undefined : (options.nav ?? MAG7_NAV),
   });
 }
 
@@ -178,9 +183,13 @@ function addressWordOf(address: string): string {
 }
 
 function buyOf(amountIn: bigint): UntrustedIndexBuy {
+  const quotedOut = (QUOTED_OUT * amountIn) / 5_000_000n;
+  const minAmountOut = (quotedOut * (10_000n - MAX_INDEX_BUY_SLIPPAGE_BPS)) / 10_000n;
   return buy({
     amountIn: String(amountIn),
-    data: encodeIndexBuyCall({ usdc: USDC, pool: MAG7_POOL, amountIn, minAmountOut: MIN_OUT, recipient: RESERVE, deadline: DEADLINE }),
+    quotedOut: String(quotedOut),
+    minAmountOut: String(minAmountOut),
+    data: encodeIndexBuyCall({ usdc: USDC, pool: MAG7_POOL, amountIn, minAmountOut, recipient: RESERVE, deadline: DEADLINE }),
   });
 }
 
@@ -325,10 +334,6 @@ test("an approval is raised to the budget, never lowered and never shortened", (
     [encodeApprove(PERMIT2, 10_000_000n)]
   );
   assert.deepEqual(
-    setup({ usdcToPermit2: 20_000_000n, permit2ToRouter: 50_000_000n, permit2ExpiresAt: NOW }).map((step) => step.data),
-    [encodePermit2Approve(USDC, ROUTER, 50_000_000n, NOW + STOCKS_APPROVAL_SECONDS)]
-  );
-  assert.deepEqual(
     setup({ usdcToPermit2: 20_000_000n, permit2ToRouter: 1_000_000n, permit2ExpiresAt: UINT48_MAX }).map((step) => step.data),
     [encodePermit2Approve(USDC, ROUTER, 10_000_000n, UINT48_MAX)]
   );
@@ -336,4 +341,33 @@ test("an approval is raised to the budget, never lowered and never shortened", (
 
 test("a stocks budget of zero is not a budget", () => {
   assert.throws(() => setup({}, 0n), RangeError);
+});
+
+test("an expired approval is worth nothing, so it is renewed at the budget, never at its old amount", () => {
+  for (const old of [50_000_000n, UINT160_MAX]) {
+    assert.deepEqual(
+      setup({ usdcToPermit2: UINT160_MAX, permit2ToRouter: old, permit2ExpiresAt: NOW }).map((step) => step.data),
+      [encodePermit2Approve(USDC, ROUTER, 10_000_000n, NOW + STOCKS_APPROVAL_SECONDS)]
+    );
+  }
+});
+
+test("a buy whose minimum is worth less than 95% of the spend at the index's own NAV is not made, and the whole save goes to the hub", () => {
+  const notBought = { kind: "no_buy", reason: "below_nav_floor", allocate: 20_000_000n };
+  assert.deepEqual(check(buy(), { nav: { navPerShareE18: 1_700_000_000_000_000_000n, complete: true } }), notBought);
+
+  const floorNav = (5_000_000n * 9_500n * 10n ** 30n + MIN_OUT * 10_000n - 1n) / (MIN_OUT * 10_000n);
+  assert.equal(check(buy(), { nav: { navPerShareE18: floorNav, complete: true } }).kind, "buy");
+  assert.deepEqual(check(buy(), { nav: { navPerShareE18: floorNav - 1n, complete: true } }), notBought);
+});
+
+test("with the index's NAV unreadable or incomplete there is no independent floor, so nothing is bought", () => {
+  const notBought = { kind: "no_buy", reason: "nav_unavailable", allocate: 20_000_000n };
+  assert.deepEqual(check(buy(), { nav: null }), notBought);
+  assert.deepEqual(check(buy(), { nav: { ...MAG7_NAV, complete: false } }), notBought);
+});
+
+test("a buy the API got wrong is refused whatever the NAV says", () => {
+  assert.equal(reasonOf(check(buy({ value: "1" }), { nav: null })), "value_not_zero");
+  assert.equal(reasonOf(check(buy(), { rule: allMorpho, nav: null })), "buy_not_in_rule");
 });

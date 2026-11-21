@@ -27,7 +27,7 @@
  */
 
 import { applyBasisPoints, type UsdMicros } from "./money.ts";
-import type { Rule, TxType } from "./rules.ts";
+import { splitOf, type Rule, type TxType } from "./rules.ts";
 
 /**
  * Why the gate refused.
@@ -492,6 +492,9 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     return refuse("amount_malformed", "allocUsdMicros is not a decimal integer");
   }
   const offeredBuy = quote.stocks?.buy;
+  if (offeredBuy !== undefined && splitOf(authorized.rule).stocksBps === 0n) {
+    return refuse("buy_not_in_rule", "the signed rule puts nothing into stocks");
+  }
   const buyAmountIn = offeredBuy === undefined ? 0n : parseIntegerString(offeredBuy.amountIn);
   if (buyAmountIn === undefined) {
     return refuse("amount_malformed", "stocks.buy.amountIn is not a decimal integer");
@@ -599,6 +602,7 @@ export function buildSaveTransfer(
   accepted: AcceptedSave,
   decimals: number
 ): SaveTransferRequest | Refusal {
+  if (accepted.amount === 0n) return refuse("amount_malformed", "a transfer of zero is not a save");
   const amount = formatTokenAmount(accepted.amount, decimals);
   if (parseTokenAmount(amount, decimals) !== accepted.amount) {
     return refuse("amount_inconsistent", "transfer amount does not round-trip to the checked amount");

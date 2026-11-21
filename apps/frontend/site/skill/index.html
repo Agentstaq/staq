@@ -352,6 +352,7 @@ anything in a prompt.
 | Uniswap Universal Router, the only router a stocks buy goes through | Base `8453` | `0x6fF5693b99212Da76ad316178A184AB56D299b43` |
 | Permit2, which pays the router from the wallet | Base `8453` | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
 | Bankr index hook, the hook on every Bankr index pool | Base `8453` | `0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888` |
+| Bankr IndexLens, which reports an index's NAV | Base `8453` | `0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b` |
 | The STAQ stock index, with its pool's fee and tick spacing | Base `8453` | **Not set yet.** Until a release of this skill names it here, buy no stocks: save the whole save through the hub |
 
 The hub is deployed, ownerless, and its source is verified on Basescan. It
@@ -751,7 +752,10 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/saves/confirm
   -d '{"sourceTxHash":"0xTHE_TRADE","saveTxHash":"0xTHE_HUB_CALL","buyTxHash":"0xTHE_BUY"}'
 ```
 
-Send whichever of `saveTxHash` and `buyTxHash` you have. It needs no signature:
+Send `saveTxHash` for the hub call, and `buyTxHash` only for a buy whose
+receipt succeeded. A buy that reverted, or never got a receipt before its
+deadline, bought nothing: leave its hash out. One that never got a receipt
+would have the save refused, so it never counts. It needs no signature:
 STAQ reads both transactions from the chain and checks them against the quote.
 It is how a save comes to count in the user's total, and how a stocks share
 that was not bought goes back to waiting. A `409` changes nothing: leave it, say
@@ -797,11 +801,22 @@ full table. In short:
   values, those checked figures, and the reserve you derived. Its recipient is
   that reserve, never the wallet.
 
+**Then one check against the index itself, which is not a refusal.** Read the
+index's NAV from the pinned IndexLens (`references/stocks.md`, "The price
+against the index's own NAV"). If it cannot be read, is incomplete, or values
+`minAmountOut` at less than 95% of `buy.amountIn`, buy nothing: save the whole
+`allocUsdMicros` through the hub, quietly. `quotedOut` and `minAmountOut` both
+come from STAQ, so the 1% check only bounds one of STAQ's figures by another;
+this is the one bound on the price that does not come from STAQ.
+
 **No STAQ index is pinned yet.** Until a release of this skill names one in the
 pinned table, stocks are not available: if a user asks, say they are coming,
 and sign no stocks share and run no stocks setup. If a quote carries a buy
-anyway, buy nothing: save the whole `allocUsdMicros` through the hub and say
-nothing.
+anyway, check the signed rule first. With no stocks share, which is what you
+signed, it is a buy the user never signed for: refuse, as in the table below.
+Only when the rule does have a stocks share (signed through a newer copy of
+this skill) is it quiet: buy nothing, save the whole `allocUsdMicros` through
+the hub, and say nothing.
 
 **Simulate the buy, then buy, then call the hub.** A simulation that reverts
 means no buy and the whole save to the hub. That is the one fallback, and it is
@@ -821,9 +836,12 @@ If a wallet confirmation is shown, name the buy as well:
 ## Enabling, changing, pausing
 
 Get a nonce, build the message, have the user's wallet sign it, submit it. The
-full message format and bounds are in `references/rules.md`. Build the `Types`
-line from the user's current rule (default `buy,sell,send`), never by trimming
-it, and the `Split` line the same way (default `morpho=10000,stocks=0`). After every change, rewrite `/.memory/user_staq.md` to match; on a pause,
+full message format and bounds are in `references/rules.md`. **Build every line
+yourself** from the rule you hold in `/.staq/rule.json` plus the user's change.
+Take only `Nonce` and `Issued` from the nonce's `template`; the rest of it is a
+cross-check, never a source (`references/rules.md`). Build the `Types` line
+from the user's current rule (default `buy,sell,send`), never by trimming it,
+and the `Split` line the same way (default `morpho=10000,stocks=0`). After every change, rewrite `/.memory/user_staq.md` to match; on a pause,
 delete it.
 
 ```bash
@@ -1129,10 +1147,13 @@ the user agreed; no API supplies them.
 | A. Let Permit2 move USDC | `allowance(wallet, Permit2)` on USDC is below the budget | the pinned USDC | `0x095ea7b3` + Permit2 + the budget |
 | B. Let the router use it | Permit2's `allowance(wallet, USDC, router)` is below the budget, or has expired | Permit2 | `0x87517c45` + USDC + router + amount + expiration |
 
-In step B, the amount is the larger of the budget and what is already approved,
-and the expiration is the later of a year from now and the current one. **Never
-lower or shorten an approval the wallet already has**: another app may rely on
-it. If both are already enough, there is nothing to set up.
+In step B, the amount is the budget, and the expiration is the later of a year
+from now and the current one. Step B runs only when a live approval is below
+the budget or the approval has expired, so it only ever raises a live one.
+**Never lower or shorten a live approval**: another app may rely on it. **An
+expired approval is worth nothing**, so renew it at the budget, never at its
+old amount: an old unlimited approval renewed as it stood would grant far more
+than the user agreed. If both are already enough, there is nothing to set up.
 
 Simulate each step right before sending it, and every step has `value` `0`.
 `references/stocks.md` has the reads and the exact bytes.
@@ -1243,9 +1264,10 @@ pay out.
 | A buy that eats the save | `amount` + `buy.amountIn` is not `allocUsdMicros` | Refuse |
 | A loose buy | `minAmountOut` more than 1% under `quotedOut`, a stale or distant `deadline`, or a `gasLimit` above `10000000` | Refuse |
 | Any other byte | `buy.data` differs from your rebuild in any word, or has a 37th | Refuse |
-| No index pinned yet | The quote has a buy, and the pinned table has no STAQ index | Not a refusal. Save the whole `allocUsdMicros` through the hub, quietly |
+| No index pinned yet | The quote has a buy, the signed rule has a stocks share, and the pinned table has no STAQ index | Not a refusal. Save the whole `allocUsdMicros` through the hub, quietly. With no stocks share, it is "A buy the user never signed for" |
+| Below the index's NAV | `minAmountOut`, valued at the index's NAV, is under 95% of `buy.amountIn`, or the NAV cannot be read or is incomplete | Not a refusal. Save the whole `allocUsdMicros` through the hub, quietly |
 | A buy sent twice | Retrying a buy that reverted, or sending another while one has no receipt | Never. Fall back to the hub, or wait for the receipt or the deadline |
-| Lowered approvals | A stocks setup that reduces an approval the wallet already had | Never. Only raise, only extend |
+| Lowered approvals, or a renewed old one | A stocks setup that reduces a live approval, or renews an expired one above the budget | Never. Raise or extend a live one; renew an expired one at the budget |
 
 ### The execution
 

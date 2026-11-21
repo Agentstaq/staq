@@ -16,6 +16,7 @@ import {
 } from "./gate.ts";
 
 export const MAX_INDEX_BUY_SLIPPAGE_BPS = 100n;
+export const MAX_INDEX_BUY_NAV_DISCOUNT_BPS = 500n;
 export const MAX_INDEX_BUY_GAS = 10_000_000n;
 export const MAX_INDEX_BUY_DEADLINE_AHEAD_SECONDS = 1_200n;
 export const STOCKS_APPROVAL_SECONDS = 31_536_000n;
@@ -27,6 +28,19 @@ const UINT48_LIMIT = 1n << 48n;
 const UINT128_LIMIT = 1n << 128n;
 const UINT160_LIMIT = 1n << 160n;
 const UINT24_LIMIT = 1n << 24n;
+const NAV_VALUE_SCALE = 10n ** 30n;
+
+export interface IndexNav {
+  readonly navPerShareE18: bigint;
+  readonly complete: boolean;
+}
+
+export function meetsIndexNavFloor(amountIn: bigint, minAmountOut: bigint, navPerShareE18: bigint): boolean {
+  return (
+    minAmountOut * navPerShareE18 * BPS_DENOMINATOR >=
+    amountIn * (BPS_DENOMINATOR - MAX_INDEX_BUY_NAV_DISCOUNT_BPS) * NAV_VALUE_SCALE
+  );
+}
 
 export interface PinnedIndexPool {
   readonly index: string;
@@ -123,6 +137,7 @@ export interface CheckIndexBuyInput {
   readonly authorized: AuthorizedRule;
   readonly route: PinnedBuyRoute;
   readonly nowSeconds: bigint;
+  readonly nav: IndexNav | undefined;
 }
 
 export interface AcceptedIndexBuy {
@@ -140,7 +155,7 @@ export interface AcceptedIndexBuy {
 
 export interface SkippedIndexBuy {
   readonly kind: "no_buy";
-  readonly reason: "index_not_pinned";
+  readonly reason: "index_not_pinned" | "nav_unavailable" | "below_nav_floor";
   readonly allocate: bigint;
 }
 
@@ -205,6 +220,13 @@ export function checkIndexBuy(input: CheckIndexBuyInput): AcceptedIndexBuy | Ski
     return refuse("calldata_unexpected", "not the buy rebuilt from the pinned pool and the derived reserve");
   }
 
+  if (input.nav === undefined || !input.nav.complete) {
+    return { kind: "no_buy", reason: "nav_unavailable", allocate: accepted.amountWithoutBuy };
+  }
+  if (!meetsIndexNavFloor(amountIn, minAmountOut, input.nav.navPerShareE18)) {
+    return { kind: "no_buy", reason: "below_nav_floor", allocate: accepted.amountWithoutBuy };
+  }
+
   return {
     kind: "buy",
     to: normalizeHex(route.router),
@@ -249,12 +271,11 @@ export function planStocksSetup(input: StocksSetupInput): StocksSetupStep[] {
     steps.push({ to: normalizeHex(input.usdc), data: encodeApprove(input.permit2, budget), value: 0n });
   }
   if (allowances.permit2ToRouter < budget || allowances.permit2ExpiresAt <= nowSeconds) {
-    const amount = allowances.permit2ToRouter > budget ? allowances.permit2ToRouter : budget;
     const renewed = nowSeconds + STOCKS_APPROVAL_SECONDS;
     const expiration = allowances.permit2ExpiresAt > renewed ? allowances.permit2ExpiresAt : renewed;
     steps.push({
       to: normalizeHex(input.permit2),
-      data: encodePermit2Approve(input.usdc, input.router, amount, expiration),
+      data: encodePermit2Approve(input.usdc, input.router, budget, expiration),
       value: 0n,
     });
   }

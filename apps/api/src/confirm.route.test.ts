@@ -24,6 +24,7 @@ const SOURCE_TX = hash("a");
 const SAVE_TX = hash("b");
 const BUY_TX = hash("c");
 const WHOLE_SAVE_TX = hash("d");
+const REVERTED_BUY_TX = hash("e");
 
 const transfer = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const usdcInto = (to: Address, value: bigint): SaveReceipt => ({
@@ -43,6 +44,7 @@ const receipts = new Map<Hash, SaveReceipt>([
   [SAVE_TX, usdcInto(RESERVE, SAVE - SPEND)],
   [BUY_TX, { status: raw.status, blockNumber: BUY_BLOCK, logs: raw.logs }],
   [WHOLE_SAVE_TX, usdcInto(RESERVE, SAVE)],
+  [REVERTED_BUY_TX, { status: "reverted", blockNumber: BUY_BLOCK, logs: [] }],
 ]);
 
 const stocksWithBuy: StocksPlan = {
@@ -160,4 +162,14 @@ test("a save quoted without a buy confirms exactly as before", async () => {
 test("a report with neither a save nor a buy is not a request", async () => {
   const { confirm } = appWith(quoteRow(stocksWithBuy));
   assert.equal((await confirm({})).status, 400);
+});
+
+test("a buy that reverted, reported with the whole save, confirms the save and records no buy", async () => {
+  const { confirm, recorded } = appWith(quoteRow(stocksWithBuy));
+  const response = await confirm({ saveTxHash: WHOLE_SAVE_TX, buyTxHash: REVERTED_BUY_TX });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { saved: true, usdMicros: SAVE.toString(), indexBought: "0" });
+  assert.equal(recorded[0]?.indexBought, 0n);
+  assert.equal(recorded[0]?.buyTx, undefined);
 });

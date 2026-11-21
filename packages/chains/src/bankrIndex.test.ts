@@ -1,9 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { Address } from "viem";
-import { minimumIndexBuy, type Skip } from "@staq/core";
+import { isSkip, minimumIndexBuy, type Skip } from "@staq/core";
 import { BANKR_INDEX, TOKENS } from "./addresses.ts";
-import { readIndexBuyTerms, readIndexHolding, type IndexReadClient } from "./bankrIndex.ts";
+import { readIndexBuyTerms, readIndexHolding, readIndexNav, type IndexReadClient } from "./bankrIndex.ts";
 import { BaseAdapter } from "./index.ts";
 
 const MAG7: Address = "0x4A2F6e708868d503fd6401c24Dd13Bb44136591f";
@@ -127,3 +127,18 @@ test("an unreadable index balance is a skip", async () => {
   const client = { readContract: async () => { throw new Error("no code"); } } as unknown as IndexReadClient;
   assert.equal(((await readIndexHolding(client, MAG7, RESERVE)) as Skip).reason, "unpriceable");
 });
+
+test("the index's NAV is read from Bankr's lens, complete or not, and an unreadable one is a skip", async () => {
+  const navOf = (answer: () => unknown) =>
+    readIndexNav({ readContract: async () => answer() } as unknown as IndexReadClient, MAG7);
+  assert.deepEqual(await navOf(() => [1n, 2n, 1_903_056_762_369_517_593n, true]), {
+    navPerShareE18: 1_903_056_762_369_517_593n,
+    complete: true,
+  });
+  assert.deepEqual(await navOf(() => [1n, 2n, 3n, false]), { navPerShareE18: 3n, complete: false });
+  const unreadable = await navOf(() => {
+    throw new Error("rpc down");
+  });
+  assert.equal(isSkip(unreadable), true);
+});
+

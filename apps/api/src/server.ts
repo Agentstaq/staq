@@ -134,6 +134,7 @@ async function main() {
     maxPerDayUsdMicros: config.maxPerDayUsdMicros,
     minGasBufferWei: config.minGasBufferWei,
     yieldTrigger: { kind: "threshold", minIdleUsdMicros: config.yieldMinIdleUsdMicros },
+    ...(config.indexAddress === undefined ? {} : { indexAddress: config.indexAddress }),
   });
 
   const app = createApp({ config, adapter, repos, reserveService, signingAvailable });

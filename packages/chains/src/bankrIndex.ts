@@ -1,4 +1,4 @@
-import { parseAbi, type Address, type PublicClient } from "viem";
+import { erc20Abi, parseAbi, type Address, type PublicClient } from "viem";
 import { skip, type IndexBuyTerms, type Skip } from "@staq/core";
 import { BANKR_INDEX, TOKENS } from "./addresses.ts";
 
@@ -13,6 +13,45 @@ const indexHookAbi = parseAbi([
 const priceModuleAbi = parseAbi([
   "function price(address asset) view returns (uint256 usdE18, uint8 mode, uint64 observedAt)",
 ]);
+
+const indexLensAbi = parseAbi([
+  "function navUsdE18(address vault) view returns (uint256 nav, uint256 circulating, uint256 navPerShareE18, bool complete)",
+]);
+
+const NAV_PER_SHARE_SCALE = 10n ** 18n;
+const USD_E18_PER_USD_MICRO = 10n ** 12n;
+
+export interface IndexHolding {
+  readonly shares: bigint;
+  readonly valueUsdMicros?: bigint;
+}
+
+export async function readIndexHolding(
+  client: IndexReadClient,
+  index: Address,
+  holder: Address
+): Promise<IndexHolding | Skip> {
+  let shares: bigint;
+  try {
+    shares = await client.readContract({ address: index, abi: erc20Abi, functionName: "balanceOf", args: [holder] });
+  } catch {
+    return skip("unpriceable", "the index balance could not be read");
+  }
+  if (shares === 0n) return { shares, valueUsdMicros: 0n };
+
+  try {
+    const [, , navPerShareE18, complete] = await client.readContract({
+      address: BANKR_INDEX.lens,
+      abi: indexLensAbi,
+      functionName: "navUsdE18",
+      args: [index],
+    });
+    if (!complete) return { shares };
+    return { shares, valueUsdMicros: (shares * navPerShareE18) / NAV_PER_SHARE_SCALE / USD_E18_PER_USD_MICRO };
+  } catch {
+    return { shares };
+  }
+}
 
 export async function readIndexBuyTerms(client: IndexReadClient, index: Address): Promise<IndexBuyTerms | Skip> {
   let components: readonly Address[];

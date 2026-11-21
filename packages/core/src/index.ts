@@ -6,3 +6,4 @@ export * from "./yield.ts";
 export * from "./gate.ts";
 export * from "./indexBuy.ts";
 export * from "./saveSplit.ts";
+export * from "./buyGate.ts";

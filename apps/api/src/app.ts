@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getAddress, isAddress, type Address, type Hash, type Hex } from "viem";
 import { z } from "zod";
 import { isSkip, TX_TYPES, type TxType } from "@staq/core";
-import { BaseAdapter, hasCode } from "@staq/chains";
+import { BaseAdapter, hasCode, TOKENS } from "@staq/chains";
 import { publicConfig, type Config } from "./config.ts";
 import type { Repos } from "./db/repos.ts";
 import { verifyActionMessage, verifyRuleUpdate, verifySaveClaim } from "./auth/verify.ts";
@@ -13,6 +13,7 @@ import { takeSave } from "./engine/save.ts";
 import { findPending } from "./engine/pending.ts";
 import { chainRecentTxs, type LogClient } from "./engine/history.ts";
 import { checkReportedSave, type SaveReceipt } from "./engine/confirm.ts";
+import { savingsBuckets } from "./engine/stocks.ts";
 import { readPosition, vaultFor, type VaultReadClient } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -528,10 +529,13 @@ export function createApp(deps: AppDeps) {
     if (!reserve) return c.json(errorBody("not_found"), 404);
 
     const reserveAddress = reserve.reserveAddress as Address;
-    const [balances, quotes, saved] = await Promise.all([
+    const index = config.indexAddress;
+    const [balances, quotes, saved, waitingForStocks, holding] = await Promise.all([
       adapter.balances(reserveAddress),
       repos.recentQuotes(wallet),
       repos.savedTotals(wallet),
+      repos.waitingForStocks(wallet),
+      index === undefined ? undefined : adapter.indexHolding(index, reserveAddress),
     ]);
 
     // What is actually in a vault, read from the vault itself. Balances above
@@ -556,11 +560,24 @@ export function createApp(deps: AppDeps) {
       }
     }
 
+    const isUsdc = (token: string) => token.toLowerCase() === TOKENS.USDC.address.toLowerCase();
+    const usdcHeld =
+      [...balances.entries()].reduce((sum, [token, amount]) => (isUsdc(token) ? sum + amount : sum), 0n) +
+      deposited.reduce((sum, position) => (isUsdc(position.token) ? sum + position.assets : sum), 0n);
+    const stocks = holding === undefined || isSkip(holding) ? undefined : { index, ...holding };
+    const stocksValueUsdMicros = holding === undefined ? 0n : stocks?.valueUsdMicros;
+
     return c.json(
       encode({
         wallet,
         reserve: reserve.reserveAddress,
         custodyModel: reserve.custodyModel,
+        buckets: savingsBuckets({
+          usdcHeld,
+          waitingForStocks,
+          ...(stocksValueUsdMicros === undefined ? {} : { stocksValueUsdMicros }),
+        }),
+        ...(stocks === undefined ? {} : { stocks }),
         // Idle balances in the reserve. `earning` used to mean "this token has
         // a pinned vault", which agents read as "this money is earning" while
         // it sat idle with no shares. It is now false for every idle balance,

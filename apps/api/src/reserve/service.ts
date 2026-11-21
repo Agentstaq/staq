@@ -118,6 +118,7 @@ export interface ReserveServiceDeps {
   /** The hub's own floor, so activation can predict whether it would revert. */
   readonly minGasBufferWei: bigint;
   readonly yieldTrigger: YieldTrigger;
+  readonly indexAddress?: Address;
 }
 
 /**
@@ -399,8 +400,8 @@ export class ReserveService {
       }
     }
 
-    const balances = await this.deps.adapter.balances(reserve.reserveAddress);
-    const idle = balances.get(input.token) ?? 0n;
+    const idle = await this.claimable(reserve.reserveAddress as Address, input.token);
+    if (isSkip(idle)) return idle;
     if (idle <= 0n) return skip("dust", "nothing to claim");
 
     return {
@@ -413,6 +414,16 @@ export class ReserveService {
       value: "0",
       description: "withdraw your savings to your wallet",
     };
+  }
+
+  private async claimable(reserve: Address, token: Address): Promise<bigint | Skip> {
+    const index = this.deps.indexAddress;
+    if (index !== undefined && index.toLowerCase() === token.toLowerCase()) {
+      const holding = await this.deps.adapter.indexHolding(index, reserve);
+      return isSkip(holding) ? holding : holding.shares;
+    }
+    const balances = await this.deps.adapter.balances(reserve);
+    return balances.get(token) ?? 0n;
   }
 }
 

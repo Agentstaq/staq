@@ -7,7 +7,8 @@ curl -s "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/summary"
 ```
 
 Returns the reserve address, live balances read from chain, the vault position,
-and lifetime saved in micro-dollars. `balances` is what sits idle in the
+the three buckets (savings, stocks and what waits for stocks, see
+`stocks.md`), and lifetime saved in micro-dollars. `balances` is what sits idle in the
 reserve: every entry there is `earning: false`, and `canEarn` says whether its
 asset could go into the vault. `deposited` is what is actually in the vault,
 with its current value. Only `deposited` is earning. (Older API versions marked
@@ -179,6 +180,13 @@ invests rather than withdraws:
 Each field is left-padded to 32 bytes, and the comparison is exact and
 case-insensitive. Anything else is refused, including a `redeemAndClaim` naming a
 vault that is not the pinned one.
+
+**Stocks are claimed as a token of their own.** A user with stocks holds the
+pinned STAQ index in the reserve, and "claim my STAQ" covers it too: one more
+claim with `Token:` set to the pinned index. The instruction is `claim(index,
+shares)`, an amount of one token, with the shares the reserve holds; read
+`balanceOf(reserve)` on the index to know the figure you expect. What arrives in
+the wallet is the index token itself, not USDC: say so before they confirm.
 
 **A selector of `0x355ad3af` is `investInVault`.** It is addressed to the right
 reserve, carries zero value, and `onlyOwnerOrOperator` accepts the owner's

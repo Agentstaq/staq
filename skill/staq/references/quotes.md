@@ -19,9 +19,14 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/quotes" \
   "amount": "20000000",
   "to": "0xYOUR_RESERVE",
   "txType": "buy",
-  "allocUsdMicros": "20000000"
+  "allocUsdMicros": "20000000",
+  "ruleVersion": "3"
 }
 ```
+
+A user whose rule puts part of each save into stocks also gets a `stocks`
+object, and possibly a buy to make before the hub call. That changes which
+figure goes to the hub, and it has its own checks: see `stocks.md`.
 
 `amount` is a decimal string in USDC **base units**, already converted. 20000000
 is $20, because USDC has six decimals. Check it as an integer. Never parse it
@@ -43,6 +48,12 @@ Both fields are checked before anything moves, and they check each other.
 USDC has six decimals and micro-dollars have six decimals, so for a stablecoin at
 par **these two integers are equal**. If they are not, the quote is refused: one
 of the two has been changed without the other.
+
+**A stocks buy is the one exception, and it still adds up.** When the quote
+has `stocks.buy`, the buy takes its part of the save out of `amount`:
+`amount` + `stocks.buy.amountIn` must equal `allocUsdMicros` exactly. `amount`
+can then be `"0"`, when the buy is the whole save. If the buy does not happen,
+the hub call carries the whole `allocUsdMicros` instead of `amount`.
 
 Then run the rest of the checks in `SKILL.md`, which is the destination against
 the reserve you derived on chain, the token against pinned USDC, the amount
@@ -128,8 +139,10 @@ are two records, and both exist before the save does:
    transaction, so exactly one run gets `200`; every other run gets `409
    save_claimed` and stops. Only the holder goes on. If the endpoint cannot be
    reached, save nothing.
-3. Mark your record `attempted`, send the hub call, then update it to `pending` with the
-   save's own transaction hash, and to `confirmed` or `failed` when you know.
+3. Mark your record `attempted`, send the stocks buy if there is one, then the
+   hub call, and update it to `pending` with each call's transaction hash,
+   and to `confirmed` or `failed` when you know. Then confirm the save with
+   STAQ (`stocks.md`, "Confirm every save").
 4. **Any existing record refuses a new attempt**, `failed` included. A save is
    never retried and never collected later, so a record existing at all is the
    answer.

@@ -32,16 +32,31 @@ Exact format. Line order matters, unknown lines are rejected, and a duplicated
 field is rejected rather than last-one-wins.
 
 ```
-STAQ rule update v1
+STAQ rule update v2
 Wallet: 0xYOURWALLET
 Chain: 8453
 Enabled: true
 Mode: percent
 Rate: 1000 bps
 Types: buy,sell,send
+Split: morpho=10000,stocks=0
 Nonce: <64 hex chars from /v1/auth/nonce>
 Issued: 2026-09-18T10:00:00.000Z
 ```
+
+`/v1/auth/nonce` returns this message filled in as `template`, starting from the
+user's current rule. Sign the template with only the fields the user changed
+edited, and every other line left as it came.
+
+**`Split` is how much of each save goes into stocks**, in basis points of the
+save: `morpho=` the USDC part, `stocks=` the stocks part. The two must add up
+to `10000`. `morpho=10000,stocks=0` is all USDC, the default; "half in stocks"
+is `morpho=5000,stocks=5000`. It splits the save, not the trade: the rate still
+decides how much is saved. A stocks share is only ever set because the user
+asked for stocks, after the offer in `SKILL.md`, "Buying stocks".
+
+A `STAQ rule update v1` message, which has no `Split` line, is still accepted,
+and means all USDC.
 
 A fixed rule replaces the `Rate` line with an amount in micro-dollars, and
 carrying both lines is rejected:

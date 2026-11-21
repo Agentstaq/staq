@@ -194,3 +194,24 @@ export function readStocksPlan(stored: StoredStocksPlan): StocksPlan {
         }),
   };
 }
+
+export interface SavingsBuckets {
+  readonly savingsUsdMicros: bigint;
+  readonly waitingUsdMicros: bigint;
+  readonly stocksUsdMicros?: bigint;
+}
+
+export interface SavingsHeld {
+  readonly usdcHeld: bigint;
+  readonly waitingForStocks: bigint;
+  readonly stocksValueUsdMicros?: bigint;
+}
+
+export function savingsBuckets(held: SavingsHeld): SavingsBuckets {
+  const waiting = held.waitingForStocks < held.usdcHeld ? held.waitingForStocks : held.usdcHeld;
+  return {
+    savingsUsdMicros: held.usdcHeld - waiting,
+    waitingUsdMicros: waiting,
+    ...(held.stocksValueUsdMicros === undefined ? {} : { stocksUsdMicros: held.stocksValueUsdMicros }),
+  };
+}

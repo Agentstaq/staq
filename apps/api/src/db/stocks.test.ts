@@ -70,12 +70,22 @@ async function quoteSave(repos: Repos, wallet: Address, stocks: StocksPlan, save
   return sourceTx;
 }
 
-async function confirm(repos: Repos, db: Db, wallet: Address, sourceTx: Hash, indexBought?: bigint) {
+async function claim(repos: Repos, wallet: Address, sourceTx: Hash) {
   assert.equal(await repos.claimSave({ chainId: 8453, sourceTx, wallet, claimant: randomHex(16) }), "won");
-  assert.equal(await repos.confirmSave({ chainId: 8453, sourceTx, wallet, saveTx: freshTx(), usdMicros: usd(10) }), true);
-  if (indexBought !== undefined) {
-    await db`UPDATE save_claims SET index_bought = ${indexBought.toString()} WHERE source_tx = ${sourceTx.toLowerCase()}`;
-  }
+}
+
+async function confirm(repos: Repos, wallet: Address, sourceTx: Hash, indexBought?: bigint) {
+  await claim(repos, wallet, sourceTx);
+  const recorded = await repos.confirmSave({
+    chainId: 8453,
+    sourceTx,
+    wallet,
+    saveTx: freshTx(),
+    ...(indexBought ? { buyTx: freshTx() } : {}),
+    usdMicros: usd(10),
+    ...(indexBought === undefined ? {} : { indexBought }),
+  });
+  assert.equal(recorded, true);
 }
 
 test("a quote's stocks plan is stored and read back exactly", { skip: !url }, async () => {
@@ -91,51 +101,100 @@ test("a quote's stocks plan is stored and read back exactly", { skip: !url }, as
 });
 
 test("what waits counts a stocks share only once its save is confirmed", { skip: !url }, async () => {
-  await withRepos(async (repos, db) => {
+  await withRepos(async (repos) => {
     const wallet = freshWallet();
     assert.equal(await repos.waitingForStocks(wallet), 0n);
 
     const first = await quoteSave(repos, wallet, plan(usd(1)));
     assert.equal(await repos.waitingForStocks(wallet), 0n, "an unconfirmed save is not proof of anything");
 
-    await confirm(repos, db, wallet, first);
+    await confirm(repos, wallet, first);
     assert.equal(await repos.waitingForStocks(wallet), usd(1));
 
-    await confirm(repos, db, wallet, await quoteSave(repos, wallet, plan(usd(1))));
+    await confirm(repos, wallet, await quoteSave(repos, wallet, plan(usd(1))));
     assert.equal(await repos.waitingForStocks(wallet), usd(2));
   });
 });
 
 test("a quoted buy counts against what waits at once, and never takes it below zero", { skip: !url }, async () => {
-  await withRepos(async (repos, db) => {
+  await withRepos(async (repos) => {
     const wallet = freshWallet();
-    await confirm(repos, db, wallet, await quoteSave(repos, wallet, plan(usd(1))));
-    await confirm(repos, db, wallet, await quoteSave(repos, wallet, plan(usd(1))));
+    await confirm(repos, wallet, await quoteSave(repos, wallet, plan(usd(1))));
+    await confirm(repos, wallet, await quoteSave(repos, wallet, plan(usd(1))));
 
     const catchUp = await quoteSave(repos, wallet, plan(usd(5), usd(7)));
     assert.equal(await repos.waitingForStocks(wallet), 0n, "2 owed, 7 quoted: floored at zero, never negative");
 
-    await confirm(repos, db, wallet, catchUp, usd(7));
+    await confirm(repos, wallet, catchUp, usd(7));
     assert.equal(await repos.waitingForStocks(wallet), 0n, "2 + 5 owed, 7 bought");
   });
 });
 
 test("a buy confirmed as not made stops counting, so its share waits again", { skip: !url }, async () => {
-  await withRepos(async (repos, db) => {
+  await withRepos(async (repos) => {
     const wallet = freshWallet();
     const fellBack = await quoteSave(repos, wallet, plan(usd(5), usd(5)));
     assert.equal(await repos.waitingForStocks(wallet), 0n);
 
-    await confirm(repos, db, wallet, fellBack, 0n);
+    await confirm(repos, wallet, fellBack, 0n);
     assert.equal(await repos.waitingForStocks(wallet), usd(5));
   });
 });
 
 test("one wallet's stocks never count for another", { skip: !url }, async () => {
-  await withRepos(async (repos, db) => {
+  await withRepos(async (repos) => {
     const saver = freshWallet();
-    await confirm(repos, db, saver, await quoteSave(repos, saver, plan(usd(4))));
+    await confirm(repos, saver, await quoteSave(repos, saver, plan(usd(4))));
     assert.equal(await repos.waitingForStocks(saver), usd(4));
     assert.equal(await repos.waitingForStocks(freshWallet()), 0n);
+  });
+});
+
+test("a save that is all buy is confirmed by its buy alone, once, and counts what it bought", { skip: !url }, async () => {
+  await withRepos(async (repos) => {
+    const wallet = freshWallet();
+    const sourceTx = await quoteSave(repos, wallet, plan(usd(5), usd(5)), usd(5));
+    await claim(repos, wallet, sourceTx);
+    const buyTx = freshTx();
+    const report = { chainId: 8453, sourceTx, wallet, buyTx, usdMicros: usd(5), indexBought: usd(5) };
+
+    assert.equal(await repos.confirmSave(report), true);
+    assert.equal(await repos.confirmSave(report), true, "reporting it again is harmless");
+    assert.equal(await repos.confirmSave({ ...report, buyTx: freshTx() }), false, "another buy cannot replace it");
+    assert.equal((await repos.savedTotals(wallet)).usdMicros, usd(5));
+    assert.equal(await repos.waitingForStocks(wallet), 0n);
+  });
+});
+
+test("one buy confirms one save, and a transfer counted one way cannot be counted the other", { skip: !url }, async () => {
+  await withRepos(async (repos) => {
+    const wallet = freshWallet();
+    const [first, second, third] = [
+      await quoteSave(repos, wallet, plan(usd(5), usd(5))),
+      await quoteSave(repos, wallet, plan(usd(5), usd(5))),
+      await quoteSave(repos, wallet, plan(usd(5), usd(5))),
+    ];
+    for (const source of [first, second, third]) await claim(repos, wallet, source);
+    const [saveTx, buyTx] = [freshTx(), freshTx()];
+    const report = { chainId: 8453, wallet, usdMicros: usd(10), indexBought: usd(5) };
+
+    assert.equal(await repos.confirmSave({ ...report, sourceTx: first, saveTx, buyTx }), true);
+    assert.equal(await repos.confirmSave({ ...report, sourceTx: second, saveTx: freshTx(), buyTx }), false, "reused buy");
+    assert.equal(await repos.confirmSave({ ...report, sourceTx: second, saveTx: buyTx, buyTx: freshTx() }), false, "a buy as a save");
+    assert.equal(await repos.confirmSave({ ...report, sourceTx: third, saveTx: freshTx(), buyTx: saveTx }), false, "a save as a buy");
+    assert.equal(await repos.confirmSave({ chainId: 8453, wallet, sourceTx: third, usdMicros: usd(10) }), false, "nothing reported");
+    assert.equal((await repos.savedTotals(wallet)).usdMicros, usd(10));
+  });
+});
+
+test("a smart account's one transaction can be both the buy and the save of the same claim", { skip: !url }, async () => {
+  await withRepos(async (repos) => {
+    const wallet = freshWallet();
+    const sourceTx = await quoteSave(repos, wallet, plan(usd(5), usd(5)));
+    await claim(repos, wallet, sourceTx);
+    const batched = freshTx();
+    const report = { chainId: 8453, sourceTx, wallet, saveTx: batched, buyTx: batched, usdMicros: usd(10), indexBought: usd(5) };
+    assert.equal(await repos.confirmSave(report), true);
+    assert.equal(await repos.confirmSave(report), true);
   });
 });

@@ -272,7 +272,7 @@ export class Repos {
   async waitingForStocks(wallet: Address): Promise<bigint> {
     const rows = await this.db<{ owed: string; bought: string }[]>`
       SELECT
-        COALESCE(SUM(q.stocks_share) FILTER (WHERE c.save_tx IS NOT NULL), 0) AS owed,
+        COALESCE(SUM(q.stocks_share) FILTER (WHERE c.confirmed_at IS NOT NULL), 0) AS owed,
         COALESCE(SUM(COALESCE(c.index_bought, q.index_buy)), 0) AS bought
       FROM quotes q
       LEFT JOIN save_claims c ON c.chain_id = q.chain_id AND c.source_tx = lower(q.source_tx)
@@ -396,12 +396,12 @@ export class Repos {
     // The holder may ask again, which is how a save the wallet refused before
     // broadcasting is finished later. Once a transfer is confirmed against the
     // claim, nobody holds it any more, the holder included.
-    const rows = await this.db<{ wallet: string; claimant: string; save_tx: string | null }[]>`
-      SELECT wallet, claimant, save_tx FROM save_claims
+    const rows = await this.db<{ wallet: string; claimant: string; confirmed_at: Date | null }[]>`
+      SELECT wallet, claimant, confirmed_at FROM save_claims
       WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
     `;
     const held = rows[0];
-    return held && held.save_tx === null && held.wallet === wallet && held.claimant === input.claimant
+    return held && held.confirmed_at === null && held.wallet === wallet && held.claimant === input.claimant
       ? "won"
       : "taken";
   }
@@ -415,33 +415,46 @@ export class Repos {
     chainId: number;
     sourceTx: Hash;
     wallet: Address;
-    saveTx: Hash;
+    saveTx?: Hash;
+    buyTx?: Hash;
     usdMicros: bigint;
+    indexBought?: bigint;
   }): Promise<boolean> {
     const sourceTx = input.sourceTx.toLowerCase();
-    const saveTx = input.saveTx.toLowerCase();
+    const saveTx = input.saveTx?.toLowerCase() ?? null;
+    const buyTx = input.buyTx?.toLowerCase() ?? null;
+    if (saveTx === null && buyTx === null) return false;
+
     try {
       await this.db`
         UPDATE save_claims
-        SET save_tx = ${saveTx}, saved_usd_micros = ${input.usdMicros.toString()}, confirmed_at = now()
+        SET save_tx = ${saveTx}, buy_tx = ${buyTx}, saved_usd_micros = ${input.usdMicros.toString()},
+            index_bought = ${input.indexBought?.toString() ?? null}, confirmed_at = now()
         WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
-          AND wallet = ${input.wallet.toLowerCase()} AND save_tx IS NULL
+          AND wallet = ${input.wallet.toLowerCase()} AND confirmed_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM save_claims other
+            WHERE NOT (other.chain_id = ${input.chainId} AND other.source_tx = ${sourceTx})
+              AND ((${saveTx}::text IS NOT NULL AND other.buy_tx = ${saveTx})
+                OR (${buyTx}::text IS NOT NULL AND other.save_tx = ${buyTx}))
+          )
       `;
     } catch {
       return false; // that transfer already confirms a different save
     }
-    const rows = await this.db<{ save_tx: string | null }[]>`
-      SELECT save_tx FROM save_claims WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
+    const rows = await this.db<{ save_tx: string | null; buy_tx: string | null; confirmed_at: Date | null }[]>`
+      SELECT save_tx, buy_tx, confirmed_at FROM save_claims WHERE chain_id = ${input.chainId} AND source_tx = ${sourceTx}
         AND wallet = ${input.wallet.toLowerCase()}
     `;
-    return rows[0]?.save_tx === saveTx;
+    const row = rows[0];
+    return row !== undefined && row.confirmed_at !== null && row.save_tx === saveTx && row.buy_tx === buyTx;
   }
 
   /** Verified saves only: what actually arrived in the reserve, never what was quoted. */
   async savedTotals(wallet: Address): Promise<{ usdMicros: bigint; sources: Set<string> }> {
     const rows = await this.db<{ source_tx: string; saved_usd_micros: string }[]>`
       SELECT source_tx, saved_usd_micros FROM save_claims
-      WHERE wallet = ${wallet.toLowerCase()} AND save_tx IS NOT NULL
+      WHERE wallet = ${wallet.toLowerCase()} AND confirmed_at IS NOT NULL
     `;
     return {
       usdMicros: rows.reduce((sum, row) => sum + BigInt(row.saved_usd_micros), 0n),

@@ -39,6 +39,13 @@ another save.
   buys and the token the guard recognises can't drift apart.
 - **It's optional.** Without it nothing buys the index, so there is no buy to
   guard.
+- **Turning the index into its stocks is STAQ's own move too** (`paysOutIndex`,
+  added with [0011](0011-redeem-index-into-stocks.md)). A transaction in which
+  one of the index tokens pays a transfer to the wallet is a redeem, or the
+  collection of a stock it deferred. Without this rule a redeem reads as a
+  `buy`: index shares out, stocks in. Then only the index being unpriceable
+  would stop a save on it. A buy of the index into the wallet doesn't match:
+  there the index comes from the PoolManager, not from the index itself.
 - Not taken: treating any token that reaches the reserve as STAQ's. That would
   break the stranger rule. And Bankr's IndexHook alone can't say which token is
   STAQ's.
@@ -54,3 +61,9 @@ another save.
     an index configured;
   - the adapter passes its index tokens to the guard. Removing the rule fails
     the first test, and dropping the pass-through fails the last.
+  - the real redeem receipt from a fork of Base (`index-redeem.fixture.json`) is
+    `staq_tx`, and is judged like any other transaction when no index is
+    configured.
+  - `indexRedeem.fork.ts` checks both directions on live fork receipts: a real
+    MAG7 buy into the wallet still verifies as a trade, and the redeem is
+    `staq_tx` (2026-11-21).

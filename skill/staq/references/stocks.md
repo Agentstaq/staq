@@ -369,3 +369,69 @@ Say all three when the user has stocks:
 If `stocksUsdMicros` is absent, give the savings and the waiting figure, and say
 the stocks can't be valued right now. Do not add up a total without them, and
 never estimate their value yourself.
+
+## Turning the index into its stocks
+
+A claim pays out the index token (`claiming.md`). The index's own `redeem` then
+turns shares in the wallet into the stocks behind them. It's a pro-rata payout
+of what the index holds, not a swap, so there is no price and no slippage. On a
+fork of Base on 2026-11-21, 2.61 MAG7 shares turned into all seven stocks,
+each exactly as previewed, for about 431,000 gas.
+
+```bash
+curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/stocks/convert" \
+  -H 'content-type: application/json' \
+  -d '{"shares":"2612153528784342229"}'
+```
+
+```json
+{
+  "decision": "execute",
+  "shares": "2612153528784342229",
+  "instruction": {
+    "to": "0xTHE_STAQ_INDEX",
+    "data": "0x8f69a5f9…",
+    "value": "0",
+    "description": "turn your STAQ stock index shares into the stocks they hold, paid to your wallet"
+  },
+  "stocks": [
+    { "token": "0x…", "symbol": "AAPLc", "decimals": 8, "amount": "337981" },
+    { "token": "0x…", "symbol": "NVDAc", "decimals": 8, "amount": "681060" }
+  ]
+}
+```
+
+A skip has `reason`:
+- `no_index`: STAQ has no index;
+- `insufficient_balance`: more shares than the wallet holds;
+- `unpriceable`: the index refused the preview, with Bankr's reason in
+  `detail`. For example, it's in the middle of another operation, or one stock
+  can't be read, in which case the redeem would fail.
+
+**The call is eight words after the selector `0x8f69a5f9`**, `redeem(shares,
+to, listed, minAmountsOut, forfeit)`:
+
+| Word | Value |
+|---|---|
+| 0 | `uint(shares)`: the balance you read |
+| 1 | `address(wallet)`: the stocks go here, and nowhere else |
+| 2 | `uint(0xa0)` |
+| 3 | `uint(0xc0)` |
+| 4 | `uint(0xe0)` |
+| 5 | `uint(0)`: no stock list |
+| 6 | `uint(0)`: no minimums |
+| 7 | `uint(0)`: **nothing forfeited** |
+
+The lists stay empty on purpose:
+- **Minimums would guard only against the basket changing within the
+  block,** and building them would mean trusting figures from the API.
+- **`forfeit` leaves a stock's share behind** for the other holders.
+
+**Stocks that could not be paid are owed, not lost.** If a stock refuses the
+transfer, the index records the amount as owed to the wallet. The receipt's
+`Redeemed` event marks it `deferred: true`. Collect it with `claim(token,
+wallet)` on the index: `0x21c0b342` + the stock + the wallet. Anyone may also
+settle it with `claimFor`, which always pays the wallet itself.
+
+Afterwards the stocks are in the user's wallet, outside STAQ: they no longer
+count as savings, and STAQ does not track them.

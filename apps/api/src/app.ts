@@ -14,6 +14,7 @@ import { findPending } from "./engine/pending.ts";
 import { chainRecentTxs, type LogClient } from "./engine/history.ts";
 import { checkReportedSave, type SaveReceipt } from "./engine/confirm.ts";
 import { savingsBuckets } from "./engine/stocks.ts";
+import { planStocksConvert } from "./engine/convert.ts";
 import { readPosition, vaultFor, type VaultReadClient } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -33,6 +34,8 @@ export interface AppDeps {
 }
 
 const addressParam = z.string().refine(isAddress, "not an address");
+
+const convertSchema = z.object({ shares: z.string().regex(/^[1-9][0-9]{0,77}$/) }).strict();
 
 const quoteSchema = z
   .object({
@@ -696,6 +699,24 @@ export function createApp(deps: AppDeps) {
         steps: result.steps,
       })
     );
+  });
+
+  app.post("/v1/wallets/:addr/stocks/convert", async (c) => {
+    const addr = c.req.param("addr");
+    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = convertSchema.safeParse(body);
+    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+
+    const answer = await planStocksConvert(
+      {
+        wallet: getAddress(addr),
+        shares: BigInt(parsed.data.shares),
+        ...(config.indexAddress === undefined ? {} : { index: config.indexAddress }),
+      },
+      adapter
+    );
+    return c.json(encode(answer));
   });
 
   app.post("/v1/wallets/:addr/claim", async (c) => {

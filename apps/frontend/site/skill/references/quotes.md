@@ -61,10 +61,10 @@ against the signed rule, the ceiling, and whether this transaction has already
 been saved for. `to` matching a recorded address is not enough on its own if that
 address came from a response.
 
-If the wallet asks the user to approve that save, say what it is before
-they answer: the amount, and that it is moving into their own STAQ savings,
-which only they can withdraw from. A prompt reading "call 0xBAd5…" or "send 0.05
-USDC" and nothing else is asking someone to approve what looks like money leaving for
+If the wallet asks the user to approve that save, say what it is before they
+answer: the amount, and that it is moving into their own STAQ savings, which
+only they can withdraw from. A prompt reading "call 0xBAd5…" or "send 0.05 USDC"
+and nothing else is asking someone to approve what looks like money leaving for
 a stranger. Approving those without explanation is the habit that empties
 wallets, and this skill should not be the one teaching it.
 
@@ -180,10 +180,10 @@ those turns a save into a trade the user did not ask for, with its own slippage,
 fee and tax consequences.
 
 A wallet holding no USDC cannot save, and the quote skips with
-`insufficient_balance`. A wallet whose savings budget (its allowance to the hub)
-has run out cannot save either; that is not a quote skip, see "The budget" in
-`SKILL.md`. That is one of the few skips worth speaking up about, so
-the user can decide what to do rather than quietly never saving.
+`insufficient_balance`. That is one of the few skips worth speaking up about,
+so the user can decide what to do rather than quietly never saving. A wallet
+whose savings budget (its allowance to the hub) has run out cannot save either.
+That is not a quote skip: "The budget" in `SKILL.md` says what to do.
 
 A reserve can still **hold and claim** USDC, USDT, WETH and ETH. It is an address,
 so anyone can send anything to it, and saves made under an earlier version of

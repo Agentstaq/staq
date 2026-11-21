@@ -298,11 +298,13 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/saves/confirm
 
 Send `saveTxHash` for the hub call, if you made one, and `buyTxHash` only if
 the buy's receipt succeeded. A buy that reverted, or never got a receipt before
-its deadline, bought nothing: leave its hash out. Sent anyway, a buy that never
-got a receipt has the save refused, so it never counts. No signature: STAQ reads
-both transactions from the chain and checks them against the quote. That is how STAQ learns what was actually bought, so a stocks share
-that was not bought goes back to waiting instead of being counted as bought,
-and how a save comes to count in the user's total.
+its deadline, bought nothing: leave its hash out. Sent anyway, a buy hash with
+no receipt makes STAQ refuse the whole confirm (`409 receipt_unavailable`), so
+even the hub call never counts. No signature: STAQ reads both transactions from
+the chain and checks them against the quote. That is how STAQ learns what was
+actually bought, so a stocks share that was not bought goes back to waiting
+instead of being counted as bought, and how a save comes to count in the
+user's total.
 
 `200` returns `{"saved": true, "usdMicros": "…", "indexBought": "…"}`. A `409`
 (a partial save does not match its quote, for one) changes nothing: leave it,
@@ -386,7 +388,7 @@ curl -s "https://api.agentstaq.xyz/v1/stocks"
   "sharePriceUsdMicros": "1903056",
   "stocks": [
     {
-      "token": "0x…", "symbol": "NVDAc", "decimals": 18,
+      "token": "0x…", "symbol": "AAPLc", "decimals": 8,
       "lifecycle": "active", "status": "ok",
       "held": "5219775", "weightBps": 2338, "targetBps": 2195,
       "valueUsdMicros": "18220796"

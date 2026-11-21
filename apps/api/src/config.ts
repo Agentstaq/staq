@@ -1,4 +1,4 @@
-import { getAddress, type Address } from "viem";
+import { getAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
 
 /**
@@ -22,6 +22,15 @@ const addressSchema = z
 const optionalAddress = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
   addressSchema.optional()
+);
+
+const optionalSalt = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z
+    .string()
+    .regex(/^0x[a-fA-F0-9]{64}$/, "not a 32-byte salt")
+    .transform((value) => value.toLowerCase() as Hex)
+    .optional()
 );
 
 const optionalString = z.preprocess(
@@ -64,6 +73,7 @@ const envSchema = z.object({
   STAQ_HUB_ADDRESS: optionalAddress,
 
   STAQ_INDEX_ADDRESS: optionalAddress,
+  STAQ_INDEX_SALT: optionalSalt,
 
   /** Dynamic. Absent in read-only deployments, which simply cannot sign. */
   DYNAMIC_ENVIRONMENT_ID: optionalString,
@@ -158,6 +168,7 @@ export interface Config {
   readonly canSign: boolean;
   readonly hubAddress?: Address;
   readonly indexAddress?: Address;
+  readonly indexSalt?: Hex;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -200,6 +211,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     ),
     ...(env.STAQ_HUB_ADDRESS === undefined ? {} : { hubAddress: env.STAQ_HUB_ADDRESS }),
     ...(env.STAQ_INDEX_ADDRESS === undefined ? {} : { indexAddress: env.STAQ_INDEX_ADDRESS }),
+    ...(env.STAQ_INDEX_SALT === undefined ? {} : { indexSalt: env.STAQ_INDEX_SALT }),
   };
 }
 

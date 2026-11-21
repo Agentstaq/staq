@@ -40,6 +40,7 @@ export interface NotBuying {
 
 export interface IndexBuyDecision {
   readonly index: Address;
+  readonly indexSalt: Hex;
   readonly amountIn: TokenBaseUnits;
   readonly quotedOut: TokenBaseUnits;
   readonly minAmountOut: TokenBaseUnits;
@@ -65,7 +66,7 @@ export interface SavePlan {
 
 export interface IndexChain {
   indexBuyMinimum(index: Address): Promise<TokenBaseUnits | Skip>;
-  indexBuyPool(index: Address): Promise<IndexBuyPool | Skip>;
+  staqIndexPool(index: Address, salt: Hex): Promise<IndexBuyPool | Skip>;
   quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip>;
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
   indexNav(index: Address): Promise<IndexNav | Skip>;
@@ -75,6 +76,7 @@ const NAV_FLOOR_PERCENT = (BPS_DENOMINATOR - MAX_INDEX_BUY_NAV_DISCOUNT_BPS) / 1
 
 export interface IndexBuying {
   readonly index: Address;
+  readonly salt?: Hex;
   readonly chain: IndexChain;
 }
 
@@ -110,6 +112,12 @@ export async function planSave(input: SavePlanInput, buying?: IndexBuying): Prom
   if (!buying) return allToUsdc(because("no_index"));
   if (!input.reserve) return allToUsdc(because("no_reserve"));
 
+  if (buying.salt === undefined) {
+    return allToUsdc(because("index_unavailable", "the STAQ index's launch salt is not set (STAQ_INDEX_SALT)"));
+  }
+  const pool = await buying.chain.staqIndexPool(buying.index, buying.salt);
+  if (isSkip(pool)) return allToUsdc(because("index_unavailable", pool.detail));
+
   const minimumBuy = await buying.chain.indexBuyMinimum(buying.index);
   if (isSkip(minimumBuy)) return allToUsdc(because("index_unavailable", minimumBuy.detail));
 
@@ -119,9 +127,6 @@ export async function planSave(input: SavePlanInput, buying?: IndexBuying): Prom
   const allowance = await buying.chain.buyAllowance(input.wallet);
   if (isSkip(allowance)) return allToUsdc(because("index_unavailable", allowance.detail));
   if (!allowanceCovers(allowance, plan.buy, Number(input.nowSeconds))) return allToUsdc(because("not_approved"));
-
-  const pool = await buying.chain.indexBuyPool(buying.index);
-  if (isSkip(pool)) return allToUsdc(because("index_unavailable", pool.detail));
 
   const quoted = await buying.chain.quoteIndexBuy(pool, plan.buy);
   if (isSkip(quoted)) return allToUsdc(because("buy_refused", quoted.detail));
@@ -147,6 +152,7 @@ export async function planSave(input: SavePlanInput, buying?: IndexBuying): Prom
       waitingAfter: plan.waitingAfter,
       buy: {
         index: buying.index,
+        indexSalt: buying.salt,
         amountIn: plan.buy,
         quotedOut: quoted.amountOut,
         minAmountOut,
@@ -196,6 +202,7 @@ export function readStocksPlan(stored: StoredStocksPlan): StocksPlan {
       : {
           buy: {
             index: getAddress(field(buy, "index")),
+            indexSalt: field(buy, "indexSalt") as Hex,
             amountIn: BigInt(field(buy, "amountIn")),
             quotedOut: BigInt(field(buy, "quotedOut")),
             minAmountOut: BigInt(field(buy, "minAmountOut")),

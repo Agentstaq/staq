@@ -83,7 +83,7 @@
     basket once it exists.
 - **The tests that pin it:**
   - `redeemGate.test.ts`: the bytes against viem's, a stranger as recipient,
-    a forfeit, other shares, the wrong contract, value, no pinned index.
+    a forfeit, other shares, the wrong contract, value, no checked index.
   - `indexRedeem.test.ts`:
     - the hand-built redeem and claim against viem's;
     - the preview's symbols, an unreadable token and Bankr's named refusals;

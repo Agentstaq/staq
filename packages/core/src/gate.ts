@@ -97,6 +97,7 @@ export const REFUSAL_REASONS = [
    */
   "simulation_reverted",
   "index_mismatch",
+  "not_staq_index",
   "buy_not_in_rule",
   "buy_terms_invalid",
 ] as const;
@@ -272,6 +273,7 @@ export interface UntrustedQuote {
 
 export interface UntrustedIndexBuy {
   readonly index: string;
+  readonly indexSalt: string;
   readonly amountIn: string;
   readonly quotedOut: string;
   readonly minAmountOut: string;

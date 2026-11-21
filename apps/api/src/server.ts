@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { BaseAdapter } from "@staq/chains";
+import { isSkip } from "@staq/core";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDb, migrate } from "./db/client.ts";
@@ -96,6 +97,12 @@ async function main() {
   if (!pinned.ok) {
     console.error(JSON.stringify({ event: "pinned_address_check_failed", problems: pinned.problems }));
     if (config.env.NODE_ENV === "production") process.exit(1);
+  }
+  if (config.indexAddress !== undefined) {
+    const staqIndex = await adapter.staqIndexPool(config.indexAddress, config.indexSalt);
+    if (isSkip(staqIndex)) {
+      console.error(JSON.stringify({ event: "staq_index_check_failed", index: config.indexAddress, problem: staqIndex.detail }));
+    }
   }
 
   const repos = new Repos(db);

@@ -165,17 +165,26 @@ export function createApp(deps: AppDeps) {
     return c.json(errorBody("internal_error"), 500);
   });
 
+  const staqIndexStatus = async () => {
+    if (config.indexAddress === undefined) return { index: null, ok: true };
+    const pool = await adapter.staqIndexPool(config.indexAddress, config.indexSalt);
+    return isSkip(pool)
+      ? { index: config.indexAddress, ok: false, problem: pool.detail }
+      : { index: config.indexAddress, ok: true };
+  };
+
   /**
    * Health. Reports the addresses and custody model this process actually
    * loaded, so a misconfigured deployment is visible rather than silent.
    */
   app.get("/v1/health", async (c) => {
-    const pinned = await adapter.verifyPinnedAddresses();
+    const [pinned, stocks] = await Promise.all([adapter.verifyPinnedAddresses(), staqIndexStatus()]);
     return c.json(
       encode({
-        status: pinned.ok ? "ok" : "degraded",
+        status: pinned.ok && stocks.ok ? "ok" : "degraded",
         ...publicConfig(config, signingAvailable),
         pinnedAddresses: pinned,
+        stocks,
       })
     );
   });
@@ -308,7 +317,13 @@ export function createApp(deps: AppDeps) {
         maxPerTxUsdMicros: config.maxPerTxUsdMicros,
         resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
         isDeployed: (reserve) => hasCode(adapter.client, reserve),
-        ...(config.indexAddress === undefined ? {} : { indexBuying: { index: config.indexAddress, chain: adapter } }),
+        ...(config.indexAddress === undefined ? {} : {
+              indexBuying: {
+                index: config.indexAddress,
+                ...(config.indexSalt === undefined ? {} : { salt: config.indexSalt }),
+                chain: adapter,
+              },
+            }),
       }
     );
 
@@ -710,9 +725,12 @@ export function createApp(deps: AppDeps) {
     const now = Date.now();
     if (stocksView !== undefined && stocksView.until > now) return c.json(stocksView.body);
 
+    const checked = await adapter.staqIndexPool(config.indexAddress, config.indexSalt);
+    if (isSkip(checked)) return c.json(errorBody("stocks_unavailable", checked.detail), 503);
     const composition = await adapter.indexComposition(config.indexAddress);
     if (isSkip(composition)) return c.json(errorBody("stocks_unavailable", composition.detail), 503);
-    stocksView = { until: now + STOCKS_VIEW_FRESH_MS, body: encode(composition) };
+    const view = encode(composition) as Record<string, unknown>;
+    stocksView = { until: now + STOCKS_VIEW_FRESH_MS, body: { index: view.index, salt: config.indexSalt, ...view } };
     return c.json(stocksView.body);
   });
 

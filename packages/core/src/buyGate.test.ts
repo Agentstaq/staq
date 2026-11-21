@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   checkIndexBuy,
+  checkStaqIndex,
   encodeIndexBuyCall,
   encodePermit2Approve,
   INDEX_BUY_CALL_WORDS,
@@ -10,9 +11,10 @@ import {
   MAX_INDEX_BUY_SLIPPAGE_BPS,
   planStocksSetup,
   STOCKS_APPROVAL_SECONDS,
+  type BuyRoute,
   type IndexNav,
-  type PinnedBuyRoute,
-  type PinnedIndexPool,
+  type IndexPool,
+  type IndexReading,
   type StocksAllowances,
 } from "./buyGate.ts";
 import {
@@ -37,6 +39,10 @@ const ROUTER = "0x6fF5693b99212Da76ad316178A184AB56D299b43";
 const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 const MAG7 = "0x4A2F6e708868d503fd6401c24Dd13Bb44136591f";
 const BANKR_HOOK = "0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888";
+const STAQ_LAUNCHER = "0x0000000000000000000000000000000000000F33";
+const MAG7_LAUNCHER = "0xF76210dB42f16D422cea31945F1E82b8fF350ABb";
+const MAG7_SALT = "0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34";
+const STAQS_ADDRESS_FOR_MAG7_SALT = "0x20528d3d01160DE4F90848022A99D0E280bf8785";
 const REF = "0x1111111111111111111111111111111111111111111111111111111111111111";
 const NOW = 1_795_000_000n;
 const DEADLINE = NOW + 900n;
@@ -79,8 +85,15 @@ const VIEM_PERMIT2_APPROVE_ROUTER = [
   "0000989680000000000000000000000000000000000000000000000000000000006cdebdc4",
 ].join("");
 
-const MAG7_POOL: PinnedIndexPool = { index: MAG7, fee: 0, tickSpacing: 1, hooks: BANKR_HOOK };
-const ROUTE: PinnedBuyRoute = { usdc: USDC, router: ROUTER, pool: MAG7_POOL };
+const MAG7_POOL: IndexPool = { index: MAG7, fee: 0, tickSpacing: 1, hooks: BANKR_HOOK };
+const ROUTE: BuyRoute = { usdc: USDC, router: ROUTER, hook: BANKR_HOOK, launcher: STAQ_LAUNCHER };
+const STAQS_MAG7: IndexReading = {
+  index: MAG7,
+  isBankrIndex: true,
+  launcher: STAQ_LAUNCHER,
+  launchedAt: MAG7,
+  stablePool: { currency0: MAG7, currency1: USDC, fee: 0, tickSpacing: 1, hooks: BANKR_HOOK },
+};
 
 const derived: DerivedReserve = { wallet: WALLET, chainId: 8453, hub: HUB, reserve: RESERVE, onChainOwner: WALLET };
 
@@ -101,6 +114,7 @@ function authorized(rule: Rule): AuthorizedRule {
 function buy(overrides: Partial<UntrustedIndexBuy> = {}): UntrustedIndexBuy {
   return {
     index: MAG7,
+    indexSalt: MAG7_SALT,
     amountIn: "5000000",
     quotedOut: String(QUOTED_OUT),
     minAmountOut: String(MIN_OUT),
@@ -152,14 +166,21 @@ const MAG7_NAV: IndexNav = { navPerShareE18: 1_903_056_762_369_517_593n, complet
 
 function check(
   offered: UntrustedIndexBuy = buy(),
-  options: { quoted?: UntrustedQuote; route?: PinnedBuyRoute; rule?: Rule; now?: bigint; nav?: IndexNav | null } = {}
+  options: {
+    quoted?: UntrustedQuote;
+    reading?: IndexReading | null;
+    rule?: Rule;
+    now?: bigint;
+    nav?: IndexNav | null;
+  } = {}
 ) {
   return checkIndexBuy({
     buy: offered,
     accepted: accepted(options.quoted ?? quote(offered)),
     derived,
     authorized: authorized(options.rule ?? halfInStocks),
-    route: options.route ?? ROUTE,
+    route: ROUTE,
+    indexReading: options.reading === null ? undefined : (options.reading ?? STAQS_MAG7),
     nowSeconds: options.now ?? NOW,
     nav: options.nav === null ? undefined : (options.nav ?? MAG7_NAV),
   });
@@ -258,20 +279,67 @@ test("the save's own check counts the buy: amount plus the buy must be the whole
   assert.ok(!isRefusal(save(quote(null, { amount: "20000000" }))));
 });
 
-test("a buy the signed rule never asked for is refused, even with no index pinned", () => {
+test("a buy the signed rule never asked for is refused, even when the index cannot be read", () => {
   assert.equal(reasonOf(check(buy(), { rule: allMorpho })), "buy_not_in_rule");
-  assert.equal(reasonOf(check(buy(), { rule: allMorpho, route: { ...ROUTE, pool: undefined } })), "buy_not_in_rule");
+  assert.equal(reasonOf(check(buy(), { rule: allMorpho, reading: null })), "buy_not_in_rule");
 });
 
-test("with no index pinned in the skill yet, nothing is bought and the whole save goes to the hub", () => {
-  const result = check(buy(), { route: { ...ROUTE, pool: undefined } });
-  assert.deepEqual(result, { kind: "no_buy", reason: "index_not_pinned", allocate: 20_000_000n });
+test("when the index cannot be read on chain, nothing is bought and the whole save goes to the hub", () => {
+  const result = check(buy(), { reading: null });
+  assert.deepEqual(result, { kind: "no_buy", reason: "index_unreadable", allocate: 20_000_000n });
 });
 
-test("an index other than the pinned one is refused, however well formed the call", () => {
+test("an index STAQ's wallet did not launch is refused, however well formed the call", () => {
+  const launchedBySomeoneElse = { ...STAQS_MAG7, launchedAt: STAQS_ADDRESS_FOR_MAG7_SALT };
+  assert.equal(reasonOf(check(buy(), { reading: launchedBySomeoneElse })), "not_staq_index");
+  const provedForItsOwnLauncher = { ...STAQS_MAG7, launcher: MAG7_LAUNCHER };
+  assert.equal(reasonOf(check(buy(), { reading: provedForItsOwnLauncher })), "not_staq_index");
+});
+
+test("an address Bankr's factory does not know is refused, even where STAQ's wallet would launch one", () => {
+  const other = { ...MAG7_POOL, index: ATTACKER };
+  const data = encodeIndexBuyCall({ usdc: USDC, pool: other, amountIn: 5_000_000n, minAmountOut: MIN_OUT, recipient: RESERVE, deadline: DEADLINE });
+  const reading: IndexReading = {
+    index: ATTACKER,
+    isBankrIndex: false,
+    launcher: STAQ_LAUNCHER,
+    launchedAt: ATTACKER,
+    stablePool: { currency0: ATTACKER, currency1: USDC, fee: 0, tickSpacing: 1, hooks: BANKR_HOOK },
+  };
+  assert.equal(reasonOf(check(buy({ index: ATTACKER, data }), { reading })), "not_staq_index");
+});
+
+test("a reading about any address but the index the quote names is refused", () => {
   const other = { ...MAG7_POOL, index: ATTACKER };
   const data = encodeIndexBuyCall({ usdc: USDC, pool: other, amountIn: 5_000_000n, minAmountOut: MIN_OUT, recipient: RESERVE, deadline: DEADLINE });
   assert.equal(reasonOf(check(buy({ index: ATTACKER, data }))), "index_mismatch");
+});
+
+test("a pool that skips Bankr's hook, or does not trade USDC for the index, is refused", () => {
+  const pool = STAQS_MAG7.stablePool;
+  for (const stablePool of [
+    { ...pool, hooks: ATTACKER },
+    { ...pool, currency1: ATTACKER },
+    { ...pool, currency0: USDC, currency1: USDC },
+  ]) {
+    assert.equal(reasonOf(check(buy(), { reading: { ...STAQS_MAG7, stablePool } })), "not_staq_index");
+  }
+});
+
+test("STAQ's index gives its pool from the chain, in either currency order and any letter case", () => {
+  assert.deepEqual(checkStaqIndex(STAQS_MAG7, ROUTE), {
+    index: MAG7.toLowerCase(),
+    fee: 0,
+    tickSpacing: 1,
+    hooks: BANKR_HOOK.toLowerCase(),
+  });
+  const flipped: IndexReading = {
+    ...STAQS_MAG7,
+    launcher: STAQ_LAUNCHER.toUpperCase().replace("0X", "0x"),
+    launchedAt: MAG7.toLowerCase(),
+    stablePool: { ...STAQS_MAG7.stablePool, currency0: USDC, currency1: MAG7 },
+  };
+  assert.ok(!isRefusal(checkStaqIndex(flipped, ROUTE)));
 });
 
 test("a buy addressed anywhere but the pinned router, or carrying native value, is refused", () => {

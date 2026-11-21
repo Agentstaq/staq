@@ -684,6 +684,7 @@ test("addresses compare regardless of checksum case", () => {
 function offeredBuy(amountIn: string): UntrustedIndexBuy {
   return {
     index: "0x4A2F6e708868d503fd6401c24Dd13Bb44136591f",
+    indexSalt: "0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34",
     amountIn,
     quotedOut: "1",
     minAmountOut: "1",

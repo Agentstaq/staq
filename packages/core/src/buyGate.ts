@@ -3,6 +3,7 @@ import { splitOf } from "./rules.ts";
 import {
   addressWord,
   encodeApprove,
+  isRefusal,
   normalizeHex,
   parseIntegerString,
   refuse,
@@ -42,22 +43,70 @@ export function meetsIndexNavFloor(amountIn: bigint, minAmountOut: bigint, navPe
   );
 }
 
-export interface PinnedIndexPool {
+export interface IndexPool {
   readonly index: string;
   readonly fee: number;
   readonly tickSpacing: number;
   readonly hooks: string;
 }
 
-export interface PinnedBuyRoute {
+export interface IndexPoolKey {
+  readonly currency0: string;
+  readonly currency1: string;
+  readonly fee: number;
+  readonly tickSpacing: number;
+  readonly hooks: string;
+}
+
+export interface IndexReading {
+  readonly index: string;
+  readonly isBankrIndex: boolean;
+  readonly launcher: string;
+  readonly launchedAt: string;
+  readonly stablePool: IndexPoolKey;
+}
+
+export interface StaqIndexAnchors {
   readonly usdc: string;
+  readonly hook: string;
+  readonly launcher: string;
+}
+
+export interface BuyRoute extends StaqIndexAnchors {
   readonly router: string;
-  readonly pool: PinnedIndexPool | undefined;
+}
+
+export function checkStaqIndex(reading: IndexReading, anchors: StaqIndexAnchors): IndexPool | Refusal {
+  if (!reading.isBankrIndex) return refuse("not_staq_index", "Bankr's index factory does not know this address");
+  if (normalizeHex(reading.launcher) !== normalizeHex(anchors.launcher)) {
+    return refuse("not_staq_index", "the reading asks about a launcher other than STAQ's wallet");
+  }
+  if (normalizeHex(reading.launchedAt) !== normalizeHex(reading.index)) {
+    return refuse(
+      "not_staq_index",
+      `STAQ's wallet did not launch it: with this salt, STAQ's wallet's index would be ${normalizeHex(reading.launchedAt)}`
+    );
+  }
+  const pool = reading.stablePool;
+  if (normalizeHex(pool.hooks) !== normalizeHex(anchors.hook)) {
+    return refuse("not_staq_index", "its pool does not go through Bankr's index hook");
+  }
+  const traded = [normalizeHex(pool.currency0), normalizeHex(pool.currency1)].sort();
+  const wanted = [normalizeHex(anchors.usdc), normalizeHex(reading.index)].sort();
+  if (traded[0] !== wanted[0] || traded[1] !== wanted[1]) {
+    return refuse("not_staq_index", "its pool does not trade USDC for the index");
+  }
+  return {
+    index: normalizeHex(reading.index),
+    fee: pool.fee,
+    tickSpacing: pool.tickSpacing,
+    hooks: normalizeHex(pool.hooks),
+  };
 }
 
 export interface IndexBuyOrder {
   readonly usdc: string;
-  readonly pool: PinnedIndexPool;
+  readonly pool: IndexPool;
   readonly amountIn: bigint;
   readonly minAmountOut: bigint;
   readonly recipient: string;
@@ -135,7 +184,8 @@ export interface CheckIndexBuyInput {
   readonly accepted: AcceptedSave;
   readonly derived: DerivedReserve;
   readonly authorized: AuthorizedRule;
-  readonly route: PinnedBuyRoute;
+  readonly route: BuyRoute;
+  readonly indexReading: IndexReading | undefined;
   readonly nowSeconds: bigint;
   readonly nav: IndexNav | undefined;
 }
@@ -155,7 +205,7 @@ export interface AcceptedIndexBuy {
 
 export interface SkippedIndexBuy {
   readonly kind: "no_buy";
-  readonly reason: "index_not_pinned" | "nav_unavailable" | "below_nav_floor";
+  readonly reason: "index_unreadable" | "nav_unavailable" | "below_nav_floor";
   readonly allocate: bigint;
 }
 
@@ -169,12 +219,14 @@ export function checkIndexBuy(input: CheckIndexBuyInput): AcceptedIndexBuy | Ski
   if (splitOf(input.authorized.rule).stocksBps === 0n) {
     return refuse("buy_not_in_rule", "the signed rule puts nothing into stocks");
   }
-  if (route.pool === undefined) {
-    return { kind: "no_buy", reason: "index_not_pinned", allocate: accepted.amountWithoutBuy };
+  if (input.indexReading === undefined) {
+    return { kind: "no_buy", reason: "index_unreadable", allocate: accepted.amountWithoutBuy };
   }
-  if (normalizeHex(buy.index) !== normalizeHex(route.pool.index)) {
-    return refuse("index_mismatch", "not the index pinned in the skill");
+  if (normalizeHex(buy.index) !== normalizeHex(input.indexReading.index)) {
+    return refuse("index_mismatch", "the on-chain reading is not about the index the quote names");
   }
+  const pool = checkStaqIndex(input.indexReading, route);
+  if (isRefusal(pool)) return pool;
   if (normalizeHex(buy.to) !== normalizeHex(route.router)) {
     return refuse("calldata_unexpected", "the buy is not addressed to the pinned Universal Router");
   }
@@ -210,14 +262,14 @@ export function checkIndexBuy(input: CheckIndexBuyInput): AcceptedIndexBuy | Ski
 
   const expected = encodeIndexBuyCall({
     usdc: route.usdc,
-    pool: route.pool,
+    pool,
     amountIn,
     minAmountOut,
     recipient: input.derived.reserve,
     deadline,
   });
   if (normalizeHex(buy.data) !== expected) {
-    return refuse("calldata_unexpected", "not the buy rebuilt from the pinned pool and the derived reserve");
+    return refuse("calldata_unexpected", "not the buy rebuilt from the checked pool and the derived reserve");
   }
 
   if (input.nav === undefined || !input.nav.complete) {
@@ -233,7 +285,7 @@ export function checkIndexBuy(input: CheckIndexBuyInput): AcceptedIndexBuy | Ski
     data: expected,
     value: 0n,
     gasLimit,
-    index: normalizeHex(route.pool.index),
+    index: pool.index,
     amountIn,
     minAmountOut,
     allocateAfterBuy: accepted.amount,

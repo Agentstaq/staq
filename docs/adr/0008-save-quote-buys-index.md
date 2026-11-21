@@ -7,7 +7,7 @@
   - `apps/api/src/engine/quote.ts` (the `stocks` field, `QuoteDeps.indexBuying`, `QuoteRepos.waitingForStocks`) and its tests
   - `apps/api/src/db/repos.ts` (`waitingForStocks`, `UNCONFIRMED_BUY_GRACE_SECONDS`, the `stocks` columns in `upsertQuote` and `findQuote`), `apps/api/src/db/schema.sql` (`quotes.stocks_share`, `quotes.index_buy`, `quotes.stocks`, `save_claims.index_bought`), and `apps/api/src/db/stocks.test.ts`
   - The `indexBuying` wiring in `apps/api/src/app.ts`
-  - `ChainAdapter.indexBuyMinimum`, `indexBuyPool`, `quoteIndexBuy`, `buyAllowance` and `indexNav` in `packages/chains/src/index.ts`
+  - `ChainAdapter.indexBuyMinimum`, `staqIndexPool`, `quoteIndexBuy`, `buyAllowance` and `indexNav` in `packages/chains/src/index.ts`
 
 ## Context
 
@@ -57,10 +57,11 @@ first "no" ends it:
 1. the rule has a stocks share;
 2. a STAQ index is set (`STAQ_INDEX_ADDRESS`);
 3. the wallet has a reserve;
-4. the minimum can be read;
-5. `splitSave` buys something;
-6. the wallet's Permit2 allowances cover that buy and haven't expired;
-7. the pool can be read;
+4. the index passes the STAQ index check, which also gives its pool
+   ([0013](0013-staq-index-checked-on-chain.md));
+5. the minimum can be read;
+6. `splitSave` buys something;
+7. the wallet's Permit2 allowances cover that buy and haven't expired;
 8. Bankr's free quote accepts it;
 9. the NAV is complete, and the quote's minimum, valued at it, is worth at
    least 95% of the spend: the floor the skill checks too
@@ -76,7 +77,7 @@ names why in `stocks.notBuying.reason`:
 | `below_minimum` | The buy is under Bankr's minimum, given in `minimumBuy` |
 | `not_approved` | The wallet's Permit2 allowances don't cover the buy |
 | `buy_refused` | Bankr's quote refused it, or its minimum is under the NAV floor; `detail` names which |
-| `index_unavailable` | A read failed, or the NAV is incomplete |
+| `index_unavailable` | A read failed, the NAV is incomplete, or the index failed the STAQ index check |
 
 The allowance is checked before the quote, so no quote is spent on a buy the
 wallet can't pay for.

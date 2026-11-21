@@ -46,6 +46,7 @@ An allocation for a wallet whose rule has a stocks share carries `stocks`:
     "waitingAfter": "0",
     "buy": {
       "index": "0xTHE_STAQ_INDEX",
+      "indexSalt": "0xTHE_SALT_IT_WAS_LAUNCHED_WITH",
       "amountIn": "5000000",
       "quotedOut": "2606428251444041330",
       "minAmountOut": "2580363968929600916",
@@ -82,7 +83,67 @@ and `amount` equals `allocUsdMicros`, exactly as for a rule with no stocks:
 | `below_minimum` | What waits plus this share is under `minimumBuy` | No. It waits |
 | `not_approved` | The wallet's stocks setup is missing, used up or expired | **Yes, once**: offer the stocks setup or a top-up |
 | `buy_refused` | Bankr refused the buy right now, or its quoted minimum is worth under 95% of the spend at the index's NAV; `detail` names why (a stock paused, a price stale, the NAV floor) | No. It waits |
-| `index_unavailable` | The index could not be read, or its NAV is incomplete | No. It waits |
+| `index_unavailable` | The index could not be read, its NAV is incomplete, or it failed STAQ's own run of the check below | No. It waits |
+
+## Checking the STAQ index
+
+The STAQ index is the one stocks address `SKILL.md` does not pin. STAQ's API
+names it, with the salt it was launched with: `index` and `salt` in `GET
+/v1/stocks`, `index` and `indexSalt` in a quote's `stocks.buy`. An address from
+the API is a claim, not evidence. What makes an index STAQ's is on chain:
+**Bankr's factory made it, and STAQ launched it**, from the launch wallet in the
+pinned table.
+
+Bankr's factory places every index at an address worked out from the wallet
+that launched it and a salt chosen at launch, and `predictVault(wallet, salt)`
+gives that address. If it gives the index for STAQ's launch wallet, STAQ
+launched the index: no other wallet can put an index there.
+
+Three `eth_call`s:
+
+| Read | `to` | `data` | Passes when |
+|---|---|---|---|
+| `isVault(index)` | the pinned Bankr IndexFactory | `0x652b9b41` + the index | it returns `1` |
+| `predictVault(launcher, salt)` | the pinned Bankr IndexFactory | `0x5505028a` + STAQ's launch wallet + the salt | it returns the index, compared case-insensitively |
+| `poolsOf(index)` | the pinned Bankr index hook | `0x7962c91a` + the index | its first pool trades pinned USDC for the index, in either order, through the pinned hook |
+
+Addresses are left-padded to 32 bytes; the salt is already 32 bytes.
+
+```bash
+LAUNCHER=ee478415cc7a4576E6E03150223044127Eb4D6B2   # no 0x prefix here
+SALT=01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34
+curl -s -X POST https://mainnet.base.org \
+  -H 'content-type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[{
+        \"to\":\"0x49a3A6D33110425099A9f070d22f576f592b46eB\",
+        \"data\":\"0x5505028a000000000000000000000000$LAUNCHER$SALT\"},\"latest\"]}"
+```
+
+`predictVault` returns an address left-padded to 32 bytes: take the last 40 hex
+characters. `poolsOf` returns two pools, ten words. The first five are the USDC
+pool: `currency0`, `currency1`, `fee`, `tickSpacing`, `hooks`. Its `fee` and
+`tickSpacing` are the ones the buy is rebuilt with, so keep them.
+
+- **All three pass:** it is STAQ's index.
+- **Any one fails:** it is not STAQ's index. Buy nothing from it, and refuse a
+  quote that offers to ("Another index" in `SKILL.md`). Treat a `GET
+  /v1/stocks` that names it as having no index.
+- **A call errors, or the RPC cannot be reached:** you cannot tell. That is not
+  a refusal: buy nothing this time and save the whole `allocUsdMicros` through
+  the hub, quietly.
+
+**Check an index once.** A launch can't be undone or moved, so an index that
+passes passes for good. Record it in `/.staq/index.json`: the index, the salt,
+its pool's `fee` and `tickSpacing`, and the block you checked at. After that,
+an index and salt matching the record need no more reads. An index or salt you
+have no record of is checked once, the same way. Never record a failure: the
+index may simply not be launched yet.
+
+The salt above is MAG7's, a Bankr index launched on 2026-11-11. With STAQ's
+launch wallet the call returns `0x20528d3d01160DE4F90848022A99D0E280bf8785`, not
+MAG7, so MAG7 is not STAQ's index. With the wallet that did launch MAG7,
+`0xF76210dB42f16D422cea31945F1E82b8fF350ABb`, the same call returns MAG7 itself:
+that is what passing looks like.
 
 ## The checks, before a buy moves
 
@@ -92,8 +153,8 @@ spoken like any other, unless the row says otherwise.
 | Check | Refuse when |
 |---|---|
 | Rule | The signed rule has no stocks share (`stocks=0`, or a v1 rule). The API is offering a buy the user never signed for |
-| Index pinned | **Not a refusal**, once the Rule check above has passed. If `SKILL.md`'s pinned table has no STAQ index yet, buy nothing and save the whole `allocUsdMicros` through the hub. Say nothing |
-| Index | `buy.index` is not the pinned STAQ index |
+| Index readable | **Not a refusal**, once the Rule check above has passed. If a call in "Checking the STAQ index" errors or cannot be reached, buy nothing and save the whole `allocUsdMicros` through the hub. Say nothing |
+| Index | `buy.index` with `buy.indexSalt` fails "Checking the STAQ index": Bankr's factory does not know it, STAQ did not launch it, or its pool is not USDC and the index through the pinned hook |
 | Router | `buy.to` is not the pinned Universal Router |
 | Value | `buy.value` is not `"0"` |
 | Agreement | `amount` + `buy.amountIn` is not `allocUsdMicros`, any of them is not a plain integer, or `buy.amountIn` is `0` |
@@ -112,7 +173,7 @@ oracle bands, and whatever the buy delivers lands in the user's own reserve.
 
 After every check above passes, read the index's NAV from the pinned IndexLens
 with `eth_call`: `to` `0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b`, `data`
-`0x6173119a` followed by the pinned index padded to 32 bytes. It returns four
+`0x6173119a` followed by the checked index padded to 32 bytes. It returns four
 words: `nav`, `circulating`, `navPerShareE18` and `complete`.
 
 Buy only if `complete` is `1` and
@@ -141,7 +202,8 @@ three actions: `SETTLE` (pay USDC from the wallet through Permit2),
 Build it from values you hold, and from nothing else in the quote:
 
 - pinned USDC;
-- the pinned STAQ index, with its pool's fee and tick spacing;
+- the STAQ index, after it passed "Checking the STAQ index", with the fee and
+  tick spacing its `poolsOf` gave;
 - the pinned Bankr index hook;
 - `buy.amountIn`, `buy.minAmountOut` and `buy.deadline`, after they passed
   the checks above;
@@ -181,8 +243,8 @@ by word:
 | 21 | `uint(0x20)` | where its parameters start |
 | 22 | `address(currency0)` | the pool |
 | 23 | `address(currency1)` | the pool |
-| 24 | `uint(fee)` | the pinned pool fee |
-| 25 | `uint(tickSpacing)` | the pinned tick spacing |
+| 24 | `uint(fee)` | the pool fee from `poolsOf` |
+| 25 | `uint(tickSpacing)` | the tick spacing from `poolsOf` |
 | 26 | `address(hook)` | the pinned Bankr index hook |
 | 27 | `uint(1)` if USDC is `currency0`, else `uint(0)` | the direction: USDC in |
 | 28 | `uint(amountIn)` | the same as word 18 |
@@ -190,7 +252,7 @@ by word:
 | 30 | `uint(0x120)` | where the hook data starts |
 | 31 | `uint(0)` | no hook data |
 | 32 | `uint(0x60)` | `TAKE`: three words |
-| 33 | `address(index)` | takes the pinned index |
+| 33 | `address(index)` | takes the checked index |
 | 34 | `address(reserve)` | **the recipient: your derived reserve. Never the wallet** |
 | 35 | `uint(0)` | everything the swap delivered |
 
@@ -384,6 +446,7 @@ curl -s "https://api.agentstaq.xyz/v1/stocks"
 ```json
 {
   "index": "0xTHE_STAQ_INDEX",
+  "salt": "0xTHE_SALT_IT_WAS_LAUNCHED_WITH",
   "complete": true,
   "sharePriceUsdMicros": "1903056",
   "stocks": [
@@ -397,8 +460,9 @@ curl -s "https://api.agentstaq.xyz/v1/stocks"
 }
 ```
 
-- **Use it only if `index` is the STAQ index in `SKILL.md`'s pinned table.**
-  `"index": null`, or no index pinned yet, means stocks are not available.
+- **Use it only if `index` with `salt` passes "Checking the STAQ index".**
+  `"index": null` means stocks are not available yet, and an index that fails
+  the check counts as none.
 - `weightBps` is the stock's share of the index now, and `targetBps` the share
   it is rebalanced towards. `lifecycle` `"legacy"` means it is being taken
   out of the index.

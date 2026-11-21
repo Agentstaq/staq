@@ -29,8 +29,8 @@ function reasonOf(result: unknown): string | undefined {
   return isRefusal(result) ? result.reason : undefined;
 }
 
-function check(overrides: Partial<UntrustedInstruction> = {}, shares = SHARES, pinnedIndex: string | null = MAG7) {
-  return checkRedeemInstruction({ instruction: instruction(overrides), pinnedIndex: pinnedIndex ?? undefined, wallet: WALLET, shares });
+function check(overrides: Partial<UntrustedInstruction> = {}, shares = SHARES, staqIndex: string | null = MAG7) {
+  return checkRedeemInstruction({ instruction: instruction(overrides), staqIndex: staqIndex ?? undefined, wallet: WALLET, shares });
 }
 
 test("the redeem the skill rebuilds is the call viem builds: eight words, every list empty", () => {
@@ -60,7 +60,7 @@ test("a redeem of other shares than the ones claimed is refused", () => {
   assert.equal(reasonOf(check({}, 0n)), "amount_malformed");
 });
 
-test("a redeem addressed to anything but the pinned index, or carrying value, is refused", () => {
+test("a redeem addressed to anything but the checked STAQ index, or carrying value, is refused", () => {
   assert.equal(reasonOf(check({ to: ATTACKER })), "index_mismatch");
   assert.equal(reasonOf(check({ value: "1" })), "value_not_zero");
   assert.equal(reasonOf(check({}, SHARES, null)), "index_mismatch");

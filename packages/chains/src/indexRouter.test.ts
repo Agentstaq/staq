@@ -1,7 +1,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { decodeAbiParameters, decodeFunctionData, parseAbi, parseAbiParameters, type Address, type Hex } from "viem";
-import type { Skip } from "@staq/core";
+import {
+  decodeAbiParameters,
+  decodeFunctionData,
+  encodeFunctionData,
+  parseAbi,
+  parseAbiParameters,
+  type Address,
+  type Hex,
+} from "viem";
+import { encodeIndexBuyCall, encodePermit2Approve, type Skip } from "@staq/core";
 import { BANKR_INDEX, TOKENS, UNISWAP_V4 } from "./addresses.ts";
 import {
   allowanceCovers,
@@ -218,4 +226,35 @@ test("a buy is covered only when both allowances reach it and Permit2's has not 
 test("unreadable allowances are a skip, not a zero", async () => {
   const result = (await readBuyAllowance(chain(() => { throw new Error("rpc down"); }).client, WALLET)) as Skip;
   assert.equal(result.reason, "unpriceable");
+});
+
+test("the buy the skill rebuilds by hand is the call the API sends, in both currency orders", () => {
+  const usdcFirstIndex: Address = "0xfffffffffffffffffffffffffffffffffffffff0";
+  const pools: IndexBuyPool[] = [
+    MAG7_POOL,
+    { index: usdcFirstIndex, key: stablePool(USDC, usdcFirstIndex), zeroForOne: true },
+  ];
+  for (const pool of pools) {
+    for (const amountIn of [1n, 2_760_000n, 1_000_000_000n]) {
+      const order = { amountIn, minAmountOut: amountIn * 10n ** 11n, recipient: RESERVE, deadline: 1_795_000_900n };
+      const byHand = encodeIndexBuyCall({
+        usdc: USDC,
+        pool: { index: pool.index, fee: pool.key.fee, tickSpacing: pool.key.tickSpacing, hooks: pool.key.hooks },
+        ...order,
+      });
+      assert.equal(byHand, encodeIndexBuy({ pool, ...order }).data.toLowerCase(), `${pool.index} ${amountIn}`);
+    }
+  }
+});
+
+test("the Permit2 approval the skill builds by hand is the call viem builds", () => {
+  const permit2Approve = parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
+  for (const [amount, expiration] of [[10_000_000n, 1_826_536_000], [(1n << 160n) - 1n, 2 ** 48 - 1]] as const) {
+    const viaViem = encodeFunctionData({
+      abi: permit2Approve,
+      functionName: "approve",
+      args: [USDC, UNISWAP_V4.universalRouter, amount, expiration],
+    });
+    assert.equal(encodePermit2Approve(USDC, UNISWAP_V4.universalRouter, amount, BigInt(expiration)), viaViem.toLowerCase());
+  }
 });

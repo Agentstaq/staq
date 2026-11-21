@@ -44,6 +44,14 @@ Anything else is refused with `409`:
 | `save_missing` | A buy without the allocate of the rest, or nothing to check |
 | `unexpected_save` | An allocate reported for a save the quote made all buy |
 
+**A buy that reverted is no buy.**
+- Its receipt is set aside before any check. A save reported with a reverted
+  buy and the whole S allocated confirms as a fallback, with `indexBought` 0.
+- A reverted transaction can never change, so setting it aside is safe.
+- A buy with no receipt is still refused (`receipt_unavailable`): it might
+  yet be mined.
+- `buy_tx` is recorded only for a buy that counted.
+
 **A buy matches its quote when its receipt:**
 - succeeded, and was mined no earlier than the trade;
 - has a USDC `Transfer` from the wallet of exactly `amountIn`;
@@ -87,11 +95,14 @@ uses.
   - another amount, reserve, index or wallet is not;
   - a reverted buy, one under the minimum, or one before the trade is not;
   - every row of both tables above;
+  - a reverted buy set aside, with or without a quoted buy;
   - a smart account's batched transaction.
 - **`confirm.route.test.ts` pins the endpoint:**
   - a buy plus the rest;
   - a fallback;
   - a buy the quote never offered;
+  - a reverted buy reported with the whole save, confirmed with nothing
+    bought and no `buy_tx`;
   - the unchanged plain save;
   - an empty report refused.
 - **`db/stocks.test.ts` pins,** with `STAQ_TEST_DATABASE_URL`:

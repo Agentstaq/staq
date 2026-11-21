@@ -1,5 +1,16 @@
 import { getAddress, type Address, type Hex } from "viem";
-import { isSkip, splitOf, splitSave, type Rule, type Skip, type TokenBaseUnits } from "@staq/core";
+import {
+  BPS_DENOMINATOR,
+  isSkip,
+  MAX_INDEX_BUY_NAV_DISCOUNT_BPS,
+  meetsIndexNavFloor,
+  splitOf,
+  splitSave,
+  type IndexNav,
+  type Rule,
+  type Skip,
+  type TokenBaseUnits,
+} from "@staq/core";
 import {
   allowanceCovers,
   encodeIndexBuy,
@@ -57,7 +68,10 @@ export interface IndexChain {
   indexBuyPool(index: Address): Promise<IndexBuyPool | Skip>;
   quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip>;
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
+  indexNav(index: Address): Promise<IndexNav | Skip>;
 }
+
+const NAV_FLOOR_PERCENT = (BPS_DENOMINATOR - MAX_INDEX_BUY_NAV_DISCOUNT_BPS) / 100n;
 
 export interface IndexBuying {
   readonly index: Address;
@@ -113,6 +127,15 @@ export async function planSave(input: SavePlanInput, buying?: IndexBuying): Prom
   if (isSkip(quoted)) return allToUsdc(because("buy_refused", quoted.detail));
 
   const minAmountOut = minimumIndexOut(quoted.amountOut);
+  const nav = await buying.chain.indexNav(buying.index);
+  if (isSkip(nav)) return allToUsdc(because("index_unavailable", nav.detail));
+  if (!nav.complete) return allToUsdc(because("index_unavailable", "the index's NAV is incomplete"));
+  if (!meetsIndexNavFloor(plan.buy, minAmountOut, nav.navPerShareE18)) {
+    return allToUsdc(
+      because("buy_refused", `the quoted minimum is worth less than ${NAV_FLOOR_PERCENT}% of the spend at the index's own NAV`)
+    );
+  }
+
   const deadline = input.nowSeconds + INDEX_BUY_DEADLINE_SECONDS;
   const call = encodeIndexBuy({ pool, amountIn: plan.buy, minAmountOut, recipient: input.reserve, deadline });
 
@@ -192,5 +215,26 @@ export function readStocksPlan(stored: StoredStocksPlan): StocksPlan {
             ...(notBuying.minimumBuy === undefined ? {} : { minimumBuy: BigInt(notBuying.minimumBuy) }),
           },
         }),
+  };
+}
+
+export interface SavingsBuckets {
+  readonly savingsUsdMicros: bigint;
+  readonly waitingUsdMicros: bigint;
+  readonly stocksUsdMicros?: bigint;
+}
+
+export interface SavingsHeld {
+  readonly usdcHeld: bigint;
+  readonly waitingForStocks: bigint;
+  readonly stocksValueUsdMicros?: bigint;
+}
+
+export function savingsBuckets(held: SavingsHeld): SavingsBuckets {
+  const waiting = held.waitingForStocks < held.usdcHeld ? held.waitingForStocks : held.usdcHeld;
+  return {
+    savingsUsdMicros: held.usdcHeld - waiting,
+    waitingUsdMicros: waiting,
+    ...(held.stocksValueUsdMicros === undefined ? {} : { stocksUsdMicros: held.stocksValueUsdMicros }),
   };
 }

@@ -54,6 +54,10 @@ function indexChain(overrides: Partial<IndexChain> = {}) {
       asked.push(`quote ${amountIn}`);
       return { amountOut: amountIn * 500_000_000_000n, gasLimit: 7_517_256n };
     },
+    async indexNav(index) {
+      asked.push(`nav ${index}`);
+      return { navPerShareE18: 2_000_000_000_000_000_000n, complete: true };
+    },
     ...overrides,
   };
   return { chain, asked };
@@ -94,7 +98,7 @@ test("a save big enough buys its stocks share into the reserve and allocates the
   assert.equal(buy.deadline, NOW + INDEX_BUY_DEADLINE_SECONDS);
   assert.equal(buy.to, UNISWAP_V4.universalRouter);
   assert.equal(buy.value, 0n);
-  assert.deepEqual(asked, [`minimum ${INDEX}`, `allowance ${WALLET}`, `pool ${INDEX}`, `quote ${usd(5)}`]);
+  assert.deepEqual(asked, [`minimum ${INDEX}`, `allowance ${WALLET}`, `pool ${INDEX}`, `quote ${usd(5)}`, `nav ${INDEX}`]);
 
   const [, inputs] = decodeFunctionData({
     abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline) payable"]),
@@ -199,5 +203,28 @@ test("a stored plan reads back exactly, with or without a buy", async () => {
   for (const plan of [bought, waiting, refused]) {
     const stored = JSON.parse(JSON.stringify(storeStocksPlan(plan)));
     assert.deepEqual(readStocksPlan(stored), plan);
+  }
+});
+
+test("a buy quoted below the index's own NAV floor is not offered, and its share waits", async () => {
+  const { chain } = indexChain({ indexNav: async () => ({ navPerShareE18: 1_500_000_000_000_000_000n, complete: true }) });
+  const plan = await planSave(input(), { index: INDEX, chain });
+  assert.equal(plan.stocks?.buy, undefined);
+  assert.deepEqual(plan.stocks?.notBuying, {
+    reason: "buy_refused",
+    detail: "the quoted minimum is worth less than 95% of the spend at the index's own NAV",
+  });
+  assert.equal(plan.allocate, usd(10));
+});
+
+test("an index whose NAV cannot be read, or is incomplete, is unavailable, and nothing is bought", async () => {
+  for (const indexNav of [
+    async (): Promise<Skip> => skip("unpriceable", "rpc down"),
+    async () => ({ navPerShareE18: 2_000_000_000_000_000_000n, complete: false }),
+  ]) {
+    const plan = await planSave(input(), { index: INDEX, chain: indexChain({ indexNav }).chain });
+    assert.equal(plan.stocks?.buy, undefined);
+    assert.equal(plan.stocks?.notBuying?.reason, "index_unavailable");
+    assert.equal(plan.allocate, usd(10));
   }
 });

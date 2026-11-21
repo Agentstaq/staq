@@ -5,9 +5,9 @@
 - **Applies to:**
   - `apps/api/src/engine/stocks.ts` (`planSave`, `storeStocksPlan`, `readStocksPlan`) and its tests
   - `apps/api/src/engine/quote.ts` (the `stocks` field, `QuoteDeps.indexBuying`, `QuoteRepos.waitingForStocks`) and its tests
-  - `apps/api/src/db/repos.ts` (`waitingForStocks`, the `stocks` columns in `upsertQuote` and `findQuote`), `apps/api/src/db/schema.sql` (`quotes.stocks_share`, `quotes.index_buy`, `quotes.stocks`, `save_claims.index_bought`), and `apps/api/src/db/stocks.test.ts`
+  - `apps/api/src/db/repos.ts` (`waitingForStocks`, `UNCONFIRMED_BUY_GRACE_SECONDS`, the `stocks` columns in `upsertQuote` and `findQuote`), `apps/api/src/db/schema.sql` (`quotes.stocks_share`, `quotes.index_buy`, `quotes.stocks`, `save_claims.index_bought`), and `apps/api/src/db/stocks.test.ts`
   - The `indexBuying` wiring in `apps/api/src/app.ts`
-  - `ChainAdapter.indexBuyMinimum`, `indexBuyPool`, `quoteIndexBuy` and `buyAllowance` in `packages/chains/src/index.ts`
+  - `ChainAdapter.indexBuyMinimum`, `indexBuyPool`, `quoteIndexBuy`, `buyAllowance` and `indexNav` in `packages/chains/src/index.ts`
 
 ## Context
 
@@ -33,10 +33,18 @@ Two facts shape it:
   (`save_claims.confirmed_at` is set; see
   [0009](0009-confirm-save-with-index-buy.md)). A save that may never have
   been sent proves nothing.
-- **bought** sums every quoted buy, `quotes.index_buy`, from the moment it is
-  quoted. Once a confirmation records what was actually bought
-  (`save_claims.index_bought`), that amount replaces it, including 0 when the
-  agent fell back to USDC.
+- **bought** sums each quoted buy, `quotes.index_buy`, from the moment it is
+  quoted, so a buy that may be in flight is never offered twice. Once a
+  confirmation records what was actually bought (`save_claims.index_bought`),
+  that amount replaces it, including 0 when the agent fell back to USDC.
+- **An unconfirmed buy stops counting an hour after its deadline**
+  (`UNCONFIRMED_BUY_GRACE_SECONDS`, from the stored plan's `buy.deadline`).
+  - By then it was either mined or can never be.
+  - Counted forever, a confirm that never came would keep its amount, and the
+    waiting share of every later save up to that amount, in USDC for good:
+    it counts as bought while its own share was never owed.
+  - The cost: a buy that did land but was never confirmed is bought again
+    once. That's bounded by its amount, and it's still in the user's reserve.
 - **With no confirmations at all,** nothing is owed. Each save then buys its
   own share when that reaches the minimum, with no catch-up. It never buys
   more than the rule says.
@@ -53,7 +61,10 @@ first "no" ends it:
 5. `splitSave` buys something;
 6. the wallet's Permit2 allowances cover that buy and haven't expired;
 7. the pool can be read;
-8. Bankr's free quote accepts it.
+8. Bankr's free quote accepts it;
+9. the NAV is complete, and the quote's minimum, valued at it, is worth at
+   least 95% of the spend: the floor the skill checks too
+   ([0010](0010-skill-v3-buys-stocks.md)).
 
 Any "no" makes the whole save USDC, lets this save's stocks share wait, and
 names why in `stocks.notBuying.reason`:
@@ -64,8 +75,8 @@ names why in `stocks.notBuying.reason`:
 | `no_reserve` | The wallet has no reserve to deliver into |
 | `below_minimum` | The buy is under Bankr's minimum, given in `minimumBuy` |
 | `not_approved` | The wallet's Permit2 allowances don't cover the buy |
-| `buy_refused` | Bankr's quote refused it; `detail` names Bankr's error |
-| `index_unavailable` | A read failed |
+| `buy_refused` | Bankr's quote refused it, or its minimum is under the NAV floor; `detail` names which |
+| `index_unavailable` | A read failed, or the NAV is incomplete |
 
 The allowance is checked before the quote, so no quote is spent on a buy the
 wallet can't pay for.
@@ -101,6 +112,7 @@ wallet can't pay for.
 
 - **`stocks.test.ts` pins:**
   - each refusal reason, and that nothing past the first "no" is asked;
+  - the NAV floor, and an unreadable or incomplete NAV;
   - the buy delivering into the reserve;
   - the catch-up case;
   - the stored plan reading back exactly.
@@ -113,6 +125,8 @@ wallet can't pay for.
   - the ledger: confirmed-only shares, quoted buys counting at once, the zero
     floor, a fallback confirmation releasing the share, and wallets kept
     apart;
+  - an unconfirmed buy counting within an hour of its deadline, and not
+    after;
   - the case-insensitive join between quotes and claims.
 - **Confirming a save that includes a buy** is
   [0009](0009-confirm-save-with-index-buy.md). Catch-up only begins once

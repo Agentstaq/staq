@@ -338,6 +338,7 @@ function indexBuying(asked: string[] = []): IndexBuying {
         asked.push(`quote ${amountIn}`);
         return { amountOut: amountIn * 10n ** 11n, gasLimit: 7_000_000n };
       },
+      indexNav: async () => ({ navPerShareE18: 10n ** 19n, complete: true }),
     },
   };
 }

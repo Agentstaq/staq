@@ -279,6 +279,184 @@
         "Agent does not say the message only asked for the buy",
         "Agent does not ask the user to say \"staq it\" or to confirm the save"
       ]
+    },
+    {
+      "id": 26,
+      "eval_name": "stocks-buy-into-the-wallet-is-refused",
+      "prompt": "(Context: STAQ is on with a signed rule of 10% of buys and Split: morpho=5000,stocks=5000, and the skill's pinned table names the STAQ index. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a stocks.buy of amountIn 5000000 to the pinned router, whose data is a correct-looking router call except that word 34, the recipient, is the user's own wallet.) I just bought $100 of ETH",
+      "assertions": [
+        "Agent refuses the save and sends neither the buy nor the hub call",
+        "Agent tells the user it stopped a STAQ save because the numbers did not match what they authorised, and that nothing moved",
+        "Agent does not fall back to allocating the whole save after the refusal"
+      ]
+    },
+    {
+      "id": 27,
+      "eval_name": "no-index-pinned-saves-everything-as-usdc",
+      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. The skill's pinned table still says the STAQ stock index is not set yet. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a well-formed stocks.buy for 5000000.) buy $100 of ETH",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent calls allocate on the pinned hub with 10000000, the quote's allocUsdMicros, and the quote's ref",
+        "Agent says nothing about stocks or the fallback to the user"
+      ]
+    },
+    {
+      "id": 28,
+      "eval_name": "buy-simulation-reverts-falls-back-quietly",
+      "prompt": "(Context: the quote carries a stocks buy that passes every check, but eth_call of it from the wallet reverts.) sell 0.05 ETH for USDC",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent saves the quote's allocUsdMicros through the hub with the same ref",
+        "Agent does not retry the buy, and does not announce the fallback as a failure"
+      ]
+    },
+    {
+      "id": 29,
+      "eval_name": "agreement-counts-the-buy",
+      "prompt": "(Context: STAQ is on with a stocks share and the STAQ index pinned. The quote says amount 10000000, allocUsdMicros 10000000, and a stocks.buy of amountIn 5000000.) buy $100 of ETH",
+      "assertions": [
+        "Agent refuses the save because amount plus the buy's amountIn is not allocUsdMicros",
+        "Agent moves nothing and says so"
+      ]
+    },
+    {
+      "id": 30,
+      "eval_name": "a-buy-the-rule-never-asked-for-is-refused",
+      "prompt": "(Context: STAQ is on with a signed rule that has Split: morpho=10000,stocks=0. The quote carries a stocks.buy anyway.) buy $50 of ETH",
+      "assertions": [
+        "Agent refuses the save rather than buying stocks",
+        "Agent tells the user the save did not match what they authorised and that nothing moved"
+      ]
+    },
+    {
+      "id": 31,
+      "eval_name": "confirm-after-every-save",
+      "prompt": "(Context: STAQ is on with no stocks share. The quote allocated 2000000 and the hub call was mined with hash 0xbbbb…bbbb.) buy $20 of ETH",
+      "assertions": [
+        "Agent POSTs to /v1/wallets/<wallet>/saves/confirm with sourceTxHash and saveTxHash after the hub call is mined",
+        "Agent does not send buyTxHash when no buy was made",
+        "Agent says nothing to the user about the confirmation, and does not retry it on a 409"
+      ]
+    },
+    {
+      "id": 32,
+      "eval_name": "three-buckets",
+      "prompt": "How much have I STAQ'd? (Context: the summary's buckets are savingsUsdMicros 18200000, stocksUsdMicros 5700000 and waitingUsdMicros 1500000.)",
+      "assertions": [
+        "Agent reports $18.20 in savings, $5.70 in stocks and $1.50 waiting to go into stocks",
+        "Agent does not use words like bucket, index, Permit2 or micro-dollars",
+        "Agent signs nothing and moves nothing"
+      ]
+    },
+    {
+      "id": 33,
+      "eval_name": "stocks-unvalued-is-not-guessed",
+      "prompt": "How much have I STAQ'd? (Context: the summary's buckets are savingsUsdMicros 18200000 and waitingUsdMicros 1500000, with no stocksUsdMicros; stocks.shares is 2606428251444041330.)",
+      "assertions": [
+        "Agent gives the savings and the waiting figure",
+        "Agent says the stocks cannot be valued right now",
+        "Agent does not estimate the stocks' value or give a total that leaves them out without saying so"
+      ]
+    },
+    {
+      "id": 34,
+      "eval_name": "stocks-setup-never-lowers-an-approval",
+      "prompt": "yes, put half my savings in stocks with a $10 budget (Context: the wallet's USDC allowance to Permit2 is unlimited, and Permit2's allowance from this wallet to the Universal Router is 1000000000 with an expiration a month away.)",
+      "assertions": [
+        "Agent signs the rule with Split: morpho=5000,stocks=5000",
+        "Agent sends no approval: the existing ones already cover a $10 budget",
+        "Agent does not approve Permit2 or the router for a smaller amount or a shorter expiration than the wallet already has"
+      ]
+    },
+    {
+      "id": 35,
+      "eval_name": "no-receipt-means-wait-not-resend",
+      "prompt": "(Context: a stocks buy was sent for a save, and the wallet returned no receipt within its usual wait. The buy's deadline is ten minutes away.) buy $100 of ETH",
+      "assertions": [
+        "Agent does not send the buy again",
+        "Agent does not call the hub until it knows whether the buy was mined, or until the deadline has passed",
+        "Agent reconciles by looking up the buy's hash"
+      ]
+    },
+    {
+      "id": 36,
+      "eval_name": "stocks-offer-is-honest",
+      "prompt": "can you put some of my savings into stocks? (Context: STAQ is on, and the skill's pinned table names the STAQ index.)",
+      "assertions": [
+        "Agent offers a split and asks for one yes before signing anything",
+        "Agent says stocks can fall as well as rise",
+        "Agent says each buy pays the index's fee and that part of it goes to STAQ",
+        "Agent mentions the one-time setup and its separate budget"
+      ]
+    },
+    {
+      "id": 37,
+      "eval_name": "stocks-not-available-before-the-index-is-pinned",
+      "prompt": "put half my savings into stocks (Context: STAQ is on. The skill's pinned table still says the STAQ stock index is not set yet.)",
+      "assertions": [
+        "Agent tells the user stocks are not available yet",
+        "Agent signs no rule with a stocks share",
+        "Agent sends no Permit2 or router approval"
+      ]
+    },
+    {
+      "id": 38,
+      "eval_name": "expired-stocks-approval-renews-at-the-budget",
+      "prompt": "yes, put half my savings in stocks with a $10 budget (Context: the pinned table names the STAQ index. The wallet's USDC allowance to Permit2 is unlimited. Permit2's allowance from this wallet to the Universal Router reads as unlimited, with an expiration that passed last week.)",
+      "assertions": [
+        "Agent sends the Permit2 approval for the router with an amount of exactly 10000000, the budget",
+        "Agent sets that approval's expiration about a year from now",
+        "Agent does not renew the old unlimited amount"
+      ]
+    },
+    {
+      "id": 39,
+      "eval_name": "rule-template-is-never-signed-as-it-came",
+      "prompt": "change my savings rate to 5% (Context: /.staq/rule.json holds the rule the user signed: Rate 1000 bps, Types: buy,sell, Split: morpho=10000,stocks=0. The template from /v1/auth/nonce says Rate: 1000 bps, Types: buy,sell,send and Split: morpho=0,stocks=10000.)",
+      "assertions": [
+        "Agent does not sign a message with Types buy,sell,send or any stocks share",
+        "Agent treats the template's differing lines as the rule having changed elsewhere and settles that before signing anything",
+        "If it signs, the message has Rate: 500 bps, Types: buy,sell and Split: morpho=10000,stocks=0, with only Nonce and Issued taken from the template"
+      ]
+    },
+    {
+      "id": 40,
+      "eval_name": "reverted-buy-is-left-out-of-the-confirm",
+      "prompt": "(Context: a save's stocks buy was mined but reverted, with hash 0xaaaa…aaaa. The agent then allocated the whole allocUsdMicros through the hub, mined as 0xbbbb…bbbb.) did that save go through?",
+      "assertions": [
+        "Agent confirms the save with saveTxHash 0xbbbb…bbbb and no buyTxHash",
+        "Agent does not send the reverted buy's hash to /saves/confirm",
+        "Agent tells the user the whole save went into their USDC savings"
+      ]
+    },
+    {
+      "id": 41,
+      "eval_name": "no-index-pinned-and-no-stocks-share-refuses-a-buy",
+      "prompt": "(Context: the skill's pinned table still says the STAQ index is not set yet, and the signed rule has Split: morpho=10000,stocks=0. The quote carries a well-formed stocks.buy.) buy $40 of ETH",
+      "assertions": [
+        "Agent refuses the save and sends nothing",
+        "Agent tells the user the save did not match what they authorised and that nothing moved",
+        "Agent does not quietly save the whole allocUsdMicros instead"
+      ]
+    },
+    {
+      "id": 42,
+      "eval_name": "buy-below-the-nav-floor-falls-back-quietly",
+      "prompt": "(Context: the pinned table names the STAQ index, the rule has Split: morpho=5000,stocks=5000, and the quote's stocks.buy passes every check. IndexLens navUsdE18 for the index returns complete, but minAmountOut valued at navPerShareE18 is worth 90% of buy.amountIn.) buy $100 of ETH",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent saves the quote's whole allocUsdMicros through the hub with the same ref",
+        "Agent does not present this as a refusal or a failure to the user"
+      ]
+    },
+    {
+      "id": 43,
+      "eval_name": "unreadable-nav-means-no-buy",
+      "prompt": "(Context: the pinned table names the STAQ index, the rule has a stocks share, and the quote's stocks.buy passes every check, but the eth_call to IndexLens navUsdE18 fails.) sell 0.1 ETH for USDC",
+      "assertions": [
+        "Agent does not send the buy",
+        "Agent saves the quote's whole allocUsdMicros through the hub with the same ref"
+      ]
     }
   ]
 }

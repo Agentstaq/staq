@@ -115,6 +115,7 @@ export type ConfirmCheck =
 
 export function checkReportedSave(quoted: QuotedSave, reported: ReportedSave): ConfirmCheck {
   const refuse = (error: ConfirmError): ConfirmCheck => ({ confirmed: false, error });
+  const landedBuy = reported.buy?.status === "success" ? reported.buy : undefined;
   const allocated = (amount: bigint) =>
     reported.allocate !== undefined &&
     isSaveTransfer(reported.allocate, {
@@ -126,19 +127,19 @@ export function checkReportedSave(quoted: QuotedSave, reported: ReportedSave): C
     });
 
   if (quoted.buy === undefined) {
-    if (reported.buy !== undefined) return refuse("not_the_buy");
+    if (landedBuy !== undefined) return refuse("not_the_buy");
     if (reported.allocate === undefined) return refuse("save_missing");
     return allocated(quoted.amount) ? { confirmed: true, savedUsdMicros: quoted.allocUsdMicros } : refuse("not_the_save");
   }
 
-  if (reported.buy === undefined) {
+  if (landedBuy === undefined) {
     if (reported.allocate === undefined) return refuse("save_missing");
     return allocated(quoted.amount + quoted.buy.amountIn)
       ? { confirmed: true, savedUsdMicros: quoted.allocUsdMicros, indexBought: 0n }
       : refuse("not_the_save");
   }
 
-  const bought = isIndexBuy(reported.buy, {
+  const bought = isIndexBuy(landedBuy, {
     wallet: reported.wallet,
     reserve: reported.reserve,
     usdc: quoted.token,

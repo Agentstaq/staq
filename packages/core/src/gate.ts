@@ -27,7 +27,7 @@
  */
 
 import { applyBasisPoints, type UsdMicros } from "./money.ts";
-import type { Rule, TxType } from "./rules.ts";
+import { splitOf, type Rule, type TxType } from "./rules.ts";
 
 /**
  * Why the gate refused.
@@ -96,6 +96,9 @@ export const REFUSAL_REASONS = [
    * replaces it.
    */
   "simulation_reverted",
+  "index_mismatch",
+  "buy_not_in_rule",
+  "buy_terms_invalid",
 ] as const;
 
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
@@ -147,6 +150,8 @@ export const SELECTORS = {
   investInVault: "0x355ad3af", // investInVault(address,uint256) - never a claim
   reserveOf: "0x9fa77b20", // reserveOf(address), read on the pinned hub
   owner: "0x8da5cb5b", // owner(), read on a deployed reserve
+  execute: "0x3593564c",
+  permit2Approve: "0x87517c45",
 } as const;
 
 /**
@@ -169,17 +174,17 @@ export function normalizeHex(value: string): string {
   return `0x${stripHex(value).toLowerCase()}`;
 }
 
-function word(value: string): string {
+export function word(value: string): string {
   const hex = stripHex(value).toLowerCase();
   if (hex.length > HEX_WORD) throw new Error("value wider than one word");
   return hex.padStart(HEX_WORD, "0");
 }
 
-function addressWord(address: string): string {
+export function addressWord(address: string): string {
   return word(address);
 }
 
-function uintWord(value: bigint): string {
+export function uintWord(value: bigint): string {
   if (value < 0n) throw new Error("negative uint");
   return word(value.toString(16));
 }
@@ -262,6 +267,23 @@ export interface UntrustedQuote {
    * other change elsewhere shows up as a version that is not the one held.
    */
   readonly ruleVersion: string;
+  readonly stocks?: UntrustedStocks;
+}
+
+export interface UntrustedIndexBuy {
+  readonly index: string;
+  readonly amountIn: string;
+  readonly quotedOut: string;
+  readonly minAmountOut: string;
+  readonly to: string;
+  readonly data: string;
+  readonly value: string;
+  readonly gasLimit: string;
+  readonly deadline: string;
+}
+
+export interface UntrustedStocks {
+  readonly buy?: UntrustedIndexBuy;
 }
 
 /**
@@ -316,10 +338,12 @@ export interface AcceptedSave {
   readonly amount: bigint;
   readonly to: string;
   readonly usdMicros: UsdMicros;
+  readonly buyAmountIn: bigint;
+  readonly amountWithoutBuy: bigint;
 }
 
 /** A canonical decimal integer. No float, exponent, sign, hex or leading zero. */
-function parseIntegerString(value: string): bigint | undefined {
+export function parseIntegerString(value: string): bigint | undefined {
   if (!/^(0|[1-9][0-9]*)$/.test(value)) return undefined;
   return BigInt(value);
 }
@@ -467,13 +491,24 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
   if (usd === undefined) {
     return refuse("amount_malformed", "allocUsdMicros is not a decimal integer");
   }
-  if (amount === 0n) return refuse("amount_malformed", "a save of zero is not a save");
+  const offeredBuy = quote.stocks?.buy;
+  if (offeredBuy !== undefined && splitOf(authorized.rule).stocksBps === 0n) {
+    return refuse("buy_not_in_rule", "the signed rule puts nothing into stocks");
+  }
+  const buyAmountIn = offeredBuy === undefined ? 0n : parseIntegerString(offeredBuy.amountIn);
+  if (buyAmountIn === undefined) {
+    return refuse("amount_malformed", "stocks.buy.amountIn is not a decimal integer");
+  }
+  if (offeredBuy !== undefined && buyAmountIn === 0n) {
+    return refuse("amount_malformed", "a buy of zero is not a buy");
+  }
+  if (amount === 0n && buyAmountIn === 0n) return refuse("amount_malformed", "a save of zero is not a save");
 
   // The pinned funding token is a 6-decimal stablecoin and micro-dollars are
   // 6-decimal too, so at par these two fields are the same integer. That makes
   // them corroborate each other: inflating the transfer without inflating the
   // stated dollar amount, or the reverse, no longer passes.
-  if (input.pinnedFundingDecimals === 6 && amount !== usd) {
+  if (input.pinnedFundingDecimals === 6 && amount + buyAmountIn !== usd) {
     return refuse("amount_inconsistent", "token amount and stated dollar value disagree");
   }
 
@@ -517,6 +552,8 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
     amount,
     to: normalizeHex(quote.to),
     usdMicros: usd as UsdMicros,
+    buyAmountIn,
+    amountWithoutBuy: amount + buyAmountIn,
   };
 }
 
@@ -565,6 +602,7 @@ export function buildSaveTransfer(
   accepted: AcceptedSave,
   decimals: number
 ): SaveTransferRequest | Refusal {
+  if (accepted.amount === 0n) return refuse("amount_malformed", "a transfer of zero is not a save");
   const amount = formatTokenAmount(accepted.amount, decimals);
   if (parseTokenAmount(amount, decimals) !== accepted.amount) {
     return refuse("amount_inconsistent", "transfer amount does not round-trip to the checked amount");

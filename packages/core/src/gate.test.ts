@@ -21,6 +21,7 @@ import {
   type ExecutionRecord,
   type TradeEvidence,
   type UntrustedQuote,
+  type UntrustedIndexBuy,
 } from "./gate.ts";
 import type { UsdMicros } from "./money.ts";
 import type { Rule, TxType } from "./rules.ts";
@@ -678,4 +679,34 @@ test("a claim addressed anywhere but the derived reserve is refused", () => {
 test("addresses compare regardless of checksum case", () => {
   const result = save({ quote: quote({ to: RESERVE.toUpperCase().replace("0X", "0x") }) });
   assert.equal(result.kind, "accept");
+});
+
+function offeredBuy(amountIn: string): UntrustedIndexBuy {
+  return {
+    index: "0x4A2F6e708868d503fd6401c24Dd13Bb44136591f",
+    amountIn,
+    quotedOut: "1",
+    minAmountOut: "1",
+    to: "0x6fF5693b99212Da76ad316178A184AB56D299b43",
+    data: "0x3593564c",
+    value: "0",
+    gasLimit: "1",
+    deadline: "1",
+  };
+}
+
+test("counterexample: a buy offered under a rule with no stocks share is refused by the save's own check", () => {
+  const result = save({ quote: quote({ amount: "10000000", stocks: { buy: offeredBuy("10000000") } }) });
+  assert.equal(reasonOf(result), "buy_not_in_rule");
+});
+
+test("counterexample: a save of zero is never sent as a transfer, even when a buy covers the whole save", () => {
+  const halfInStocks: Rule = { ...tenPercent, split: { morphoBps: 5_000n, stocksBps: 5_000n } };
+  const result = save({
+    authorized: authorized(halfInStocks),
+    quote: quote({ amount: "0", stocks: { buy: offeredBuy("20000000") } }),
+  });
+  assert.equal(result.kind, "accept");
+  if (result.kind !== "accept") return;
+  assert.equal(reasonOf(buildSaveTransfer(result, 6)), "amount_malformed");
 });

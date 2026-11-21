@@ -87,6 +87,7 @@ export const FEEDS = {
 export const BANKR_INDEX = {
   hook: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888"),
   priceModule: getAddress("0xb9E0157850D5646A6D317681e3b9f1AA415aE17f"),
+  lens: getAddress("0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b"),
 } as const;
 
 export const UNISWAP_V4 = {

@@ -6,6 +6,7 @@ import {
   skip,
   type AssetSpec,
   type IndexBuyTerms,
+  type IndexNav,
   type Skip,
   type TokenBaseUnits,
   type UsdMicros,
@@ -16,7 +17,7 @@ import { readAllowance, readBalances } from "./balances.ts";
 import { BasePriceOracle, type PriceOracle } from "./pricing.ts";
 import { classify, valuableOutflows, verifySourceTx, type VerifiedTx } from "./verify.ts";
 import { computeRef } from "./ref.ts";
-import { readIndexBuyTerms } from "./bankrIndex.ts";
+import { readIndexBuyTerms, readIndexHolding, readIndexNav, type IndexHolding } from "./bankrIndex.ts";
 import {
   quoteIndexBuy,
   readBuyAllowance,
@@ -64,6 +65,8 @@ export interface ChainAdapter {
   indexBuyPool(index: Address): Promise<IndexBuyPool | Skip>;
   quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip>;
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
+  indexHolding(index: Address, holder: Address): Promise<IndexHolding | Skip>;
+  indexNav(index: Address): Promise<IndexNav | Skip>;
 }
 
 /**
@@ -266,6 +269,14 @@ export class BaseAdapter implements ChainAdapter {
 
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip> {
     return readBuyAllowance(this.client, wallet);
+  }
+
+  indexHolding(index: Address, holder: Address): Promise<IndexHolding | Skip> {
+    return readIndexHolding(this.client, index, holder);
+  }
+
+  indexNav(index: Address): Promise<IndexNav | Skip> {
+    return readIndexNav(this.client, index);
   }
 
   /**

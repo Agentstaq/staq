@@ -6,6 +6,7 @@
   - `skill/staq/SKILL.md`, `skill/staq/references/stocks.md`, `skill/staq/references/quotes.md`, `skill/staq/references/rules.md`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`
   - `packages/core/src/buyGate.ts` (`encodeIndexBuyCall`, `encodePermit2Approve`, `checkIndexBuy`, `meetsIndexNavFloor`, `MAX_INDEX_BUY_NAV_DISCOUNT_BPS`, `planStocksSetup`)
   - `packages/core/src/gate.ts` (`checkSave`, `buildSaveTransfer`, `UntrustedQuote.stocks`, `AcceptedSave`, the three new refusal reasons)
+  - `packages/chains/src/indexNavFloor.measure.ts`, which measures how much room the NAV floor leaves
   - `packages/chains/src/bankrIndex.ts` (`readIndexHolding`, `readIndexNav`), `packages/chains/src/addresses.ts` (`BANKR_INDEX.lens`), `packages/chains/src/index.ts` (`indexHolding`, `indexNav`)
   - `apps/api/src/engine/stocks.ts` (`savingsBuckets`), `apps/api/src/app.ts` (`/v1/wallets/:addr/summary`)
   - `apps/api/src/reserve/service.ts` (`prepareClaim`, `indexAddress`), `apps/api/src/server.ts`
@@ -162,7 +163,14 @@
   - the STAQ index row in `SKILL.md`'s pinned table, with its fee and tick
     spacing, plus the "stocks are not available" paragraph removed;
   - the `catalog.json` demo;
-  - `STAQ_INDEX_ADDRESS` set.
+  - `STAQ_INDEX_ADDRESS` set;
+  - the NAV floor measured on the STAQ index with `indexNavFloor.measure.ts`,
+    over a few days that include the US market's open and close. Set the
+    floor about 1.5 points under the lowest minimum it reports; keep 95% if
+    that stays at 96.5% or more. The number lives in
+    `MAX_INDEX_BUY_NAV_DISCOUNT_BPS` and in the skill's text (95%, `9500`),
+    which change together. Loosening it takes a skill release; tightening it
+    on the API alone is safe at any time.
 
   Either order is safe:
   - a skill naming the index while the API has none just never sees a buy;
@@ -194,6 +202,11 @@
   - `reserve/claimIndex.test.ts`: claiming the index.
 - **The skill's prose is checked by nothing.** `evals.json` cases 26–43 cover
   the v3 behaviour, but CI doesn't run them.
+- **`indexNavFloor.measure.ts` only reads.** It quotes several buy sizes
+  through Bankr's quoter and values each minimum out at the index's NAV. It
+  isn't run in CI. On mainnet at 14:15 UTC on 2026-11-21, MAG7 (fee 0.5%)
+  quoted 99.39% of the spend at NAV for $5 to $500 alike. That puts the
+  minimum at 98.40%, 3.4 points above the floor.
 - **The fee sentence depends on who creates the index.** If the index isn't
   created as STAQ, the creator's part goes elsewhere, and the sentence must
   change.

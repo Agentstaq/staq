@@ -5,6 +5,7 @@ import { skip, type AssetSpec, type Skip, type UsdMicros } from "@staq/core";
 import { computeRef, TOKENS, type VerifiedTx } from "@staq/chains";
 import type { QuoteRow, StoredRule } from "../db/repos.ts";
 import { quote, type QuoteAdapter, type QuoteOracle, type QuoteRepos } from "./quote.ts";
+import type { IndexBuying } from "./stocks.ts";
 
 const WALLET = getAddress("0x2222222222222222222222222222222222222222");
 const TX: Hash = `0x${"ab".repeat(32)}`;
@@ -316,4 +317,111 @@ test("a cached quote is not handed to a different wallet asking about the same t
   // And the original wallet still gets its original answer.
   const again = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, deps(adapter, repos));
   assert.deepEqual(again, first);
+});
+
+const MAG7 = getAddress("0x4A2F6e708868d503fd6401c24Dd13Bb44136591f");
+const RESERVE = getAddress("0x3333333333333333333333333333333333333333");
+const halfStocksRule: StoredRule = { ...percentRule, split: { morphoBps: 5_000n, stocksBps: 5_000n } };
+
+function indexBuying(asked: string[] = []): IndexBuying {
+  return {
+    index: MAG7,
+    chain: {
+      indexBuyMinimum: async () => 2_760_078n,
+      buyAllowance: async () => ({ usdcToPermit2: 10n ** 12n, permit2ToRouter: 10n ** 12n, permit2ExpiresAt: 4_000_000_000 }),
+      indexBuyPool: async (index) => ({
+        index,
+        key: { currency0: index, currency1: USDC, fee: 0, tickSpacing: 1, hooks: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888") },
+        zeroForOne: false,
+      }),
+      quoteIndexBuy: async (_pool, amountIn) => {
+        asked.push(`quote ${amountIn}`);
+        return { amountOut: amountIn * 10n ** 11n, gasLimit: 7_000_000n };
+      },
+    },
+  };
+}
+
+function withWaiting(repos: QuoteRepos, waiting: bigint, reads: string[] = []): QuoteRepos {
+  return {
+    ...repos,
+    async waitingForStocks(wallet) {
+      reads.push(wallet);
+      return waiting;
+    },
+  };
+}
+
+const splitDeps = (adapter: QuoteAdapter, repos: QuoteRepos, buying?: IndexBuying) => ({
+  ...deps(adapter, repos),
+  resolveReserve: async () => RESERVE,
+  now: () => 1_795_000_000n,
+  ...(buying === undefined ? {} : { indexBuying: buying }),
+});
+
+test("a half-stocks rule buys the index with part of the save and allocates the rest", async () => {
+  const { repos } = makeRepos(halfStocksRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    splitDeps(adapter, withWaiting(repos, 3_000_000n), indexBuying())
+  );
+
+  assert.equal(decision.decision, "allocate");
+  if (decision.decision !== "allocate") return;
+  assert.equal(decision.allocUsdMicros, 20_000_000n);
+  assert.equal(decision.amount, 7_000_000n);
+  assert.equal(decision.stocks?.shareOfSave, 10_000_000n);
+  assert.equal(decision.stocks?.waitingBefore, 3_000_000n);
+  assert.equal(decision.stocks?.waitingAfter, 0n);
+  assert.equal(decision.stocks?.buy?.amountIn, 13_000_000n);
+  assert.equal(decision.stocks!.buy!.amountIn + decision.amount, decision.allocUsdMicros);
+});
+
+test("the same trade quoted twice returns the same buy, without asking Bankr again", async () => {
+  const { repos } = makeRepos(halfStocksRule);
+  const asked: string[] = [];
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+  const run = () =>
+    quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, splitDeps(adapter, withWaiting(repos, 0n), indexBuying(asked)));
+
+  const first = await run();
+  const second = await run();
+  assert.deepEqual(second, first);
+  assert.deepEqual(asked, ["quote 10000000"]);
+});
+
+test("with no STAQ index set, a split rule saves everything as USDC and its stocks share waits", async () => {
+  const { repos } = makeRepos(halfStocksRule);
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+
+  const decision = await quote({ wallet: WALLET, txHash: TX, chainId: CHAIN_ID }, splitDeps(adapter, withWaiting(repos, 0n)));
+
+  assert.equal(decision.decision, "allocate");
+  if (decision.decision !== "allocate") return;
+  assert.equal(decision.amount, 20_000_000n);
+  assert.deepEqual(decision.stocks, {
+    shareOfSave: 10_000_000n,
+    waitingBefore: 0n,
+    waitingAfter: 10_000_000n,
+    notBuying: { reason: "no_index" },
+  });
+});
+
+test("an all-Morpho rule quotes exactly as before and never reads what waits", async () => {
+  const { repos } = makeRepos(percentRule);
+  const reads: string[] = [];
+  const adapter = makeAdapter({ balances: async () => new Map([[USDC, 500_000_000n]]) });
+
+  const decision = await quote(
+    { wallet: WALLET, txHash: TX, chainId: CHAIN_ID },
+    splitDeps(adapter, withWaiting(repos, 7_000_000n, reads), indexBuying())
+  );
+
+  assert.equal(decision.decision, "allocate");
+  if (decision.decision !== "allocate") return;
+  assert.equal(decision.amount, 20_000_000n);
+  assert.equal("stocks" in decision, false);
+  assert.deepEqual(reads, []);
 });

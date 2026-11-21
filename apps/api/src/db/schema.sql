@@ -72,6 +72,9 @@ CREATE TABLE IF NOT EXISTS quotes (
 );
 
 CREATE INDEX IF NOT EXISTS quotes_wallet_idx ON quotes (wallet, created_at DESC);
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS stocks_share numeric(78,0);
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS index_buy numeric(78,0);
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS stocks jsonb;
 
 -- One row per save the agent is about to transfer. The primary key is what
 -- makes it atomic: two workers handling the same source transaction both try
@@ -91,6 +94,7 @@ CREATE TABLE IF NOT EXISTS save_claims (
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS save_tx text;
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS saved_usd_micros numeric(78,0);
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS confirmed_at timestamptz;
+ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS index_bought numeric(78,0);
 -- One transfer can confirm one save, never two.
 CREATE UNIQUE INDEX IF NOT EXISTS save_claims_save_tx_idx ON save_claims (save_tx);
 

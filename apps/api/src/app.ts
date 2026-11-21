@@ -299,6 +299,7 @@ export function createApp(deps: AppDeps) {
         maxPerTxUsdMicros: config.maxPerTxUsdMicros,
         resolveReserve: async (address) => (await ensureReserve(address))?.reserveAddress,
         isDeployed: (reserve) => hasCode(adapter.client, reserve),
+        ...(config.indexAddress === undefined ? {} : { indexBuying: { index: config.indexAddress, chain: adapter } }),
       }
     );
 

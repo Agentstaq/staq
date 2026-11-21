@@ -2,6 +2,7 @@ import type { Address, Hash } from "viem";
 import { erc20Abi, getAddress } from "viem";
 import {
   isSkip,
+  minimumIndexBuy,
   skip,
   type AssetSpec,
   type IndexBuyTerms,
@@ -16,6 +17,14 @@ import { BasePriceOracle, type PriceOracle } from "./pricing.ts";
 import { classify, valuableOutflows, verifySourceTx, type VerifiedTx } from "./verify.ts";
 import { computeRef } from "./ref.ts";
 import { readIndexBuyTerms } from "./bankrIndex.ts";
+import {
+  quoteIndexBuy,
+  readBuyAllowance,
+  readIndexBuyPool,
+  type BuyAllowance,
+  type IndexBuyPool,
+  type IndexBuyQuote,
+} from "./indexRouter.ts";
 
 export * from "./addresses.ts";
 export * from "./client.ts";
@@ -51,6 +60,10 @@ export interface ChainAdapter {
   oracleAt(nowSeconds: bigint): PriceOracle & { sources(): string[] };
   ref(txHash: Hash): Hash;
   indexBuyTerms(index: Address): Promise<IndexBuyTerms | Skip>;
+  indexBuyMinimum(index: Address): Promise<TokenBaseUnits | Skip>;
+  indexBuyPool(index: Address): Promise<IndexBuyPool | Skip>;
+  quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip>;
+  buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
 }
 
 /**
@@ -236,6 +249,23 @@ export class BaseAdapter implements ChainAdapter {
 
   indexBuyTerms(index: Address): Promise<IndexBuyTerms | Skip> {
     return readIndexBuyTerms(this.client, index);
+  }
+
+  async indexBuyMinimum(index: Address): Promise<TokenBaseUnits | Skip> {
+    const terms = await readIndexBuyTerms(this.client, index);
+    return isSkip(terms) ? terms : minimumIndexBuy(terms);
+  }
+
+  indexBuyPool(index: Address): Promise<IndexBuyPool | Skip> {
+    return readIndexBuyPool(this.client, index);
+  }
+
+  quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip> {
+    return quoteIndexBuy(this.client, pool, amountIn);
+  }
+
+  buyAllowance(wallet: Address): Promise<BuyAllowance | Skip> {
+    return readBuyAllowance(this.client, wallet);
   }
 
   /**

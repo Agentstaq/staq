@@ -18,6 +18,7 @@ non-obvious decisions behind it live here instead.
 | [0009](0009-confirm-save-with-index-buy.md) | A save that includes an index buy is confirmed by its own transactions, and records what was actually bought | `apps/api/src/engine/confirm.ts`, `apps/api/src/app.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/db/schema.sql` |
 | [0010](0010-skill-v3-buys-stocks.md) | Skill v3 buys the index with the save, rebuilds the router call word by word, and falls back to all USDC | `skill/staq/SKILL.md`, `skill/staq/references/stocks.md`, `packages/core/src/buyGate.ts`, `packages/core/src/gate.ts`, `packages/chains/src/bankrIndex.ts`, `packages/chains/src/addresses.ts` (`BANKR_INDEX`), `apps/api/src/engine/stocks.ts`, `apps/api/src/app.ts`, `apps/api/src/reserve/service.ts`, `apps/api/src/server.ts` |
 | [0011](0011-redeem-index-into-stocks.md) | Turning the index into its stocks is the wallet's own redeem, with every list empty, so the agent can rebuild all of it | `packages/chains/src/indexRedeem.ts`, `packages/chains/src/indexRedeem.fork.ts`, `packages/core/src/redeemGate.ts`, `apps/api/src/engine/convert.ts`, `apps/api/src/app.ts`, `skill/staq/SKILL.md` |
+| [0012](0012-stocks-composition-endpoint.md) | `GET /v1/stocks` says what the STAQ index holds, straight from Bankr's lens, with a price only when every stock is priced | `packages/chains/src/indexComposition.ts`, `packages/chains/src/tokenLabel.ts`, `apps/api/src/app.ts`, `skill/staq/SKILL.md`, `skill/staq/references/stocks.md` |
 
 ## Writing one
 

@@ -1,6 +1,5 @@
 import {
   encodeFunctionData,
-  erc20Abi,
   maxUint256,
   parseAbi,
   parseEventLogs,
@@ -11,8 +10,9 @@ import {
 } from "viem";
 import { skip, type Skip } from "@staq/core";
 import { BANKR_INDEX } from "./addresses.ts";
+import { readTokenLabels } from "./tokenLabel.ts";
 
-export type IndexRedeemClient = Pick<PublicClient, "readContract">;
+export type IndexRedeemClient = Pick<PublicClient, "readContract" | "multicall">;
 
 export const indexVaultRedeemAbi = parseAbi([
   "function redeem(uint256 shares, address to, address[] listed, uint256[] minAmountsOut, address[] forfeit) returns (address[] tokens, uint256[] amounts, bool[] deferred)",
@@ -70,17 +70,6 @@ function revertName(error: unknown): string | undefined {
   return undefined;
 }
 
-async function describeToken(client: IndexRedeemClient, token: Address): Promise<{ symbol?: string; decimals?: number }> {
-  const [symbol, decimals] = await Promise.all([
-    client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }).catch(() => undefined),
-    client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }).catch(() => undefined),
-  ]);
-  return {
-    ...(typeof symbol === "string" ? { symbol } : {}),
-    ...(typeof decimals === "number" ? { decimals } : {}),
-  };
-}
-
 export async function previewIndexRedeem(
   client: IndexRedeemClient,
   index: Address,
@@ -105,9 +94,8 @@ export async function previewIndexRedeem(
     return skip("unpriceable", `the index cannot read its balance of ${unreadable}, so a redeem would fail`);
   }
 
-  return Promise.all(
-    tokens.map(async (token, position) => ({ token, amount: amounts[position]!, ...(await describeToken(client, token)) }))
-  );
+  const labels = await readTokenLabels(client, tokens);
+  return tokens.map((token, position) => ({ token, amount: amounts[position]!, ...labels[position] }));
 }
 
 export function readRedeemOutcome(logs: readonly Log[], index: Address, wallet: Address): RedeemOutcome | undefined {

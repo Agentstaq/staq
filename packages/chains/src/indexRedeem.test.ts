@@ -36,7 +36,17 @@ function previewChain(answer: (read: Read) => unknown) {
     reads.push(read);
     return answer(read);
   };
-  return { client: { readContract } as unknown as IndexRedeemClient, reads };
+  const multicall = async ({ contracts }: { contracts: readonly Read[] }) =>
+    Promise.all(
+      contracts.map(async (read) => {
+        try {
+          return { status: "success", result: await answer(read) };
+        } catch (error) {
+          return { status: "failure", error };
+        }
+      })
+    );
+  return { client: { readContract, multicall } as unknown as IndexRedeemClient, reads };
 }
 
 function revertedAs(errorName: string): never {

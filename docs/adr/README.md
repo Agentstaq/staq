@@ -12,6 +12,8 @@ non-obvious decisions behind it live here instead.
 | [0003](0003-loop-guard-index-buys.md) | The loop guard recognises STAQ's own index buys by the token they deliver | `packages/chains/src/verify.ts`, `packages/chains/src/index.ts`, `apps/api/src/config.ts`, `apps/api/src/server.ts` |
 | [0004](0004-minimum-index-buy.md) | The minimum index buy is computed from Bankr's rule, not set by hand | `packages/core/src/indexBuy.ts`, `packages/chains/src/bankrIndex.ts` |
 | [0005](0005-rule-v2-split.md) | The signed rule carries the stocks split as a v2 line, and v1 stays valid as all Morpho | `packages/core/src/rules.ts`, `apps/api/src/auth/message.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/db/schema.sql` |
+| [0006](0006-save-buys-index-with-its-own-money.md) | A save buys the index with its own money, and a stocks share too small to buy waits for a later save | `packages/core/src/saveSplit.ts` |
+| [0007](0007-index-buy-router-call.md) | An index buy is one Universal Router call that pays from the wallet through Permit2 and delivers into the reserve | `packages/chains/src/indexRouter.ts`, `packages/chains/src/indexBuy.fork.ts`, `packages/chains/src/addresses.ts` (`UNISWAP_V4`) |
 
 ## Writing one
 

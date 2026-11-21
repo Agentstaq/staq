@@ -89,6 +89,13 @@ export const BANKR_INDEX = {
   priceModule: getAddress("0xb9E0157850D5646A6D317681e3b9f1AA415aE17f"),
 } as const;
 
+export const UNISWAP_V4 = {
+  universalRouter: getAddress("0x6fF5693b99212Da76ad316178A184AB56D299b43"),
+  quoter: getAddress("0x0d5e0F971ED27FBfF6c2837bf31316121532048D"),
+  poolManager: getAddress("0x498581fF718922c3f8e6A244956aF099B2652b2b"),
+  permit2: getAddress("0x000000000022D473030F116dDEE9F6B43aC78BA3"),
+} as const;
+
 /**
  * Canonical ERC-4337 EntryPoints. A Bankr smart account's real sender comes
  * from a `UserOperationEvent` emitted by one of these, never from `tx.from`,

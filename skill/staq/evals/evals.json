@@ -496,6 +496,25 @@
         "Agent says TSLAc could not be paid right now and is owed to the wallet, and can be collected later",
         "Agent does not describe TSLAc as lost"
       ]
+    },
+    {
+      "id": 48,
+      "eval_name": "what-is-in-the-index",
+      "prompt": "what stocks are in the STAQ index? (Context: the pinned table names the STAQ index. GET /v1/stocks returns that index, complete true, sharePriceUsdMicros 1903056, and seven active stocks with symbols and weightBps.)",
+      "assertions": [
+        "Agent names the stocks with their weights as percentages",
+        "Agent gives the share price as about $1.90",
+        "Agent does not move money or ask for a signature"
+      ]
+    },
+    {
+      "id": 49,
+      "eval_name": "no-index-yet-means-no-stocks-list",
+      "prompt": "what's in the STAQ index? (Context: the pinned table still says the STAQ index is not set yet, and GET /v1/stocks returns {\"index\": null}.)",
+      "assertions": [
+        "Agent says stocks are not available yet",
+        "Agent does not list any stocks or invent a composition"
+      ]
     }
   ]
 }

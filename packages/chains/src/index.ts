@@ -19,6 +19,7 @@ import { classify, valuableOutflows, verifySourceTx, type VerifiedTx } from "./v
 import { computeRef } from "./ref.ts";
 import { readIndexBuyTerms, readIndexHolding, readIndexNav, type IndexHolding } from "./bankrIndex.ts";
 import { previewIndexRedeem, type RedeemedStock } from "./indexRedeem.ts";
+import { readIndexComposition, type IndexComposition } from "./indexComposition.ts";
 import {
   quoteIndexBuy,
   readBuyAllowance,
@@ -37,6 +38,8 @@ export * from "./ref.ts";
 export * from "./bankrIndex.ts";
 export * from "./indexRouter.ts";
 export * from "./indexRedeem.ts";
+export * from "./indexComposition.ts";
+export * from "./tokenLabel.ts";
 
 /**
  * One chain, one adapter.
@@ -70,6 +73,7 @@ export interface ChainAdapter {
   indexHolding(index: Address, holder: Address): Promise<IndexHolding | Skip>;
   indexNav(index: Address): Promise<IndexNav | Skip>;
   previewIndexRedeem(index: Address, shares: bigint): Promise<RedeemedStock[] | Skip>;
+  indexComposition(index: Address): Promise<IndexComposition | Skip>;
 }
 
 /**
@@ -284,6 +288,10 @@ export class BaseAdapter implements ChainAdapter {
 
   previewIndexRedeem(index: Address, shares: bigint): Promise<RedeemedStock[] | Skip> {
     return previewIndexRedeem(this.client, index, shares);
+  }
+
+  indexComposition(index: Address): Promise<IndexComposition | Skip> {
+    return readIndexComposition(this.client, index);
   }
 
   /**

@@ -550,6 +550,7 @@ ordinary skip; say so when a check actually failed.
 | "Put half my savings in stocks" / "Buy stocks with my savings" | Offer it with its risk and fee, get a yes, sign a rule with the stocks share, then run the stocks setup. See "Buying stocks" |
 | "Stop buying stocks" | A signed rule with `Split: morpho=10000,stocks=0`. Stocks already bought stay in their savings |
 | "How much have I STAQ'd?" | Read-only summary: savings, stocks, and what waits for stocks. No signature, nothing moves. See "How much have I STAQ'd?" |
+| "What stocks are in it?" / "What's in the STAQ index?" | Read-only: `GET /v1/stocks`. Name each stock with its weight, and say the index's share price only when the answer has one. Use it only if its `index` is the one in your pinned table. With `"index": null`, or no index pinned, stocks are not available yet (`references/stocks.md`, "What the index holds") |
 | "Put my savings to work" / "Start earning on it" | A signed `STAQ yield v1` request. STAQ's API only deposits on one; the contract would also let the operator do it, see "Yield" |
 | "Claim my STAQ" | Confirm, then the user's own wallet signs the withdrawal. Stocks are claimed too, as the index token itself (`references/claiming.md`) |
 | "Give me the actual stocks" / "Turn my stocks into real shares" | After the claim, turn the index into the stocks it holds. See "Turning stocks into the stocks themselves" |
@@ -1385,6 +1386,7 @@ and only one of them is honest here.
 | `POST` | `/v1/wallets/:addr/saves/confirm` | Reports the hub call and the buy a save made; STAQ checks both on chain | none |
 | `GET` | `/v1/wallets/:addr/summary` | The three buckets, balances, vault position, history | none |
 | `POST` | `/v1/wallets/:addr/stocks/convert` | The call that turns index shares in the wallet into the stocks they hold, and what each pays out | none |
+| `GET` | `/v1/stocks` | What the STAQ index holds: each stock, its weight and holding, and the share price when the NAV is complete | none |
 | `POST` | `/v1/wallets/:addr/activate` | Returns the steps that deploy a reserve. Once per user, ever | none |
 | `POST` | `/v1/wallets/:addr/yield` | Moves idle savings into the vault | signed `STAQ yield v1` |
 | `POST` | `/v1/wallets/:addr/claim` | Returns withdrawal calldata | signed `STAQ claim v1` |

@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-21
 - **Applies to:**
-  - `packages/chains/src/indexRedeem.ts` (`encodeIndexRedeem`, `previewIndexRedeem`, `readRedeemOutcome`), `packages/chains/src/indexRedeem.fork.ts`, `packages/chains/src/index.ts` (`previewIndexRedeem`)
+  - `packages/chains/src/indexRedeem.ts` (`encodeIndexRedeem`, `previewIndexRedeem`, `readRedeemOutcome`; token labels come from one multicall, `readTokenLabels`, [0012](0012-stocks-composition-endpoint.md)), `packages/chains/src/indexRedeem.fork.ts`, `packages/chains/src/index.ts` (`previewIndexRedeem`)
   - `packages/core/src/redeemGate.ts` (`encodeIndexRedeemCall`, `encodeIndexClaimCall`, `checkRedeemInstruction`)
   - `apps/api/src/engine/convert.ts` (`planStocksConvert`), `apps/api/src/app.ts` (`POST /v1/wallets/:addr/stocks/convert`)
   - `skill/staq/SKILL.md` ("Turning stocks into the stocks themselves"), `skill/staq/references/stocks.md`

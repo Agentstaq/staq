@@ -37,6 +37,8 @@ const addressParam = z.string().refine(isAddress, "not an address");
 
 const convertSchema = z.object({ shares: z.string().regex(/^[1-9][0-9]{0,77}$/) }).strict();
 
+export const STOCKS_VIEW_FRESH_MS = 30_000;
+
 const quoteSchema = z
   .object({
     chainId: z.number().int(),
@@ -699,6 +701,19 @@ export function createApp(deps: AppDeps) {
         steps: result.steps,
       })
     );
+  });
+
+  let stocksView: { readonly until: number; readonly body: unknown } | undefined;
+
+  app.get("/v1/stocks", async (c) => {
+    if (config.indexAddress === undefined) return c.json({ index: null });
+    const now = Date.now();
+    if (stocksView !== undefined && stocksView.until > now) return c.json(stocksView.body);
+
+    const composition = await adapter.indexComposition(config.indexAddress);
+    if (isSkip(composition)) return c.json(errorBody("stocks_unavailable", composition.detail), 503);
+    stocksView = { until: now + STOCKS_VIEW_FRESH_MS, body: encode(composition) };
+    return c.json(stocksView.body);
   });
 
   app.post("/v1/wallets/:addr/stocks/convert", async (c) => {

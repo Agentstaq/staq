@@ -12,7 +12,7 @@ import { quote } from "./engine/quote.ts";
 import { takeSave } from "./engine/save.ts";
 import { findPending } from "./engine/pending.ts";
 import { chainRecentTxs, type LogClient } from "./engine/history.ts";
-import { isSaveTransfer, type SaveReceipt } from "./engine/confirm.ts";
+import { checkReportedSave, type SaveReceipt } from "./engine/confirm.ts";
 import { readPosition, vaultFor, type VaultReadClient } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
 import { rateLimit } from "./http/rateLimit.ts";
@@ -45,7 +45,10 @@ const quoteSchema = z
 const nonceSchema = z.object({ wallet: addressParam }).strict();
 
 const txHashParam = z.string().regex(/^0x[a-fA-F0-9]{64}$/);
-const confirmSchema = z.object({ sourceTxHash: txHashParam, saveTxHash: txHashParam }).strict();
+const confirmSchema = z
+  .object({ sourceTxHash: txHashParam, saveTxHash: txHashParam.optional(), buyTxHash: txHashParam.optional() })
+  .strict()
+  .refine((body) => body.saveTxHash !== undefined || body.buyTxHash !== undefined);
 
 /** A signed save claim, plus the trade type only when the user said it. */
 const saveSchema = z
@@ -421,36 +424,62 @@ export function createApp(deps: AppDeps) {
       return c.json(errorBody("no_allocation"), 409);
     }
 
-    let receipt;
+    const saveTx = parsed.data.saveTxHash as Hash | undefined;
+    const buyTx = parsed.data.buyTxHash as Hash | undefined;
+    const receiptOf = async (hash: Hash | undefined) =>
+      hash === undefined ? undefined : ((await adapter.client.getTransactionReceipt({ hash })) as unknown as SaveReceipt);
+
     let source;
+    let allocate;
+    let buy;
     try {
-      [receipt, source] = await Promise.all([
-        adapter.client.getTransactionReceipt({ hash: parsed.data.saveTxHash as Hash }),
+      [source, allocate, buy] = await Promise.all([
         adapter.client.getTransactionReceipt({ hash: sourceTx }),
+        receiptOf(saveTx),
+        receiptOf(buyTx),
       ]);
     } catch {
       return c.json(errorBody("receipt_unavailable"), 409);
     }
 
-    const genuine = isSaveTransfer(receipt as unknown as SaveReceipt, {
-      wallet,
-      reserve: reserve.reserveAddress as Address,
-      token: quoted.token,
-      amount: quoted.amount,
-      notBefore: source.blockNumber,
-    });
-    if (!genuine) return c.json(errorBody("not_the_save"), 409);
+    const quotedBuy = quoted.stocks?.buy;
+    const check = checkReportedSave(
+      {
+        token: quoted.token,
+        amount: quoted.amount,
+        allocUsdMicros: quoted.allocUsdMicros ?? quoted.amount,
+        ...(quotedBuy === undefined
+          ? {}
+          : { buy: { index: quotedBuy.index, amountIn: quotedBuy.amountIn, minAmountOut: quotedBuy.minAmountOut } }),
+      },
+      {
+        wallet,
+        reserve: reserve.reserveAddress as Address,
+        notBefore: source.blockNumber,
+        ...(allocate === undefined ? {} : { allocate }),
+        ...(buy === undefined ? {} : { buy }),
+      }
+    );
+    if (!check.confirmed) return c.json(errorBody(check.error), 409);
 
     const recorded = await repos.confirmSave({
       chainId: adapter.chainId,
       sourceTx,
       wallet,
-      saveTx: parsed.data.saveTxHash as Hash,
-      usdMicros: quoted.allocUsdMicros ?? quoted.amount,
+      ...(saveTx === undefined ? {} : { saveTx }),
+      ...(buyTx === undefined ? {} : { buyTx }),
+      usdMicros: check.savedUsdMicros,
+      ...(check.indexBought === undefined ? {} : { indexBought: check.indexBought }),
     });
     if (!recorded) return c.json(errorBody("not_claimed"), 409);
 
-    return c.json(encode({ saved: true, usdMicros: quoted.allocUsdMicros ?? quoted.amount }));
+    return c.json(
+      encode({
+        saved: true,
+        usdMicros: check.savedUsdMicros,
+        ...(check.indexBought === undefined ? {} : { indexBought: check.indexBought }),
+      })
+    );
   });
 
   /**

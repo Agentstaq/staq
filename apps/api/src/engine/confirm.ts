@@ -46,3 +46,115 @@ export function isSaveTransfer(
     }
   });
 }
+
+export interface ExpectedBuy {
+  readonly wallet: Address;
+  readonly reserve: Address;
+  readonly usdc: Address;
+  readonly index: Address;
+  readonly amountIn: bigint;
+  readonly minAmountOut: bigint;
+  readonly notBefore: bigint;
+}
+
+interface Transfer {
+  readonly token: Address;
+  readonly from: Address;
+  readonly to: Address;
+  readonly value: bigint;
+}
+
+function transfersIn(receipt: SaveReceipt): Transfer[] {
+  return receipt.logs.flatMap((log) => {
+    try {
+      const { args } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics as [Hash, ...Hash[]] });
+      return [{ token: log.address, from: args.from, to: args.to, value: args.value }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function isIndexBuy(receipt: SaveReceipt, expected: ExpectedBuy): boolean {
+  if (receipt.status !== "success" || receipt.blockNumber < expected.notBefore) return false;
+
+  const transfers = transfersIn(receipt);
+  const paid = transfers.some(
+    (transfer) =>
+      isAddressEqual(transfer.token, expected.usdc) &&
+      isAddressEqual(transfer.from, expected.wallet) &&
+      transfer.value === expected.amountIn
+  );
+  const delivered = transfers
+    .filter((transfer) => isAddressEqual(transfer.token, expected.index) && isAddressEqual(transfer.to, expected.reserve))
+    .reduce((sum, transfer) => sum + transfer.value, 0n);
+
+  return paid && delivered >= expected.minAmountOut && delivered > 0n;
+}
+
+export interface QuotedSave {
+  readonly token: Address;
+  readonly amount: bigint;
+  readonly allocUsdMicros: bigint;
+  readonly buy?: { readonly index: Address; readonly amountIn: bigint; readonly minAmountOut: bigint };
+}
+
+export interface ReportedSave {
+  readonly wallet: Address;
+  readonly reserve: Address;
+  readonly notBefore: bigint;
+  readonly allocate?: SaveReceipt;
+  readonly buy?: SaveReceipt;
+}
+
+export type ConfirmError = "not_the_save" | "not_the_buy" | "save_missing" | "unexpected_save";
+
+export type ConfirmCheck =
+  | { readonly confirmed: true; readonly savedUsdMicros: bigint; readonly indexBought?: bigint }
+  | { readonly confirmed: false; readonly error: ConfirmError };
+
+export function checkReportedSave(quoted: QuotedSave, reported: ReportedSave): ConfirmCheck {
+  const refuse = (error: ConfirmError): ConfirmCheck => ({ confirmed: false, error });
+  const allocated = (amount: bigint) =>
+    reported.allocate !== undefined &&
+    isSaveTransfer(reported.allocate, {
+      wallet: reported.wallet,
+      reserve: reported.reserve,
+      token: quoted.token,
+      amount,
+      notBefore: reported.notBefore,
+    });
+
+  if (quoted.buy === undefined) {
+    if (reported.buy !== undefined) return refuse("not_the_buy");
+    if (reported.allocate === undefined) return refuse("save_missing");
+    return allocated(quoted.amount) ? { confirmed: true, savedUsdMicros: quoted.allocUsdMicros } : refuse("not_the_save");
+  }
+
+  if (reported.buy === undefined) {
+    if (reported.allocate === undefined) return refuse("save_missing");
+    return allocated(quoted.amount + quoted.buy.amountIn)
+      ? { confirmed: true, savedUsdMicros: quoted.allocUsdMicros, indexBought: 0n }
+      : refuse("not_the_save");
+  }
+
+  const bought = isIndexBuy(reported.buy, {
+    wallet: reported.wallet,
+    reserve: reported.reserve,
+    usdc: quoted.token,
+    index: quoted.buy.index,
+    amountIn: quoted.buy.amountIn,
+    minAmountOut: quoted.buy.minAmountOut,
+    notBefore: reported.notBefore,
+  });
+  if (!bought) return refuse("not_the_buy");
+
+  if (quoted.amount === 0n) {
+    if (reported.allocate !== undefined) return refuse("unexpected_save");
+  } else {
+    if (reported.allocate === undefined) return refuse("save_missing");
+    if (!allocated(quoted.amount)) return refuse("not_the_save");
+  }
+
+  return { confirmed: true, savedUsdMicros: quoted.allocUsdMicros, indexBought: quoted.buy.amountIn };
+}

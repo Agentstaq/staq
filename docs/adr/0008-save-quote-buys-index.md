@@ -30,8 +30,9 @@ Two facts shape it:
 
 **What waits for stocks** is `max(0, owed − bought)`:
 - **owed** sums `quotes.stocks_share` only for saves confirmed on chain
-  (`save_claims.save_tx` is set). A save that may never have been sent proves
-  nothing.
+  (`save_claims.confirmed_at` is set; see
+  [0009](0009-confirm-save-with-index-buy.md)). A save that may never have
+  been sent proves nothing.
 - **bought** sums every quoted buy, `quotes.index_buy`, from the moment it is
   quoted. Once a confirmation records what was actually bought
   (`save_claims.index_bought`), that amount replaces it, including 0 when the
@@ -113,6 +114,6 @@ wallet can't pay for.
     floor, a fallback confirmation releasing the share, and wallets kept
     apart;
   - the case-insensitive join between quotes and claims.
-- **Confirming a save that includes a buy isn't built yet.**
-  `save_claims.index_bought` exists, but nothing sets it outside tests, so
-  catch-up only begins once confirmations do.
+- **Confirming a save that includes a buy** is
+  [0009](0009-confirm-save-with-index-buy.md). Catch-up only begins once
+  agents confirm their saves.

@@ -95,8 +95,10 @@ ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS save_tx text;
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS saved_usd_micros numeric(78,0);
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS confirmed_at timestamptz;
 ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS index_bought numeric(78,0);
+ALTER TABLE save_claims ADD COLUMN IF NOT EXISTS buy_tx text;
 -- One transfer can confirm one save, never two.
 CREATE UNIQUE INDEX IF NOT EXISTS save_claims_save_tx_idx ON save_claims (save_tx);
+CREATE UNIQUE INDEX IF NOT EXISTS save_claims_buy_tx_idx ON save_claims (buy_tx);
 
 -- Reserve actions: deposits into a vault, redemptions, and claims.
 -- `action_id` is deterministic, so a retry lands on the same row instead of

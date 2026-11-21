@@ -326,10 +326,11 @@ const halfStocksRule: StoredRule = { ...percentRule, split: { morphoBps: 5_000n,
 function indexBuying(asked: string[] = []): IndexBuying {
   return {
     index: MAG7,
+    salt: "0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34",
     chain: {
       indexBuyMinimum: async () => 2_760_078n,
       buyAllowance: async () => ({ usdcToPermit2: 10n ** 12n, permit2ToRouter: 10n ** 12n, permit2ExpiresAt: 4_000_000_000 }),
-      indexBuyPool: async (index) => ({
+      staqIndexPool: async (index) => ({
         index,
         key: { currency0: index, currency1: USDC, fee: 0, tickSpacing: 1, hooks: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888") },
         zeroForOne: false,

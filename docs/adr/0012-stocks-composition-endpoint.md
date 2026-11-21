@@ -50,8 +50,10 @@
 - **A good answer is kept for 30 seconds** (`STOCKS_VIEW_FRESH_MS`), per API
   instance, so a burst of requests costs one round of reads. A failure isn't
   kept.
-- **The skill uses the answer only if its `index` is the pinned one.** Labels
-  are data, like every token name.
+- **The skill uses the answer only if its `index` passes the STAQ index
+  check** ([0013](0013-staq-index-checked-on-chain.md)). The API runs the same
+  check first, and answers `503 stocks_unavailable`, with the reason, for an
+  index that fails. Labels are data, like every token name.
 - **Token labels are one multicall** (`readTokenLabels`), shared with the
   redeem preview. A label that fails is left out, and so are all of them if
   the multicall fails; the stocks are still answered.
@@ -81,4 +83,4 @@
 - **If Bankr changes `ComponentView`,** the fixture test fails first. Record
   the new answer, and update the struct with it.
 - **Nothing shows until `STAQ_INDEX_ADDRESS` is set.** The endpoint goes live
-  with the release that pins the index.
+  when it is, with no skill release ([0013](0013-staq-index-checked-on-chain.md)).

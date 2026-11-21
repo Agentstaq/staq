@@ -48,6 +48,13 @@ test("the index address is checksummed when set, and absent when blank", () => {
   assert.throws(() => loadConfig({ ...base, STAQ_INDEX_ADDRESS: "MAG7" } as NodeJS.ProcessEnv));
 });
 
+test("the index's launch salt is a 32-byte hex value, lowercased when set, and absent when blank", () => {
+  const salt = "0x01A4AD621911CA1C49DADAE9D77EC1FE5FD0EADA3671EBAD0AA27B75FDAF4E34";
+  assert.equal(loadConfig({ ...base, STAQ_INDEX_SALT: salt } as NodeJS.ProcessEnv).indexSalt, salt.toLowerCase());
+  assert.equal(loadConfig({ ...base, STAQ_INDEX_SALT: "" } as NodeJS.ProcessEnv).indexSalt, undefined);
+  assert.throws(() => loadConfig({ ...base, STAQ_INDEX_SALT: "0x01a4" } as NodeJS.ProcessEnv));
+});
+
 test("a custodial reserve is refused in production without an explicit acknowledgement", () => {
   assert.throws(
     () =>

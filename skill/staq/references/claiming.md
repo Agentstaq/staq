@@ -181,8 +181,9 @@ case-insensitive. Anything else is refused, including a `redeemAndClaim` naming 
 vault that is not the pinned one.
 
 **Stocks are claimed as a token of their own.** A user with stocks holds the
-pinned STAQ index in the reserve, and "claim my STAQ" covers it too: one more
-claim with `Token:` set to the pinned index. The instruction is `claim(index,
+STAQ index in the reserve, and "claim my STAQ" covers it too: one more claim
+with `Token:` set to that index, the one `GET /v1/stocks` names, after it passes
+the check in `stocks.md`, "Checking the STAQ index". The instruction is `claim(index,
 shares)`, an amount of one token, with the shares the reserve holds; read
 `balanceOf(reserve)` on the index to know the figure you expect. What arrives in
 the wallet is the index token itself, not USDC: say so before they confirm.

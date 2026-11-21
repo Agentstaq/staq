@@ -21,17 +21,17 @@ export interface UntrustedInstruction {
 
 export interface CheckRedeemInput {
   readonly instruction: UntrustedInstruction;
-  readonly pinnedIndex: string | undefined;
+  readonly staqIndex: string | undefined;
   readonly wallet: string;
   readonly shares: bigint;
 }
 
 export function checkRedeemInstruction(input: CheckRedeemInput): Refusal | undefined {
-  const { instruction, pinnedIndex } = input;
-  if (pinnedIndex === undefined) return refuse("index_mismatch", "no STAQ index is pinned in the skill");
+  const { instruction, staqIndex } = input;
+  if (staqIndex === undefined) return refuse("index_mismatch", "no index has passed the STAQ index check");
   if (input.shares <= 0n) return refuse("amount_malformed", "a redeem of no shares is not a redeem");
-  if (normalizeHex(instruction.to) !== normalizeHex(pinnedIndex)) {
-    return refuse("index_mismatch", "the redeem is not addressed to the pinned STAQ index");
+  if (normalizeHex(instruction.to) !== normalizeHex(staqIndex)) {
+    return refuse("index_mismatch", "the redeem is not addressed to the checked STAQ index");
   }
   if (instruction.value !== "0") return refuse("value_not_zero", "the redeem carries native value");
   if (normalizeHex(instruction.data) !== encodeIndexRedeemCall(input.shares, input.wallet)) {

@@ -1,4 +1,4 @@
-import type { Address, Hash } from "viem";
+import type { Address, Hash, Hex } from "viem";
 import { erc20Abi, getAddress } from "viem";
 import {
   isSkip,
@@ -20,10 +20,10 @@ import { computeRef } from "./ref.ts";
 import { readIndexBuyTerms, readIndexHolding, readIndexNav, type IndexHolding } from "./bankrIndex.ts";
 import { previewIndexRedeem, type RedeemedStock } from "./indexRedeem.ts";
 import { readIndexComposition, type IndexComposition } from "./indexComposition.ts";
+import { readStaqIndexPool } from "./staqIndex.ts";
 import {
   quoteIndexBuy,
   readBuyAllowance,
-  readIndexBuyPool,
   type BuyAllowance,
   type IndexBuyPool,
   type IndexBuyQuote,
@@ -39,6 +39,7 @@ export * from "./bankrIndex.ts";
 export * from "./indexRouter.ts";
 export * from "./indexRedeem.ts";
 export * from "./indexComposition.ts";
+export * from "./staqIndex.ts";
 export * from "./tokenLabel.ts";
 
 /**
@@ -67,7 +68,7 @@ export interface ChainAdapter {
   ref(txHash: Hash): Hash;
   indexBuyTerms(index: Address): Promise<IndexBuyTerms | Skip>;
   indexBuyMinimum(index: Address): Promise<TokenBaseUnits | Skip>;
-  indexBuyPool(index: Address): Promise<IndexBuyPool | Skip>;
+  staqIndexPool(index: Address, salt: Hex | undefined): Promise<IndexBuyPool | Skip>;
   quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip>;
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
   indexHolding(index: Address, holder: Address): Promise<IndexHolding | Skip>;
@@ -135,6 +136,7 @@ export class BaseAdapter implements ChainAdapter {
   readonly client: BaseClient;
 
   private readonly config: BaseAdapterConfig;
+  private readonly staqIndexPasses = new Map<string, IndexBuyPool>();
 
   constructor(config: BaseAdapterConfig) {
     this.config = config;
@@ -266,8 +268,13 @@ export class BaseAdapter implements ChainAdapter {
     return isSkip(terms) ? terms : minimumIndexBuy(terms);
   }
 
-  indexBuyPool(index: Address): Promise<IndexBuyPool | Skip> {
-    return readIndexBuyPool(this.client, index);
+  async staqIndexPool(index: Address, salt: Hex | undefined): Promise<IndexBuyPool | Skip> {
+    const key = `${index}:${salt}`.toLowerCase();
+    const passed = this.staqIndexPasses.get(key);
+    if (passed !== undefined) return passed;
+    const checked = await readStaqIndexPool(this.client, index, salt);
+    if (!isSkip(checked)) this.staqIndexPasses.set(key, checked);
+    return checked;
   }
 
   quoteIndexBuy(pool: IndexBuyPool, amountIn: TokenBaseUnits): Promise<IndexBuyQuote | Skip> {

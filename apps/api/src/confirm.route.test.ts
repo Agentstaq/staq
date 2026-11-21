@@ -53,6 +53,7 @@ const stocksWithBuy: StocksPlan = {
   waitingAfter: 0n,
   buy: {
     index: MAG7,
+    indexSalt: "0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34",
     amountIn: SPEND,
     quotedOut: BigInt(raw.quotedOut),
     minAmountOut: BigInt(raw.minAmountOut),

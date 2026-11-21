@@ -57,7 +57,7 @@ test("converting returns the redeem the skill rebuilds, and what the shares turn
   assert.deepEqual(body.stocks, [{ token: AAPLC, amount: "261215", symbol: "AAPLc", decimals: 8 }]);
 
   const instruction = body.instruction as { to: string; data: `0x${string}`; value: string };
-  assert.equal(checkRedeemInstruction({ instruction, pinnedIndex: MAG7, wallet: WALLET, shares: SHARES }), undefined);
+  assert.equal(checkRedeemInstruction({ instruction, staqIndex: MAG7, wallet: WALLET, shares: SHARES }), undefined);
   assert.deepEqual(decodeFunctionData({ abi: indexVaultRedeemAbi, data: instruction.data }).args, [SHARES, WALLET, [], [], []]);
 });
 

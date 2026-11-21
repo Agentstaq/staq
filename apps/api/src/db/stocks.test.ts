@@ -39,6 +39,7 @@ function plan(shareOfSave: bigint, buy?: bigint, deadline = nowSeconds() + 900n)
       : {
           buy: {
             index: INDEX,
+            indexSalt: "0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34",
             amountIn: buy,
             quotedOut: buy * 10n ** 11n,
             minAmountOut: buy * 99n * 10n ** 9n,

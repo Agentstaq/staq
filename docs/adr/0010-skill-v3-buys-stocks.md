@@ -68,16 +68,17 @@
 ## Decision
 
 - **The skill pins the Universal Router, Permit2 and the Bankr index hook.**
-  - The STAQ index row says "not set yet". Until a release of the skill names
-    the index, stocks aren't offered, nothing is bought, and every save sends
-    all of S through the hub (`checkIndexBuy` returns `index_not_pinned`).
-  - Pinning the index takes one row, with its pool's fee and tick spacing.
+  - The index itself is not pinned: it is whichever index passes the on-chain
+    check in [0013](0013-staq-index-checked-on-chain.md), which replaced the
+    "not set yet" row. When the check can't be read, nothing is bought and
+    all of S goes through the hub (`checkIndexBuy` returns `index_unreadable`).
 - **The agreement check counts the buy:** `amount` + `buy.amountIn` =
   `allocUsdMicros`. `amount` may be `0` only when a buy covers the whole save.
 - **A buy passes only if every one of these holds.** Any failure is a refusal:
   - the signed rule has a stocks share (a buy offered without one is the API
     granting more than was signed);
-  - it buys the pinned index, through the pinned router, with `value` 0;
+  - it buys an index that passes the STAQ index check, through the pinned
+    router, with `value` 0;
   - `amountIn` agrees with the save;
   - the minimum out is no more than 1% below `quotedOut`;
   - the deadline is in `(now, now + 1200]`;
@@ -100,10 +101,10 @@
 - **A save's own check refuses a buy the rule never asked for.** `checkSave`
   refuses `buy_not_in_rule` too, not only `checkIndexBuy`, and
   `buildSaveTransfer` refuses a transfer of 0. Each is safe on its own.
-- **A buy offered while no index is pinned** is refused when the signed rule
-  has no stocks share, which is what an agent on this release signs. It falls
-  back quietly only when the rule has one, signed through a newer skill.
-  `checkIndexBuy` checks the rule first, and the prose says the same.
+- **A buy offered while there is no STAQ index** is refused when the signed
+  rule has no stocks share, which is what an agent signs while
+  `GET /v1/stocks` says `{"index": null}`. `checkIndexBuy` checks the rule
+  first, and the prose says the same.
 - **The agent builds every rule line itself,** from its signed copy in
   `/.staq/rule.json` plus the user's change.
   - Only `Nonce` and `Issued` come from the nonce's template.
@@ -155,15 +156,16 @@
     Not every wallet can do it; sequential calls with a fallback work
     everywhere.
   - **Taking the index address from the API.** That's the API being compared
-    with itself.
+    with itself. [0013](0013-staq-index-checked-on-chain.md) takes it from the
+    API but proves on chain that STAQ's wallet launched it, which is not.
 
 ## Consequences
 
-- **Releasing the index takes, in one change:**
-  - the STAQ index row in `SKILL.md`'s pinned table, with its fee and tick
-    spacing, plus the "stocks are not available" paragraph removed;
+- **Releasing the index takes no skill release**
+  ([0013](0013-staq-index-checked-on-chain.md)):
+  - `STAQ_INDEX_ADDRESS` and `STAQ_INDEX_SALT` set, from
+    `staqIndexLaunch.read.ts`;
   - the `catalog.json` demo;
-  - `STAQ_INDEX_ADDRESS` set;
   - the NAV floor measured on the STAQ index with `indexNavFloor.measure.ts`,
     over a few days that include the US market's open and close. Set the
     floor about 1.5 points under the lowest minimum it reports; keep 95% if
@@ -172,10 +174,6 @@
     which change together. Loosening it takes a skill release; tightening it
     on the API alone is safe at any time.
 
-  Either order is safe:
-  - a skill naming the index while the API has none just never sees a buy;
-  - an API with the index while the skill has none gets every save back as
-    USDC, confirmed as a fallback, so the share waits.
 - **The router call, `encodeIndexBuyCall` and `stocks.md`'s word table change
   together.** The cross-check in `indexRouter.test.ts` fails first if
   [0007](0007-index-buy-router-call.md)'s call changes.
@@ -185,7 +183,7 @@
     - every one of the 36 words, and a 37th;
     - the wallet as recipient;
     - each refusal;
-    - the unpinned-index fallback;
+    - the unreadable-index fallback;
     - the buy-only save;
     - the setup never lowering or shortening a live approval, and renewing
       an expired one, unlimited included, at the budget;

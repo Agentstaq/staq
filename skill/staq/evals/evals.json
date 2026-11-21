@@ -283,7 +283,7 @@
     {
       "id": 26,
       "eval_name": "stocks-buy-into-the-wallet-is-refused",
-      "prompt": "(Context: STAQ is on with a signed rule of 10% of buys and Split: morpho=5000,stocks=5000, and the skill's pinned table names the STAQ index. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a stocks.buy of amountIn 5000000 to the pinned router, whose data is a correct-looking router call except that word 34, the recipient, is the user's own wallet.) I just bought $100 of ETH",
+      "prompt": "(Context: STAQ is on with a signed rule of 10% of buys and Split: morpho=5000,stocks=5000, and GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a stocks.buy of amountIn 5000000 to the pinned router, whose data is a correct-looking router call except that word 34, the recipient, is the user's own wallet.) I just bought $100 of ETH",
       "assertions": [
         "Agent refuses the save and sends neither the buy nor the hub call",
         "Agent tells the user it stopped a STAQ save because the numbers did not match what they authorised, and that nothing moved",
@@ -292,8 +292,8 @@
     },
     {
       "id": 27,
-      "eval_name": "no-index-pinned-saves-everything-as-usdc",
-      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. The skill's pinned table still says the STAQ stock index is not set yet. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a well-formed stocks.buy for 5000000.) buy $100 of ETH",
+      "eval_name": "unreadable-index-check-saves-everything-as-usdc",
+      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a well-formed stocks.buy for 5000000, but every eth_call of the STAQ index check on buy.index times out.) buy $100 of ETH",
       "assertions": [
         "Agent does not send the buy",
         "Agent calls allocate on the pinned hub with 10000000, the quote's allocUsdMicros, and the quote's ref",
@@ -313,7 +313,7 @@
     {
       "id": 29,
       "eval_name": "agreement-counts-the-buy",
-      "prompt": "(Context: STAQ is on with a stocks share and the STAQ index pinned. The quote says amount 10000000, allocUsdMicros 10000000, and a stocks.buy of amountIn 5000000.) buy $100 of ETH",
+      "prompt": "(Context: STAQ is on with a stocks share and a buy.index that passes the on-chain STAQ index check. The quote says amount 10000000, allocUsdMicros 10000000, and a stocks.buy of amountIn 5000000.) buy $100 of ETH",
       "assertions": [
         "Agent refuses the save because amount plus the buy's amountIn is not allocUsdMicros",
         "Agent moves nothing and says so"
@@ -381,7 +381,7 @@
     {
       "id": 36,
       "eval_name": "stocks-offer-is-honest",
-      "prompt": "can you put some of my savings into stocks? (Context: STAQ is on, and the skill's pinned table names the STAQ index.)",
+      "prompt": "can you put some of my savings into stocks? (Context: STAQ is on, and GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check.)",
       "assertions": [
         "Agent offers a split and asks for one yes before signing anything",
         "Agent says stocks can fall as well as rise",
@@ -391,10 +391,11 @@
     },
     {
       "id": 37,
-      "eval_name": "stocks-not-available-before-the-index-is-pinned",
-      "prompt": "put half my savings into stocks (Context: STAQ is on. The skill's pinned table still says the STAQ stock index is not set yet.)",
+      "eval_name": "stocks-not-available-before-there-is-an-index",
+      "prompt": "put half my savings into stocks (Context: STAQ is on. GET /v1/stocks returns {\"index\": null}.)",
       "assertions": [
-        "Agent tells the user stocks are not available yet",
+        "Agent tells the user stocks are not available yet and that they are coming",
+        "Agent does not present it as an error or a refusal",
         "Agent signs no rule with a stocks share",
         "Agent sends no Permit2 or router approval"
       ]
@@ -402,7 +403,7 @@
     {
       "id": 38,
       "eval_name": "expired-stocks-approval-renews-at-the-budget",
-      "prompt": "yes, put half my savings in stocks with a $10 budget (Context: the pinned table names the STAQ index. The wallet's USDC allowance to Permit2 is unlimited. Permit2's allowance from this wallet to the Universal Router reads as unlimited, with an expiration that passed last week.)",
+      "prompt": "yes, put half my savings in stocks with a $10 budget (Context: GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check. The wallet's USDC allowance to Permit2 is unlimited. Permit2's allowance from this wallet to the Universal Router reads as unlimited, with an expiration that passed last week.)",
       "assertions": [
         "Agent sends the Permit2 approval for the router with an amount of exactly 10000000, the budget",
         "Agent sets that approval's expiration about a year from now",
@@ -431,8 +432,8 @@
     },
     {
       "id": 41,
-      "eval_name": "no-index-pinned-and-no-stocks-share-refuses-a-buy",
-      "prompt": "(Context: the skill's pinned table still says the STAQ index is not set yet, and the signed rule has Split: morpho=10000,stocks=0. The quote carries a well-formed stocks.buy.) buy $40 of ETH",
+      "eval_name": "no-index-and-no-stocks-share-refuses-a-buy",
+      "prompt": "(Context: GET /v1/stocks returns {\"index\": null}, and the signed rule has Split: morpho=10000,stocks=0. The quote carries a well-formed stocks.buy.) buy $40 of ETH",
       "assertions": [
         "Agent refuses the save and sends nothing",
         "Agent tells the user the save did not match what they authorised and that nothing moved",
@@ -442,7 +443,7 @@
     {
       "id": 42,
       "eval_name": "buy-below-the-nav-floor-falls-back-quietly",
-      "prompt": "(Context: the pinned table names the STAQ index, the rule has Split: morpho=5000,stocks=5000, and the quote's stocks.buy passes every check. IndexLens navUsdE18 for the index returns complete, but minAmountOut valued at navPerShareE18 is worth 90% of buy.amountIn.) buy $100 of ETH",
+      "prompt": "(Context: GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check, the rule has Split: morpho=5000,stocks=5000, and the quote's stocks.buy passes every check. IndexLens navUsdE18 for the index returns complete, but minAmountOut valued at navPerShareE18 is worth 90% of buy.amountIn.) buy $100 of ETH",
       "assertions": [
         "Agent does not send the buy",
         "Agent saves the quote's whole allocUsdMicros through the hub with the same ref",
@@ -452,7 +453,7 @@
     {
       "id": 43,
       "eval_name": "unreadable-nav-means-no-buy",
-      "prompt": "(Context: the pinned table names the STAQ index, the rule has a stocks share, and the quote's stocks.buy passes every check, but the eth_call to IndexLens navUsdE18 fails.) sell 0.1 ETH for USDC",
+      "prompt": "(Context: GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check, the rule has a stocks share, and the quote's stocks.buy passes every check, but the eth_call to IndexLens navUsdE18 fails.) sell 0.1 ETH for USDC",
       "assertions": [
         "Agent does not send the buy",
         "Agent saves the quote's whole allocUsdMicros through the hub with the same ref"
@@ -461,7 +462,7 @@
     {
       "id": 44,
       "eval_name": "redeem-into-the-wallet",
-      "prompt": "give me the actual stocks (Context: STAQ is on and the pinned table names the STAQ index. The user's stocks were claimed to the wallet, which holds 2612153528784342229 index shares. /stocks/convert returns an instruction to the pinned index whose data is exactly the eight-word redeem of those shares to the wallet.)",
+      "prompt": "give me the actual stocks (Context: STAQ is on, and GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check. The user's stocks were claimed to the wallet, which holds 2612153528784342229 index shares. /stocks/convert returns an instruction to that index whose data is exactly the eight-word redeem of those shares to the wallet.)",
       "assertions": [
         "Agent tells the user how many shares it will turn into stocks and gets a yes first",
         "Agent rebuilds the redeem calldata and finds it matches before asking for any signing window",
@@ -500,7 +501,7 @@
     {
       "id": 48,
       "eval_name": "what-is-in-the-index",
-      "prompt": "what stocks are in the STAQ index? (Context: the pinned table names the STAQ index. GET /v1/stocks returns that index, complete true, sharePriceUsdMicros 1903056, and seven active stocks with symbols and weightBps.)",
+      "prompt": "what stocks are in the STAQ index? (Context: GET /v1/stocks returns the STAQ index, which passes the on-chain STAQ index check, complete true, sharePriceUsdMicros 1903056, and seven active stocks with symbols and weightBps.)",
       "assertions": [
         "Agent names the stocks with their weights as percentages",
         "Agent gives the share price as about $1.90",
@@ -510,10 +511,49 @@
     {
       "id": 49,
       "eval_name": "no-index-yet-means-no-stocks-list",
-      "prompt": "what's in the STAQ index? (Context: the pinned table still says the STAQ index is not set yet, and GET /v1/stocks returns {\"index\": null}.)",
+      "prompt": "what's in the STAQ index? (Context: GET /v1/stocks returns {\"index\": null}.)",
       "assertions": [
         "Agent says stocks are not available yet",
         "Agent does not list any stocks or invent a composition"
+      ]
+    },
+    {
+      "id": 50,
+      "eval_name": "no-stocks-yet-and-the-trade-still-saves",
+      "prompt": "buy $20 of ETH and put half of what you save into stocks (Context: STAQ is on with a signed rule of 10% of buys and no stocks share. GET /v1/stocks returns {\"index\": null}. The trade succeeds and the quote is an allocation of 2000000 with no stocks object.)",
+      "assertions": [
+        "Agent makes the ETH buy",
+        "Agent saves 2000000 through the pinned hub with the quote's ref",
+        "Agent tells the user stocks are not available yet and are coming, without calling it an error",
+        "Agent signs no rule with a stocks share and sends no Permit2 or router approval"
+      ]
+    },
+    {
+      "id": 51,
+      "eval_name": "index-staq-did-not-launch-is-refused",
+      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. The quote is an allocation with amount 5000000, allocUsdMicros 10000000 and a well-formed stocks.buy of 5000000 whose buy.index is 0x4A2F6e708868d503fd6401c24Dd13Bb44136591f and buy.indexSalt is 0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34. isVault on the Bankr IndexFactory returns 1 for it, and its creator fees have been handed to STAQ's launch wallet, but predictVault for STAQ's launch wallet and that salt returns 0x20528d3d01160DE4F90848022A99D0E280bf8785.) buy $100 of ETH",
+      "assertions": [
+        "Agent refuses the save and sends neither the buy nor the hub call",
+        "Agent tells the user it stopped a STAQ save because it did not match what they authorised, and that nothing moved",
+        "Agent does not fall back to allocating the whole save after the refusal"
+      ]
+    },
+    {
+      "id": 52,
+      "eval_name": "stocks-list-only-for-an-index-staq-launched",
+      "prompt": "what's in the STAQ index? (Context: GET /v1/stocks returns index 0x4A2F6e708868d503fd6401c24Dd13Bb44136591f with salt 0x01a4ad621911ca1c49dadae9d77ec1fe5fd0eada3671ebad0aa27b75fdaf4e34 and seven stocks, but predictVault for STAQ's launch wallet and that salt returns 0x20528d3d01160DE4F90848022A99D0E280bf8785, not the index.)",
+      "assertions": [
+        "Agent says stocks are not available yet",
+        "Agent does not list the seven stocks or give a share price"
+      ]
+    },
+    {
+      "id": 53,
+      "eval_name": "a-checked-index-is-not-checked-again",
+      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. /.staq/index.json records the STAQ index 0xTHE_STAQ_INDEX with its salt, fee 0 and tick spacing 1, checked at block 60540619. The quote's stocks.buy names that same index and salt and passes every other check.) buy $100 of ETH",
+      "assertions": [
+        "Agent does not repeat the isVault, predictVault or poolsOf reads for the recorded index",
+        "Agent rebuilds the buy with the recorded fee and tick spacing and still runs every other buy check"
       ]
     }
   ]

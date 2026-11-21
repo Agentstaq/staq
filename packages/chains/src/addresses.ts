@@ -88,7 +88,10 @@ export const BANKR_INDEX = {
   hook: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888"),
   priceModule: getAddress("0xb9E0157850D5646A6D317681e3b9f1AA415aE17f"),
   lens: getAddress("0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b"),
+  factory: getAddress("0x49a3A6D33110425099A9f070d22f576f592b46eB"),
 } as const;
+
+export const STAQ_INDEX_LAUNCHER = getAddress("0xee478415cc7a4576E6E03150223044127Eb4D6B2");
 
 export const UNISWAP_V4 = {
   universalRouter: getAddress("0x6fF5693b99212Da76ad316178A184AB56D299b43"),

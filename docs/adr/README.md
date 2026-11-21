@@ -14,6 +14,7 @@ non-obvious decisions behind it live here instead.
 | [0005](0005-rule-v2-split.md) | The signed rule carries the stocks split as a v2 line, and v1 stays valid as all Morpho | `packages/core/src/rules.ts`, `apps/api/src/auth/message.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/db/schema.sql` |
 | [0006](0006-save-buys-index-with-its-own-money.md) | A save buys the index with its own money, and a stocks share too small to buy waits for a later save | `packages/core/src/saveSplit.ts` |
 | [0007](0007-index-buy-router-call.md) | An index buy is one Universal Router call that pays from the wallet through Permit2 and delivers into the reserve | `packages/chains/src/indexRouter.ts`, `packages/chains/src/indexBuy.fork.ts`, `packages/chains/src/addresses.ts` (`UNISWAP_V4`) |
+| [0008](0008-save-quote-buys-index.md) | The save quote offers an index buy only when it can succeed, and what waits for stocks never overstates what is owed | `apps/api/src/engine/stocks.ts`, `apps/api/src/engine/quote.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/db/schema.sql`, `apps/api/src/app.ts`, `packages/chains/src/index.ts` |
 
 ## Writing one
 

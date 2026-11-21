@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Address, Hash, Hex } from "viem";
 import { BPS_DENOMINATOR, splitOf, type Rule, type TxType } from "@staq/core";
 import type { Db } from "./client.ts";
+import { readStocksPlan, storeStocksPlan, type StocksPlan, type StoredStocksPlan } from "../engine/stocks.ts";
 
 /**
  * Data access.
@@ -38,6 +39,7 @@ export interface QuoteRow {
   readonly priceSources?: string[];
   readonly decision: "allocate" | "skip";
   readonly skipReason?: string;
+  readonly stocks?: StocksPlan;
 }
 
 export class Repos {
@@ -207,14 +209,17 @@ export class Repos {
       INSERT INTO quotes (
         ref, wallet, chain_id, source_tx, rule_version, tx_type,
         value_usd_micros, alloc_usd_micros, token, amount, price_sources,
-        decision, skip_reason
+        decision, skip_reason, stocks_share, index_buy, stocks
       ) VALUES (
         ${quote.ref}, ${quote.wallet.toLowerCase()}, ${quote.chainId}, ${quote.sourceTx},
         ${quote.ruleVersion ?? null}, ${quote.txType ?? null},
         ${quote.valueUsdMicros?.toString() ?? null}, ${quote.allocUsdMicros?.toString() ?? null},
         ${quote.token ?? null}, ${quote.amount?.toString() ?? null},
         ${(quote.priceSources ?? []) as unknown as string[]},
-        ${quote.decision}, ${quote.skipReason ?? null}
+        ${quote.decision}, ${quote.skipReason ?? null},
+        ${quote.stocks?.shareOfSave.toString() ?? null},
+        ${quote.stocks?.buy?.amountIn.toString() ?? null},
+        ${quote.stocks === undefined ? null : this.db.json(storeStocksPlan(quote.stocks))}
       )
       ON CONFLICT (ref) DO NOTHING
     `;
@@ -239,6 +244,7 @@ export class Repos {
         price_sources: string[] | null;
         decision: "allocate" | "skip";
         skip_reason: string | null;
+        stocks: StoredStocksPlan | null;
       }[]
     >`SELECT * FROM quotes WHERE ref = ${ref}`;
 
@@ -259,7 +265,22 @@ export class Repos {
       ...(row.price_sources === null ? {} : { priceSources: row.price_sources }),
       decision: row.decision,
       ...(row.skip_reason === null ? {} : { skipReason: row.skip_reason }),
+      ...(row.stocks === null ? {} : { stocks: readStocksPlan(row.stocks) }),
     };
+  }
+
+  async waitingForStocks(wallet: Address): Promise<bigint> {
+    const rows = await this.db<{ owed: string; bought: string }[]>`
+      SELECT
+        COALESCE(SUM(q.stocks_share) FILTER (WHERE c.save_tx IS NOT NULL), 0) AS owed,
+        COALESCE(SUM(COALESCE(c.index_bought, q.index_buy)), 0) AS bought
+      FROM quotes q
+      LEFT JOIN save_claims c ON c.chain_id = q.chain_id AND c.source_tx = lower(q.source_tx)
+      WHERE q.wallet = ${wallet.toLowerCase()} AND q.decision = 'allocate' AND q.stocks_share IS NOT NULL
+    `;
+    const owed = BigInt(rows[0]?.owed ?? "0");
+    const bought = BigInt(rows[0]?.bought ?? "0");
+    return owed > bought ? owed - bought : 0n;
   }
 
   async recentQuotes(wallet: Address, limit = 25): Promise<QuoteRow[]> {

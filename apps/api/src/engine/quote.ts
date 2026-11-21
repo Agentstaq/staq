@@ -4,6 +4,7 @@ import {
   isSkip,
   selectAsset,
   skip,
+  splitOf,
   type AssetCandidate,
   type Skip,
   type TxType,
@@ -12,6 +13,7 @@ import {
 import { classify, TOKENS, type VerifiedTx } from "@staq/chains";
 import type { AssetSpec } from "@staq/core";
 import type { QuoteRow, StoredRule } from "../db/repos.ts";
+import { planSave, type IndexBuying, type StocksPlan } from "./stocks.ts";
 
 /**
  * The allocation pipeline.
@@ -39,6 +41,7 @@ export interface AllocateDecision {
   readonly txType: TxType;
   readonly priceSources: string[];
   readonly ruleVersion: number;
+  readonly stocks?: StocksPlan;
 }
 
 export interface SkipDecision {
@@ -85,6 +88,7 @@ export interface QuoteRepos {
   findQuote(ref: Hash): Promise<QuoteRow | undefined>;
   latestRule(wallet: Address): Promise<StoredRule | undefined>;
   upsertQuote(row: QuoteRow): Promise<QuoteRow>;
+  waitingForStocks?(wallet: Address): Promise<bigint>;
 }
 
 export interface QuoteDeps {
@@ -97,6 +101,7 @@ export interface QuoteDeps {
   readonly minGasBufferWei: bigint;
   readonly maxPerTxUsdMicros: bigint;
   readonly now?: () => bigint;
+  readonly indexBuying?: IndexBuying;
 }
 
 export async function quote(
@@ -164,7 +169,8 @@ async function compute(
   // Step 4: value the trade, gas excluded, at a price we can stand behind.
   // Integer seconds. Dividing as bigint keeps it exact and keeps a float out of
   // a file where every other number is money.
-  const oracle = deps.adapter.oracleAt(deps.now?.() ?? BigInt(Date.now()) / 1_000n);
+  const nowSeconds = deps.now?.() ?? BigInt(Date.now()) / 1_000n;
+  const oracle = deps.adapter.oracleAt(nowSeconds);
   const value = await deps.adapter.valueTrade(verified, oracle);
   if (isSkip(value)) return asSkip(ref, value);
 
@@ -202,17 +208,34 @@ async function compute(
 
   if (selected.amount <= 0n) return asSkip(ref, skip("dust", "converted amount rounds to zero"));
 
+  const fundedInUsdc = isAddressEqual(selected.asset.address as Address, TOKENS.USDC.address);
+  const plan = fundedInUsdc
+    ? await planSave(
+        {
+          rule,
+          wallet: request.wallet,
+          ...(reserve === undefined ? {} : { reserve }),
+          save: selected.amount,
+          waitingForStocks:
+            splitOf(rule).stocksBps > 0n ? ((await deps.repos.waitingForStocks?.(request.wallet)) ?? 0n) : 0n,
+          nowSeconds,
+        },
+        deps.indexBuying
+      )
+    : { allocate: selected.amount };
+
   // Step 8: emit.
   return {
     decision: "allocate",
     ref,
     token: selected.asset.address as Address,
-    amount: selected.amount,
+    amount: plan.allocate,
     valueUsdMicros: value,
     allocUsdMicros: allocation,
     txType,
     priceSources: oracle.sources(),
     ruleVersion: rule.version,
+    ...(plan.stocks === undefined ? {} : { stocks: plan.stocks }),
   };
 }
 
@@ -241,6 +264,7 @@ async function persist(
           token: decision.token,
           amount: decision.amount,
           priceSources: decision.priceSources,
+          ...(decision.stocks === undefined ? {} : { stocks: decision.stocks }),
         }
       : { ...base, decision: "skip", skipReason: decision.reason };
 
@@ -271,6 +295,7 @@ function fromRow(row: QuoteRow): QuoteDecision {
     txType: row.txType ?? "buy",
     priceSources: row.priceSources ?? [],
     ruleVersion: row.ruleVersion ?? 0,
+    ...(row.stocks === undefined ? {} : { stocks: row.stocks }),
   };
 }
 

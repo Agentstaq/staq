@@ -13,8 +13,8 @@ import {
 
 const fixture = JSON.parse(readFileSync(new URL("./index-composition.fixture.json", import.meta.url), "utf8"));
 const MAG7: Address = getAddress(fixture.index);
-const NVDAC: Address = "0xb200000000000000000000000000000000000001";
-const AAPLC: Address = "0xb200000000000000000000000000000000000002";
+const AAPLC: Address = "0xb200000000000000000000000000000000000001";
+const NVDAC: Address = "0xb200000000000000000000000000000000000002";
 const NAV_PER_SHARE = 1_903_056_762_369_517_593n;
 const NO_VENUE: Hex = `0x${"00".repeat(32)}`;
 
@@ -45,11 +45,11 @@ interface Read {
 
 function chain(answers: { composition?: () => unknown; nav?: () => unknown; label?: (read: Read) => unknown }) {
   const readContract = async (read: Read) => {
-    if (read.functionName === "composition") return (answers.composition ?? (() => [view(NVDAC)]))();
+    if (read.functionName === "composition") return (answers.composition ?? (() => [view(AAPLC)]))();
     if (read.functionName === "navUsdE18") return (answers.nav ?? (() => [1n, 1n, NAV_PER_SHARE, true]))();
     throw new Error(`unexpected read: ${read.functionName}`);
   };
-  const label = answers.label ?? ((read: Read) => (read.functionName === "symbol" ? "NVDAc" : 18));
+  const label = answers.label ?? ((read: Read) => (read.functionName === "symbol" ? "AAPLc" : 8));
   const multicall = async ({ contracts }: { contracts: readonly Read[] }) =>
     contracts.map((read) => {
       try {
@@ -82,9 +82,9 @@ test("each stock carries its label, weights, holding and value, and the share pr
     sharePriceUsdMicros: 1_903_056n,
     stocks: [
       {
-        token: NVDAC,
-        symbol: "NVDAc",
-        decimals: 18,
+        token: AAPLC,
+        symbol: "AAPLc",
+        decimals: 8,
         lifecycle: "active",
         status: "ok",
         held: 5_219_775n,
@@ -99,7 +99,7 @@ test("each stock carries its label, weights, holding and value, and the share pr
 test("a stock the lens cannot price has no value, and one leaving the index or paused says so", async () => {
   const composition = (await readIndexComposition(
     chain({
-      composition: () => [view(NVDAC, { priceOk: false, status: 4 }), view(AAPLC, { lifecycle: 2, status: 9 })],
+      composition: () => [view(AAPLC, { priceOk: false, status: 4 }), view(NVDAC, { lifecycle: 2, status: 9 })],
       label: () => {
         throw new Error("no label");
       },

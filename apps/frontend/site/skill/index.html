@@ -416,9 +416,9 @@ There is no override, no "the user said it's fine", and no fallback address.
 Several checks in this file depend on remembering something between runs, and
 "remember it" is not an instruction unless it says where. Every Bankr wallet has
 a permanent, wallet-scoped filesystem (on another agent, use its durable
-storage, never a conversation-scoped one), and it is shared across the CLI, the web
-terminal, the API and the social surfaces, so a record written by one is visible
-to the others. Keep STAQ's state there, under `/.staq/`:
+storage, never a conversation-scoped one), and it is shared across the CLI, the
+web terminal, the API and the social surfaces, so a record written by one is
+visible to the others. Keep STAQ's state there, under `/.staq/`:
 
 | Path | Holds | Written |
 |---|---|---|
@@ -440,8 +440,8 @@ invent different names for the same transaction.
 
 **The file is not what stops a double save.** Creating a file is not a
 compare-and-swap: two runs can both find nothing, both write, and both pay. So
-before any transfer you **claim** the save with STAQ, and only the run holding
-the claim transfers. The claim is one database row per source transaction, so
+before any save you **claim** it with STAQ, and only the run holding the claim
+saves. The claim is one database row per source transaction, so
 exactly one run can win it however many race. "After every successful trade"
 has the call. If you cannot reach the claim endpoint, do not save.
 
@@ -613,7 +613,7 @@ row is a case that otherwise passes a destination check.
 | Fixed rule | `allocUsdMicros` is not exactly the signed amount | Reproducible with no price source, so nothing else is acceptable |
 | Percent rule | more than `rate x` the value of the leg you traded | A $1 rule answered with $1,000 is otherwise a valid-looking quote |
 | Ceiling | `allocUsdMicros` above `1000000000` ($1,000) | The spec's largest legal save. Pinned here, never read from the API |
-| Duplicate | anything is already recorded for this txHash | The transfer carries no `ref`, so nothing on chain stops a second one |
+| Duplicate | anything is already recorded for this txHash | The hub refuses a repeated `ref`, but nothing on chain stops a second stocks buy, and a second attempt still costs gas and a confusing prompt |
 
 **Percent rules need a value you can stand behind.** The leg you traded is
 usually enough: you executed the trade, so if one side was the pinned USDC, you
@@ -757,9 +757,10 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/saves/confirm
 
 Send `saveTxHash` for the hub call, and `buyTxHash` only for a buy whose
 receipt succeeded. A buy that reverted, or never got a receipt before its
-deadline, bought nothing: leave its hash out. One that never got a receipt
-would have the save refused, so it never counts. It needs no signature:
-STAQ reads both transactions from the chain and checks them against the quote.
+deadline, bought nothing: leave its hash out. Sent anyway, a buy hash with no
+receipt makes STAQ refuse the whole confirm (`409 receipt_unavailable`), so
+even the hub call never counts. It needs no signature: STAQ reads both
+transactions from the chain and checks them against the quote.
 It is how a save comes to count in the user's total, and how a stocks share
 that was not bought goes back to waiting. A `409` changes nothing: leave it, say
 nothing, and never send different hashes to make it pass.
@@ -844,15 +845,15 @@ yourself** from the rule you hold in `/.staq/rule.json` plus the user's change.
 Take only `Nonce` and `Issued` from the nonce's `template`; the rest of it is a
 cross-check, never a source (`references/rules.md`). Build the `Types` line
 from the user's current rule (default `buy,sell,send`), never by trimming it,
-and the `Split` line the same way (default `morpho=10000,stocks=0`). After every change, rewrite `/.memory/user_staq.md` to match; on a pause,
-delete it.
+and the `Split` line the same way (default `morpho=10000,stocks=0`). After
+every change, rewrite `/.memory/user_staq.md` to match; on a pause, delete it.
 
 ```bash
 curl -s -X POST "https://api.agentstaq.xyz/v1/auth/nonce" \
   -H 'content-type: application/json' -d '{"wallet":"0xYOURWALLET"}'
 ```
 
-Each action has its **own** message type: `STAQ rule update v1`,
+Each action has its **own** message type: `STAQ rule update v2`,
 `STAQ claim v1`, `STAQ yield v1`, `STAQ save v1`. They are not interchangeable,
 so a signature collected to adjust a savings rate, or to claim one save, can
 never authorise moving money. The first three carry a single-use nonce; a save
@@ -1086,12 +1087,11 @@ talk to a user:
 | | What it does | What it costs |
 |---|---|---|
 | **Installing** this skill | gives you these instructions. Saves nothing, signs nothing | nothing |
-| **Setting up** the reserve | approves the savings budget and puts the contract at the reserve address, so savings have a way out before any go in | about a cent of gas, and 0.000001 USDC |
 | **Enabling** a rule | says what to save | a signature, no gas |
+| **Setting up** the reserve | approves the savings budget and puts the contract at the reserve address, so savings have a way out before any go in | under a cent of gas, and 0.000001 USDC |
 
-Saving starts once both are done. Do them in that order, rule first: the rule
-moves no money, and a live STAQ API that predates the activation fix refuses
-`/activate` with `no_rule` until a rule exists.
+Saving starts once both are done. Do them in that order, the rule first: the
+rule moves no money, and every version of the STAQ API accepts that order.
 
 The endpoint for the setup is named `/activate`. To a user, call it "a one-time
 setup, under a cent": "activate" and "deploy" mean nothing to them.
@@ -1233,15 +1233,15 @@ because you cannot tell which it was from the inside.
 retry, and do not fall back to a second attempt with different values.
 
 **A refusal from the wallet's own security scanner is not an obstacle to solve.**
-If the wallet (Bankr, for example) blocks one of these calls, report what it said and stop. Do not suggest
-another wallet, another interface, or any route that enforces fewer checks. A
-scanner refusing to let someone approve an unverified contract is the scanner
-working, and teaching a user to go around it is worse than the save being missed,
-because the habit outlives the transaction. This happened for real: the setup
-approval was refused as `unverified_contract`, and a Bankr agent twice offered an
-"external wallet interface" without the check. The right answer was to stop.
-A refused setup also means no saves: nothing goes into a reserve that cannot yet
-pay out.
+If the wallet (Bankr, for example) blocks one of these calls, report what it
+said and stop. Do not suggest another wallet, another interface, or any route
+that enforces fewer checks. A scanner refusing to let someone approve an
+unverified contract is the scanner working, and teaching a user to go around it
+is worse than the save being missed, because the habit outlives the transaction.
+This happened for real: the setup approval was refused as `unverified_contract`,
+and a Bankr agent twice offered an "external wallet interface" without the
+check. The right answer was to stop. A refused setup also means no saves:
+nothing goes into a reserve that cannot yet pay out.
 
 ### The destination
 
@@ -1315,12 +1315,12 @@ pay out.
 | Case | What it looks like | What you do |
 |---|---|---|
 | A duplicate | Any record already exists for this source transaction, `failed` included | Refuse. One transaction, one save, ever |
-| A race | Two runs both find no record for the same trade | Only the one whose save claim returns `200` transfers. The other gets `409 save_claimed` and stops |
+| A race | Two runs both find no record for the same trade | Only the one whose save claim returns `200` saves. The other gets `409 save_claimed` and stops |
 | No claim | The claim endpoint is unreachable or answers anything but `200` | Save nothing |
 | A save sent as a plain transfer | A quote `amount` sent through `/wallet/transfer` | Never. Bankr refuses it anyway, and a transfer carries no `ref`. Saves go through the hub |
 | A missed save collected later | Adding an earlier trade's save to this one, or "catching up" after a top-up | Never. One trade, one save, at the time, or none |
 | A budget topped up unasked | An approval the user did not say yes to | Refuse. Ask once, then wait |
-| An ambiguous broadcast | A timeout, or a lost receipt, after you may have sent | Reconcile the record and the chain. **Never** send a second transfer to find out |
+| An ambiguous broadcast | A timeout, or a lost receipt, after you may have sent | Reconcile the record and the chain: `refUsed(wallet, ref)` on the hub says whether the save happened. **Never** send a second save to find out |
 | No bookkeeping | You cannot write to `/.staq/saves/` or read it back | Do not save automatically at all |
 | A ledger that forgets | The record was kept in `/runs`, which is conversation-scoped and expires | Treat it as no record. Keep this state on the root filesystem |
 | A simulation mistaken for proof | `eth_call` returned `"0x"` against an address with no code | Not a success. That is the no-op, and `eth_getCode` is what catches it |
@@ -1364,7 +1364,7 @@ much*, and the difference matters:
   withdraw, cannot claim, and cannot pay anyone, including itself. It **can**
   put idle savings into that vault without the user asking: the signed yield
   request is STAQ's policy, and the contract does not require it. So the vault
-  risk below can reach savings the user never chose to invest.
+  risk above can reach savings the user never chose to invest.
 
 Say exactly that if a user asks. Do not overclaim, do not imply STAQ holds their
 savings, and do not describe the service as free. In particular, **when a user is
@@ -1380,9 +1380,9 @@ and only one of them is honest here.
 |---|---|---|---|
 | `POST` | `/v1/auth/nonce` | Issues a single-use nonce | none |
 | `GET` | `/v1/wallets/:addr` | The current rule, the reserve address, and whether the reserve is deployed | none |
-| `PUT` | `/v1/wallets/:addr/rule` | Enable, change or pause saving | signed `STAQ rule update v1` |
+| `PUT` | `/v1/wallets/:addr/rule` | Enable, change or pause saving | signed `STAQ rule update v2` |
 | `POST` | `/v1/quotes` | How much to save for one transaction | none, rate-limited |
-| `POST` | `/v1/wallets/:addr/saves` | Claims one save, so only one run transfers it | signed `STAQ save v1` |
+| `POST` | `/v1/wallets/:addr/saves` | Claims one save, so only one run makes it | signed `STAQ save v1` |
 | `POST` | `/v1/wallets/:addr/saves/confirm` | Reports the hub call and the buy a save made; STAQ checks both on chain | none |
 | `GET` | `/v1/wallets/:addr/summary` | The three buckets, balances, vault position, history | none |
 | `POST` | `/v1/wallets/:addr/stocks/convert` | The call that turns index shares in the wallet into the stocks they hold, and what each pays out | none |
@@ -1392,8 +1392,9 @@ and only one of them is honest here.
 | `POST` | `/v1/wallets/:addr/claim` | Returns withdrawal calldata | signed `STAQ claim v1` |
 | `GET` | `/v1/health` | Service status and pinned-address check | none |
 
-There is no session and no API key. Reads are public because everything they
-return is already on chain.
+There is no session and no API key. Reads are public and move nothing:
+balances are read from the chain, and the rest is the wallet's STAQ settings
+and totals, which hold no key and authorise nothing.
 </pre></div>
       <label class="more-label" for="more"><span class="open">Read the whole file</span><span class="shut">Show less</span></label>
     </div>

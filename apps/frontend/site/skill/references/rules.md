@@ -87,11 +87,12 @@ places, so money never passes through a float.
 
 ## Flow
 
-**Before step 1, on a first enable: the reserve must already have code.** Derive
-it (below), `eth_getCode` it, and if it is empty run the one-time setup in
-`claiming.md` first, then read `owner()`. If the setup does not complete, sign
-nothing: an enabled rule with no contract behind it would only send savings
-somewhere they cannot yet come back from.
+**On a first enable, sign the rule first, then run the one-time setup.** The
+rule moves no money: every quote for a reserve with no code is a skip, so a
+rule with no contract behind it saves nothing. After the rule, derive the
+reserve (below) and `eth_getCode` it. If it is empty, run the setup in
+`claiming.md`, then read `owner()`. If the setup does not complete, saving has
+not started: tell the user, and nothing is saved until it does.
 
 ```bash
 # 1. Challenge

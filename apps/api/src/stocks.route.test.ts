@@ -9,7 +9,7 @@ import type { Repos } from "./db/repos.ts";
 import type { ReserveService } from "./reserve/service.ts";
 
 const MAG7 = getAddress("0x4A2F6e708868d503fd6401c24Dd13Bb44136591f");
-const NVDAC = getAddress("0xb200000000000000000000000000000000000001");
+const AAPLC = getAddress("0xb200000000000000000000000000000000000001");
 
 const composition: IndexComposition = {
   index: MAG7,
@@ -17,9 +17,9 @@ const composition: IndexComposition = {
   sharePriceUsdMicros: 1_903_056n,
   stocks: [
     {
-      token: NVDAC,
-      symbol: "NVDAc",
-      decimals: 18,
+      token: AAPLC,
+      symbol: "AAPLc",
+      decimals: 8,
       lifecycle: "active",
       status: "ok",
       held: 5_219_775n,
@@ -64,9 +64,9 @@ test("the stocks endpoint says what the STAQ index holds, with weights, holdings
     sharePriceUsdMicros: "1903056",
     stocks: [
       {
-        token: NVDAC,
-        symbol: "NVDAc",
-        decimals: 18,
+        token: AAPLC,
+        symbol: "AAPLc",
+        decimals: 8,
         lifecycle: "active",
         status: "ok",
         held: "5219775",

@@ -7,8 +7,8 @@ curl -s "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/summary"
 ```
 
 Returns the reserve address, live balances read from chain, the vault position,
-the three buckets (savings, stocks and what waits for stocks, see
-`stocks.md`), and lifetime saved in micro-dollars. `balances` is what sits idle in the
+the three buckets (savings, stocks and what waits for stocks, see `stocks.md`),
+and lifetime saved in micro-dollars. `balances` is what sits idle in the
 reserve: every entry there is `earning: false`, and `canEarn` says whether its
 asset could go into the vault. `deposited` is what is actually in the vault,
 with its current value. Only `deposited` is earning. (Older API versions marked
@@ -16,16 +16,15 @@ idle USDC `earning: true` because a vault exists for it, and had no `deposited`;
 if you see that shape, read `balanceOf(reserve)` on the pinned vault before
 calling anything earning.) Report idle and earning separately, and say why a
 balance is idle, rather than presenting one total as though all of it were at
-work. Divide by 1,000,000 for dollars, and format
-only at the moment you show it to the user.
+work. Divide by 1,000,000 for dollars, and format only at the moment you show it
+to the user.
 
 If the API is unreachable, say so. "I can't reach STAQ right now" is true;
 reporting zero is not, and the difference matters to someone deciding whether
 something has gone wrong.
 
-Balances come from the chain, so this keeps working whether or not STAQ's
-backend is healthy. Everything is also visible on Basescan at the reserve
-address.
+Balances are read live from the chain, not from STAQ's own records. If the
+API is down, everything is still visible on Basescan at the reserve address.
 
 ## Claiming
 
@@ -121,10 +120,10 @@ and you can rebuild both because you know every argument of both:
 - `value` is `"0"` on both. STAQ never asks you to send native value in any flow.
   A non-zero value did not come from STAQ.
 - **The approval is for exactly the budget the user agreed**, with the pinned
-  hub as spender. Never unlimited, never above $1,000, never a figure they did
-  not say. Quote the user the dollar figure, "a $10 savings budget", never base
-  units. The hub can spend it only when this wallet itself calls `allocate`, and
-  only into this wallet's own reserve.
+  hub as spender. Never unlimited, and never a figure they did not say. Quote
+  the user the dollar figure, "a $10 savings budget", never base units. The hub
+  can spend it only when this wallet itself calls `allocate`, and only into
+  this wallet's own reserve.
 - **Simulate each step just before submitting it.** Not both up front: step 2
   spends the allowance step 1 creates, so simulating it early reverts with
   `ERC20: transfer amount exceeds allowance`. That is the pair working, and

@@ -24,6 +24,7 @@ export * from "./pricing.ts";
 export * from "./verify.ts";
 export * from "./ref.ts";
 export * from "./bankrIndex.ts";
+export * from "./indexRouter.ts";
 
 /**
  * One chain, one adapter.

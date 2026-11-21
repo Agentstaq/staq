@@ -187,6 +187,8 @@ claim with `Token:` set to the pinned index. The instruction is `claim(index,
 shares)`, an amount of one token, with the shares the reserve holds; read
 `balanceOf(reserve)` on the index to know the figure you expect. What arrives in
 the wallet is the index token itself, not USDC: say so before they confirm.
+If they want the stocks themselves, the index's own `redeem` turns the claimed
+shares into them; see `SKILL.md`, "Turning stocks into the stocks themselves".
 
 **A selector of `0x355ad3af` is `investInVault`.** It is addressed to the right
 reserve, carries zero value, and `onlyOwnerOrOperator` accepts the owner's

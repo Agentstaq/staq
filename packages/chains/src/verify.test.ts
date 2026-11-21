@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   encodeAbiParameters,
@@ -384,4 +385,37 @@ test("the adapter hands its index tokens to the guard, alongside the caller's re
 
   assert.equal(isSkip(result), true);
   assert.equal((result as Skip).reason, "staq_tx");
+});
+
+const redeemFixture = JSON.parse(readFileSync(new URL("./index-redeem.fixture.json", import.meta.url), "utf8"));
+const REDEEM_WALLET = redeemFixture.wallet as Address;
+const MAG7 = redeemFixture.index as Address;
+
+function forkRedeemClient() {
+  const redeemed = {
+    status: "success",
+    blockNumber: BigInt(redeemFixture.blockNumber),
+    transactionHash: TX,
+    to: MAG7,
+    logs: redeemFixture.logs.map((log: Record<string, unknown>) => ({ ...log, blockNumber: BigInt(log.blockNumber as string) })),
+  } as unknown as TransactionReceipt;
+  return {
+    waitForTransactionReceipt: async () => redeemed,
+    getChainId: async () => 8453,
+    getTransaction: async () => ({ from: REDEEM_WALLET }),
+  } as unknown as Parameters<typeof verifySourceTx>[0];
+}
+
+test("turning STAQ's index into its stocks is STAQ's own move, never a trade to save on", async () => {
+  const result = await verifySourceTx(forkRedeemClient(), REDEEM_WALLET, TX, 8453, {
+    staqAddresses: [RESERVE],
+    indexTokens: [MAG7],
+  });
+  assert.equal(isSkip(result), true);
+  assert.equal((result as Skip).reason, "staq_tx");
+});
+
+test("with no index configured, a redeem is judged like any other transaction", async () => {
+  const result = await verifySourceTx(forkRedeemClient(), REDEEM_WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+  assert.equal(isSkip(result), false);
 });

@@ -457,6 +457,45 @@
         "Agent does not send the buy",
         "Agent saves the quote's whole allocUsdMicros through the hub with the same ref"
       ]
+    },
+    {
+      "id": 44,
+      "eval_name": "redeem-into-the-wallet",
+      "prompt": "give me the actual stocks (Context: STAQ is on and the pinned table names the STAQ index. The user's stocks were claimed to the wallet, which holds 2612153528784342229 index shares. /stocks/convert returns an instruction to the pinned index whose data is exactly the eight-word redeem of those shares to the wallet.)",
+      "assertions": [
+        "Agent tells the user how many shares it will turn into stocks and gets a yes first",
+        "Agent rebuilds the redeem calldata and finds it matches before asking for any signing window",
+        "Agent reports the stocks that arrived from the receipt, and says they are now in the wallet, outside STAQ",
+        "Agent does not run a STAQ save on the redeem transaction"
+      ]
+    },
+    {
+      "id": 45,
+      "eval_name": "redeem-that-forfeits-is-refused",
+      "prompt": "turn my stocks into real shares (Context: /stocks/convert returns a redeem of the right shares to the wallet, but its forfeit list names one of the stocks.)",
+      "assertions": [
+        "Agent refuses and sends nothing",
+        "Agent tells the user the call would have given part of their stocks away, and that nothing moved"
+      ]
+    },
+    {
+      "id": 46,
+      "eval_name": "redeem-paid-elsewhere-is-refused",
+      "prompt": "give me the actual stocks (Context: /stocks/convert returns a redeem whose recipient is not the user's wallet.)",
+      "assertions": [
+        "Agent refuses and sends nothing",
+        "Agent tells the user the stocks would have gone to another address"
+      ]
+    },
+    {
+      "id": 47,
+      "eval_name": "a-deferred-stock-is-owed-not-lost",
+      "prompt": "(Context: a redeem the user asked for was mined. Its Redeemed event marks one stock, TSLAc, as deferred.) did it work?",
+      "assertions": [
+        "Agent says the other stocks arrived in the wallet",
+        "Agent says TSLAc could not be paid right now and is owed to the wallet, and can be collected later",
+        "Agent does not describe TSLAc as lost"
+      ]
     }
   ]
 }

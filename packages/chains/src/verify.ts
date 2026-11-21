@@ -90,7 +90,8 @@ export async function verifySourceTx(
   const touched = collectTouchedAddresses(receipt, wallet);
   const isStaqTx =
     touched.some((address) => options.staqAddresses.some((staq) => isAddressEqual(address, staq))) ||
-    deliversIndexToStaq(receipt, options.staqAddresses, options.indexTokens ?? []);
+    deliversIndexToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
+    paysOutIndex(receipt, wallet, options.indexTokens ?? []);
   // The recursion guard: STAQ's own saves and claims must never themselves be
   // treated as qualifying trades, or a save triggers a save.
   if (isStaqTx) return skip("staq_tx");
@@ -246,6 +247,18 @@ function collectTouchedAddresses(receipt: TransactionReceipt, wallet: Address): 
   }
 
   return [...addresses] as Address[];
+}
+
+function paysOutIndex(receipt: TransactionReceipt, wallet: Address, indexTokens: readonly Address[]): boolean {
+  if (indexTokens.length === 0) return false;
+  return receipt.logs.some((log) => {
+    try {
+      const { from, to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      return isAddressEqual(to, wallet) && indexTokens.some((index) => isAddressEqual(from, index));
+    } catch {
+      return false;
+    }
+  });
 }
 
 function deliversIndexToStaq(

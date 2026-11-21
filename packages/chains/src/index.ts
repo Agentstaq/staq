@@ -18,6 +18,7 @@ import { BasePriceOracle, type PriceOracle } from "./pricing.ts";
 import { classify, valuableOutflows, verifySourceTx, type VerifiedTx } from "./verify.ts";
 import { computeRef } from "./ref.ts";
 import { readIndexBuyTerms, readIndexHolding, readIndexNav, type IndexHolding } from "./bankrIndex.ts";
+import { previewIndexRedeem, type RedeemedStock } from "./indexRedeem.ts";
 import {
   quoteIndexBuy,
   readBuyAllowance,
@@ -35,6 +36,7 @@ export * from "./verify.ts";
 export * from "./ref.ts";
 export * from "./bankrIndex.ts";
 export * from "./indexRouter.ts";
+export * from "./indexRedeem.ts";
 
 /**
  * One chain, one adapter.
@@ -67,6 +69,7 @@ export interface ChainAdapter {
   buyAllowance(wallet: Address): Promise<BuyAllowance | Skip>;
   indexHolding(index: Address, holder: Address): Promise<IndexHolding | Skip>;
   indexNav(index: Address): Promise<IndexNav | Skip>;
+  previewIndexRedeem(index: Address, shares: bigint): Promise<RedeemedStock[] | Skip>;
 }
 
 /**
@@ -277,6 +280,10 @@ export class BaseAdapter implements ChainAdapter {
 
   indexNav(index: Address): Promise<IndexNav | Skip> {
     return readIndexNav(this.client, index);
+  }
+
+  previewIndexRedeem(index: Address, shares: bigint): Promise<RedeemedStock[] | Skip> {
+    return previewIndexRedeem(this.client, index, shares);
   }
 
   /**

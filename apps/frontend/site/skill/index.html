@@ -4,160 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install STAQ</title>
-<meta name="description" content="Install the STAQ savings skill into your Bankr agent with one line, or read the skill file first.">
-<link rel="icon" href="/favicon.svg">
+<meta name="description" content="Install the STAQ savings skill into your agent with one line, or read the skill file first.">
+<meta name="theme-color" content="#FAF4E6">
+<link rel="icon" type="image/png" href="/favicon-512.png">
+<link rel="apple-touch-icon" href="/favicon-512.png">
 <link rel="canonical" href="https://agentstaq.xyz/skill">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root{
-    --bg:#FAF4E6; --ink:#080B08; --muted:#3F463E; --dim:#4F564D;
-    --line2:#B0AB96; --hair:rgba(8,11,8,.055); --hover:#F2ECDC;
-    --navbg:rgba(250,244,230,.9); --lime:#A4FF00; --limeInk:#3F6200; --onlime:#080B08;
-    --pad:clamp(18px,4vw,44px);
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
-       font-family:'Inter Tight',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-  ::selection{background:var(--lime);color:var(--onlime)}
-  a{color:inherit}
-
-  .nav{display:flex;align-items:center;gap:18px;padding:14px var(--pad);background:var(--navbg);
-       border-bottom:1px solid var(--hair);position:sticky;top:0;z-index:30;backdrop-filter:blur(10px)}
-  .mark{display:flex;align-items:center;flex:none;padding:8px 12px;border:1px solid var(--line2);
-        background:var(--hover);text-decoration:none}
-  .mark img{width:55px;height:24px;display:block}
-  .nav .spacer{flex:1}
-  .nav a.back{font:500 12.5px/1 'Inter Tight';color:var(--dim);text-decoration:none}
-  .nav a.back:hover{color:var(--ink)}
-
-  .wrap{max-width:900px;margin:0 auto;padding:0 var(--pad)}
-  .hero{padding:clamp(40px,7vw,78px) 0 0}
-  h1{margin:0;max-width:18ch;font:500 clamp(32px,5.6vw,58px)/1.08 'Inter Tight';letter-spacing:-0.04em}
-  .lede{margin:20px 0 0;max-width:56ch;font:400 clamp(15px,1.9vw,18px)/1.6 'Inter Tight';color:var(--muted)}
-
-  .label{font:600 10px/1 'Inter Tight';letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
-  section{margin-top:clamp(34px,5.5vw,60px)}
-  h2{margin:12px 0 0;max-width:26ch;font:500 clamp(21px,3vw,30px)/1.12 'Inter Tight';letter-spacing:-0.03em}
-  .note{margin:14px 0 0;max-width:62ch;font:400 13.5px/1.65 'Inter Tight';color:var(--dim)}
-  .note a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
-  .note strong{color:var(--muted);font-weight:500}
-
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;
-       padding:16px 30px;border:0;border-radius:999px;background:var(--lime);color:var(--onlime);
-       font:600 clamp(14px,1.6vw,16px)/1 'Inter Tight';letter-spacing:.02em;cursor:pointer;
-       transition:transform .16s cubic-bezier(.2,.8,.2,1)}
-  .btn:hover{transform:translateY(-2px)}
-  .btn:active{transform:none}
-  .btn.small{padding:10px 18px;font-size:12px}
-  .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink)}
-
-  .cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:20px}
-  .cmd{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px;padding:13px 13px 13px 16px;
-       border:1px solid var(--ink);background:var(--hover)}
-  .cmd code{flex:1 1 min(360px,100%);min-width:0;word-break:break-all;color:var(--ink);
-            font:400 clamp(12px,1.5vw,13.5px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
-  .cmd .btn{flex:none}
-  .steps{display:flex;flex-wrap:wrap;gap:clamp(14px,2.4vw,32px);margin-top:26px;
-         padding-top:18px;border-top:1px solid var(--hair)}
-  .step{flex:1 1 min(210px,100%);min-width:0;display:flex;gap:11px;align-items:baseline}
-  .step b{font:600 10.5px/1.5 'Inter Tight';letter-spacing:.14em;color:var(--limeInk);flex:none}
-  .step span{font:400 13px/1.55 'Inter Tight';color:var(--muted)}
-  .say{display:inline-block;margin-top:2px;padding:2px 7px;background:var(--hover);
-       border:1px solid var(--hair);font:400 12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
-
-  .file{margin-top:16px;border:1px solid var(--ink);background:var(--hover)}
-  .file-top{display:flex;align-items:center;justify-content:space-between;gap:12px;
-            padding:10px 12px;border-bottom:1px solid var(--ink);background:var(--hover)}
-  .file-top span{font:600 10px/1.4 'Inter Tight';letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
-  pre{margin:0;padding:16px;max-height:330px;overflow:auto;background:var(--bg);
-      font:400 12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;
-      white-space:pre-wrap;word-break:break-word;color:var(--muted)}
-  .more{position:absolute;opacity:0;pointer-events:none}
-  .more-label{display:block;cursor:pointer;padding:13px 16px;border-top:1px solid var(--hair);
-              background:var(--hover);font:600 12px/1 'Inter Tight';letter-spacing:.06em;
-              text-transform:uppercase;color:var(--ink);text-align:center;user-select:none}
-  .more-label:hover{background:var(--bg)}
-  .more-label .shut{display:none}
-  .more:checked ~ .more-label .open{display:none}
-  .more:checked ~ .more-label .shut{display:inline}
-  .more:checked ~ .fade pre{max-height:none}
-  .more:checked ~ .fade::after{display:none}
-  .more:focus-visible ~ .more-label{outline:2px solid var(--ink);outline-offset:-2px}
-  .fade{position:relative}
-  .fade::after{content:'';position:absolute;left:0;right:0;bottom:0;height:64px;pointer-events:none;
-               background:linear-gradient(transparent,var(--bg))}
-
-  table{border-collapse:collapse;width:100%;margin-top:14px;font:400 13px/1.5 'Inter Tight'}
-  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
-  th{font:600 10px/1 'Inter Tight';letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-  td.addr a{color:var(--muted);text-decoration:underline;text-underline-offset:2px;
-            font:400 12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
-  .scroll{overflow-x:auto}
-
-  footer{margin:clamp(46px,7vw,78px) 0 40px;padding-top:22px;border-top:1px solid var(--hair);
-         font:400 13px/1.65 'Inter Tight';color:var(--dim);max-width:64ch}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,900&family=JetBrains+Mono:wght@400;500;700&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("staq-theme-v2");document.documentElement.dataset.theme=t==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}</script>
+<link rel="stylesheet" href="/site.css">
 </head>
-<body>
+<body class="skp">
 
-<div class="nav">
-  <a class="mark" href="/"><img src="/assets/staq-lockup-ink.svg" alt="STAQ"></a>
-  <div class="spacer"></div>
-  <a class="back" href="/">Back to site</a>
+<nav class="nav" id="nav"><div class="in">
+  <a class="logo" href="/" aria-label="STAQ home"><img class="lg-lt" src="/assets/staq-lockup-ink.png" alt="STAQ"><img class="lg-dk" src="/assets/staq-lockup-light.png" alt="STAQ"></a>
+  <div class="links slider"><span class="ind"></span>
+    <a href="/watch-a-save" data-nav="how">Watch a save</a>
+    <a class="bm" href="/stocks-maxxing" data-nav="stocks">Stocks</a>
+    <a href="/security" data-nav="security">Security</a>
+    <a href="https://docs.agentstaq.xyz/" data-nav="docs">Docs</a>
+  </div>
+  <div class="right">
+    <button class="tgl" id="tgl" aria-label="Switch light or dark mode">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+    </button>
+    <a class="btn out sm navcheck" href="/check-savings">Check savings</a>
+    <a class="btn lime sm navcta" href="/install">Install STAQ</a>
+    <button class="burger" id="burger" aria-label="Menu"><i></i><i></i></button>
+  </div>
+</div></nav>
+<div class="mnav" id="mnav">
+  <a href="/watch-a-save">Watch a save</a><a class="bm" href="/stocks-maxxing">Stocks <span class="soonp">Coming soon</span></a><a href="/security">Security</a><a href="https://docs.agentstaq.xyz/">Docs</a><a href="/check-savings">Check savings</a><a href="/install">Install STAQ</a>
 </div>
 
-<div class="wrap">
-
-  <div class="hero">
-    <h1>One line. Your agent does the rest.</h1>
-    <p class="lede">
-      STAQ is instructions, not a program. Your Bankr agent already has a wallet and can
-      call an API, so the skill file is the whole of it: what to do, and what to refuse.
-      Send your agent this line and it reads the file itself.
-    </p>
-
-    <div class="cmd">
-      <code id="install">install the staq skill from https://github.com/dxfareed/skills/tree/add-staq-skill/staq</code>
-      <button class="btn small" onclick="copyText('install', this)">Copy</button>
+<main>
+<section>
+  <div class="w">
+    <div class="ih">
+      <span class="pillk"><b>Skill</b> For Bankr Bot and any agent</span>
+      <h1>One line. Your agent does the rest.</h1>
+      <p>STAQ is instructions, not a program. Your agent already has a wallet and can call an API, so the skill file is the whole of it: what to do, and what to refuse. Send your agent this line and it reads the file itself.</p>
     </div>
 
-    <p class="note" style="margin-top:14px">Using another agent? Send it this line instead. It reads the current file straight from this site.</p>
-    <div class="cmd">
-      <code id="install2">read https://agentstaq.xyz/skill/SKILL.md and install it as the staq skill</code>
-      <button class="btn small" onclick="copyText('install2', this)">Copy</button>
-    </div>
+    <div class="dbody">
+      <article class="dsec">
+        <h3>Install</h3>
+        <div class="skcmd">
+          <code id="install">install the staq skill from https://github.com/BankrBot/skills/tree/main/staq</code>
+          <button class="btn lime sm" onclick="copyText('install', this)">Copy</button>
+        </div>
+        <p class="dnote">Using another agent? Send it this line instead. It reads the current file straight from this site.</p>
+        <div class="skcmd">
+          <code id="install2">read https://agentstaq.xyz/skill/SKILL.md and install it as the staq skill</code>
+          <button class="btn out sm" onclick="copyText('install2', this)">Copy</button>
+        </div>
+        <ol class="dsteps">
+          <li><b>Copy the line for your agent.</b></li>
+          <li><b>Send it to your agent.</b> Bankr Bot, or any agent that can sign on Base.</li>
+          <li><b>Then say it in your own words.</b> Your agent offers 10% of every buy, sell and send, from a $10 budget, and waits for your yes.<br><span class="say">save for me</span></li>
+        </ol>
+        <p class="dnote">Nothing is saved until you say yes. Want something else? Say it: "save 5%", "$1 a trade" or "$25 budget". After your yes, your agent signs your rule and runs a one-time setup that costs under a cent, so your savings have a home before the first trade is saved.</p>
+        <p class="dnote">The first line installs STAQ from Bankr's skill catalog. The newest version, the one shown below, is in review there (<a class="ul" href="https://github.com/BankrBot/skills/pull/868" target="_blank" rel="noopener">BankrBot/skills#868</a>) and reaches the catalog when it merges.</p>
+      </article>
 
-    <div class="steps">
-      <div class="step"><b>01</b><span>Copy the line above</span></div>
-      <div class="step"><b>02</b><span>Send it to your Bankr agent</span></div>
-      <div class="step"><b>03</b><span>Then say it in your own words:<br><span class="say">Enable STAQ, 10% of every trade</span></span></div>
-    </div>
+      <article class="dsec">
+        <h3>What your agent will do</h3>
+        <ul class="dlist">
+          <li><b>Save through the STAQ Hub.</b> Each save is one call from your wallet into your own reserve, from the budget you approved. Never unlimited.</li>
+          <li><b>Check STAQ's numbers.</b> Every quote is checked against the rule you signed. STAQ can narrow it, never widen it.</li>
+          <li><b>Save each trade once.</b> A save is claimed before it runs, and the Hub rejects a repeat on Base.</li>
+          <li><b>Ask once to put your savings to work</b> in the one Morpho vault STAQ allows.</li>
+          <li><b>Stocks, when they launch.</b> Only if you ask, part of each save buys the STAQ index into your savings. Your agent checks on Base that STAQ launched it first.</li>
+          <li><b>Refuse the rest.</b> A claim to anyone but you, a save to anywhere but your reserve, a quote bigger than your rule.</li>
+        </ul>
+      </article>
 
-    <p class="note">
-      <strong>Step 03 is not optional.</strong> Installing only gives your agent the
-      instructions. Nothing is saved, and nothing is signed, until you tell it your
-      rule and confirm it. Your agent will read the rule back to you before anything
-      is armed.
-    </p>
-  </div>
-
-  <section>
-    <div class="label">The file itself</div>
-    <h2>Read it before you install it.</h2>
-    <p class="note">
-      This is what your agent will follow, in full. You can also paste it straight into a
-      message instead of installing, though it is <strong>53 KB</strong>, so it will not fit
-      in a single API prompt and is a long paste in chat. The line above is easier.
-    </p>
-    <div class="file">
-      <div class="file-top">
-        <span>SKILL.md</span>
-        <button class="btn small" onclick="copyText('skill', this)">Copy the file</button>
-      </div>
-      <input class="more" type="checkbox" id="more">
-      <div class="fade"><pre id="skill">---
+      <article class="dsec">
+        <h3>Read it before you install it</h3>
+        <p>This is what your agent will follow, in full. At 71 KB it's too long to paste into one message, so the line above is easier.</p>
+        <div class="skfile">
+          <div class="skfile-top">
+            <span>SKILL.md</span>
+            <button class="btn out sm" onclick="copyText('skill', this)">Copy the file</button>
+          </div>
+          <input class="skmore" type="checkbox" id="more">
+          <div class="skfade"><pre id="skill">---
 name: staq
 description: Automatically save a slice of every buy, sell or send into your own STAQ reserve, where it earns yield on Morpho, and, if the user chooses, put part of each save into the STAQ stock index. Use when the user mentions STAQ, asks you to save for them or to start saving, asks to enable or change automatic savings, asks to put savings into stocks, asks how much they have saved, or asks to claim their savings; and after the agent completes a successful buy, sell or send.
 tags: [savings, defi, base, morpho, yield, stocks, automation]
@@ -1420,54 +1353,61 @@ There is no session and no API key. Reads are public and move nothing:
 balances are read from the chain, and the rest is the wallet's STAQ settings
 and totals, which hold no key and authorise nothing.
 </pre></div>
-      <label class="more-label" for="more"><span class="open">Read the whole file</span><span class="shut">Show less</span></label>
+          <label class="skmore-label" for="more"><span class="open">Read the whole file</span><span class="shut">Show less</span></label>
+        </div>
+        <p class="dnote">Also served as plain files: <a class="ul" href="/skill/SKILL.md">SKILL.md</a>, <a class="ul" href="/skill/references/rules.md">rules</a>, <a class="ul" href="/skill/references/quotes.md">quotes</a>, <a class="ul" href="/skill/references/stocks.md">stocks</a> and <a class="ul" href="/skill/references/claiming.md">claiming</a>.</p>
+      </article>
+
+      <article class="dsec">
+        <h3>Every claim in that file is a contract you can read</h3>
+        <p>Your savings live in a contract whose owner is your own wallet. <b>STAQ holds no key that can withdraw from it</b>, and the withdraw function takes no recipient, so nothing can send your money anywhere else.</p>
+        <div class="ctable">
+          <a class="crow" href="https://basescan.org/address/0xBAd52264820F196258728ddBd2B6eE9076042b5A#code" target="_blank" rel="noopener"><b>STAQ Hub<small>Derives every reserve from its owner's wallet</small></b><code>0xBAd52264820F196258728ddBd2B6eE9076042b5A</code><span class="go">Basescan ↗</span></a>
+          <a class="crow" href="https://basescan.org/address/0x5e65597Cd34da6Eea0804B236a454dC9101A5a28#code" target="_blank" rel="noopener"><b>Reserve implementation<small>claim() has no recipient. It pays the owner and nobody else</small></b><code>0x5e65597Cd34da6Eea0804B236a454dC9101A5a28</code><span class="go">Basescan ↗</span></a>
+          <a class="crow" href="https://basescan.org/address/0xb1551d5f8c39647e60f627658559105B331A5947#code" target="_blank" rel="noopener"><b>Vault registry<small>Ownerless. No function adds or replaces a vault</small></b><code>0xb1551d5f8c39647e60f627658559105B331A5947</code><span class="go">Basescan ↗</span></a>
+          <a class="crow" href="https://basescan.org/address/0x10Fe729a9b140BeF7e088460daad1b8eee918e9f#code" target="_blank" rel="noopener"><b>Fee config<small>feeBps() returns 1000, a 10% share of vault earnings</small></b><code>0x10Fe729a9b140BeF7e088460daad1b8eee918e9f</code><span class="go">Basescan ↗</span></a>
+        </div>
+        <p class="dnote">Stocks also go through Uniswap's Universal Router and Permit2, and Bankr's index contracts. The skill pins every address. STAQ takes 10% of what a Morpho vault earns: out of the profit, never out of what you saved, and nothing if a vault loses value.</p>
+      </article>
     </div>
-    <p class="note">
-      This is the current version, also served as plain files:
-      <a href="/skill/SKILL.md">SKILL.md</a>,
-      <a href="/skill/references/rules.md">rules</a>,
-      <a href="/skill/references/quotes.md">quotes</a>,
-      <a href="/skill/references/stocks.md">stocks</a> and
-      <a href="/skill/references/claiming.md">claiming</a>.
-      The Bankr line above still installs the previous version from Bankr's review
-      branch; it moves to Bankr's skill catalog with the next update.
-    </p>
-  </section>
+  </div>
+</section>
+</main>
 
-  <section>
-    <div class="label">Check it</div>
-    <h2>Every claim in that file is a contract you can read.</h2>
-    <p class="note">
-      Your savings live in a contract whose owner is derived on chain from your own wallet.
-      <strong>STAQ holds no key that can withdraw from it</strong>, and the withdraw function
-      takes no recipient argument, so there is no field anywhere that could send your money
-      somewhere else.
-    </p>
-    <div class="scroll"><table>
-      <tr><th>Contract</th><th>Address</th><th>What to look for</th></tr>
-      <tr><td>StaqHub</td>
-          <td class="addr"><a href="https://basescan.org/address/0xBAd52264820F196258728ddBd2B6eE9076042b5A#code">0xBAd52264820F196258728ddBd2B6eE9076042b5A</a></td>
-          <td>Derives every reserve from its owner&rsquo;s wallet</td></tr>
-      <tr><td>StaqReserveV2</td>
-          <td class="addr"><a href="https://basescan.org/address/0x5e65597Cd34da6Eea0804B236a454dC9101A5a28#code">0x5e65597Cd34da6Eea0804B236a454dC9101A5a28</a></td>
-          <td>claim() has no recipient. It pays the owner and nobody else</td></tr>
-      <tr><td>StaqVaultRegistry</td>
-          <td class="addr"><a href="https://basescan.org/address/0xb1551d5f8c39647e60f627658559105B331A5947#code">0xb1551d5f8c39647e60f627658559105B331A5947</a></td>
-          <td>Ownerless. No function adds or replaces a vault</td></tr>
-      <tr><td>StaqFeeConfig</td>
-          <td class="addr"><a href="https://basescan.org/address/0x10Fe729a9b140BeF7e088460daad1b8eee918e9f#code">0x10Fe729a9b140BeF7e088460daad1b8eee918e9f</a></td>
-          <td>feeBps() returns 1000, a 10% share of vault earnings</td></tr>
-    </table></div>
-  </section>
-
-  <footer>
-    STAQ takes 10% of what a Morpho vault earns. It comes out of the profit, never out of the
-    amount you saved, and never at all if a vault loses value.
-  </footer>
-
-</div>
+<footer>
+  <div class="w">
+    <div class="fglass">
+      <div class="ftop">
+        <div class="brand">
+          <img class="lg-lt" src="/assets/staq-lockup-ink.png" alt="STAQ"><img class="lg-dk" src="/assets/staq-lockup-light.png" alt="STAQ">
+          <p>Your agent saves a slice of every trade into a reserve only you can withdraw from.</p>
+          <div class="soc">
+            <a href="https://x.com/agentSTAQ" target="_blank" rel="noopener" aria-label="STAQ on X"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.3-8.3L1.9 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></a>
+            <a href="https://github.com/Agentstaq" target="_blank" rel="noopener" aria-label="STAQ on GitHub"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 00-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 011-2.7 3.6 3.6 0 01.1-2.7s.8-.3 2.7 1a9.4 9.4 0 015 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 011 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8V21c0 .3.2.6.7.5A10 10 0 0012 2z"/></svg></a>
+            <a href="mailto:agentstaq01@gmail.com" aria-label="Email STAQ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></a>
+          </div>
+        </div>
+        <div class="fcols">
+          <div><span class="k">Product</span><a href="/watch-a-save">Watch a save</a><a href="/calculator">Calculator</a><a href="/check-savings">Check savings</a><a href="/stocks-maxxing">Stocks Maxxing</a></div>
+          <div><span class="k">Trust</span><a href="/security">Security</a><a href="/security">Contracts</a><a href="/install">Install</a><a href="https://docs.agentstaq.xyz/">Docs</a><a href="/brand">Brand kit</a></div>
+        </div>
+      </div>
+      <div class="fbot"><span class="fstat"><span class="sdot"></span> All systems operational</span><span class="fcopy">© 2026 AGENTSTAQ<i> · </i><span>The allocation layer for onchain agents</span></span><span>Built on <img src="/assets/logo-base.svg" alt="Base" style="height:13px;width:41px;display:inline-block;margin-left:6px;vertical-align:-1px"></span></div>
+    </div>
+    <div class="fw">STAQ</div>
+  </div>
+</footer>
 
 <script>
+  document.getElementById('tgl').onclick = function () {
+    var d = document.documentElement, t = d.dataset.theme === 'dark' ? 'light' : 'dark';
+    d.dataset.theme = t;
+    try { localStorage.setItem('staq-theme-v2', t); } catch (e) {}
+  };
+  document.getElementById('burger').onclick = function () {
+    this.classList.toggle('x');
+    document.getElementById('mnav').classList.toggle('on');
+  };
   function copyText(id, btn) {
     var text = document.getElementById(id).innerText;
     var done = function () {
@@ -1481,7 +1421,6 @@ and totals, which hold no key and authorise nothing.
       fallback(text, done);
     }
   }
-  // http, older browsers and locked-down clipboard permissions all land here.
   function fallback(text, done) {
     var ta = document.createElement('textarea');
     ta.value = text;
@@ -1490,7 +1429,7 @@ and totals, which hold no key and authorise nothing.
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { /* leave the button alone */ }
+    try { document.execCommand('copy'); done(); } catch (e) {}
     document.body.removeChild(ta);
   }
 </script>

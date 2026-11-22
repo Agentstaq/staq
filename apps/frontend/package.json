@@ -4,7 +4,7 @@
   "private": true,
   "description": "STAQ marketing site. Static: site/ is deployed as-is, with no build step.",
   "scripts": {
-    "dev": "serve -l 3000 site",
+    "dev": "serve -l 3000 -c ../serve.json site",
     "deploy": "wrangler pages deploy site --project-name=agentstaq"
   },
   "devDependencies": {

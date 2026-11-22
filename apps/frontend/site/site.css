@@ -1002,7 +1002,6 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 .skp .crow b{display:block}
 .skp .nav .links .ind{opacity:0}
 .skp a.ul{color:var(--tx);text-decoration:underline;text-underline-offset:3px}
-.hero.fxdots:before{display:none}
 .tflow span{transition:background-color .45s,color .45s,border-color .45s}
 .tflow i{transition:background-color .45s}
 .tflow i.f{background:var(--accTx)}
@@ -1028,3 +1027,11 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 @keyframes spill{0%{box-shadow:0 0 0 0 var(--sblueSoft)}70%,100%{box-shadow:0 0 0 12px transparent}}
 .splitv.play .tick span{animation:tkl 4.5s ease-in-out infinite}
 @keyframes tkl{0%,12%,100%{transform:none;box-shadow:0 0 0 0 transparent}5%{transform:translateY(-3px);box-shadow:0 0 0 1.5px var(--sblue)}}
+.phs{position:absolute;width:0;height:0;overflow:hidden}
+.ph{width:1em;height:1em;flex:none;display:inline-block;vertical-align:-.14em;fill:currentColor;--phd:var(--acc);--pho:.75}
+.chk i .ph{width:14px;height:14px}
+.op li i .ph{width:12px;height:12px}
+.vault .lock{display:grid;place-items:center;font-size:0;color:var(--tx)}
+.vault .lock .ph{width:30px;height:30px}
+.promises i{display:grid;place-items:center;color:var(--tx)}
+.promises .ph{width:20px;height:20px}

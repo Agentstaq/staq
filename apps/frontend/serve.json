@@ -1,0 +1,45 @@
+{
+  "directoryListing": false,
+  "rewrites": [
+    {
+      "source": "/watch-a-save",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/how-it-works",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/calculator",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/check-savings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/stocks-maxxing",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/security",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/install",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/brand",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/docs",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/skill",
+      "destination": "/skill/index.html"
+    }
+  ]
+}

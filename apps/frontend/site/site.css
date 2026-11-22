@@ -1003,3 +1003,28 @@ body:before{animation:none!important;filter:none!important;transform:none!import
 .skp .nav .links .ind{opacity:0}
 .skp a.ul{color:var(--tx);text-decoration:underline;text-underline-offset:3px}
 .hero.fxdots:before{display:none}
+.tflow span{transition:background-color .45s,color .45s,border-color .45s}
+.tflow i{transition:background-color .45s}
+.tflow i.f{background:var(--accTx)}
+.tterm{white-space:nowrap;overflow:hidden}
+.tcon{position:relative}
+.t-sec.play .tcon:after{content:"";position:absolute;left:0;right:0;top:0;height:34%;pointer-events:none;background:linear-gradient(180deg,transparent,var(--accSoft) 50%,transparent);animation:tscan 4.2s cubic-bezier(.45,0,.55,1) infinite}
+.t-sec.play .tcon .vb{animation:vbpop 4.2s ease-out infinite}
+.t-sec.play .tcon>span:nth-child(1) .vb{animation-delay:.55s}
+.t-sec.play .tcon>span:nth-child(2) .vb{animation-delay:1.05s}
+.t-sec.play .tcon>span:nth-child(3) .vb{animation-delay:1.55s}
+@keyframes tscan{0%{transform:translateY(-100%)}60%,100%{transform:translateY(300%)}}
+@keyframes vbpop{0%,9%,100%{transform:scale(1)}4%{transform:scale(1.28)}}
+.t-stocks.play:before{left:-8px;animation:tdrift 2.6s linear infinite}
+.t-stocks.play .tmaxx{animation:tmx 4.5s ease-in-out infinite}
+@keyframes tdrift{to{transform:translateX(8px)}}
+@keyframes tmx{0%,72%,100%{transform:rotate(-1.6deg)}80%{transform:rotate(1.4deg) scale(1.04)}88%{transform:rotate(-3deg)}}
+.branch .fl{stroke-width:3;stroke-linecap:round;stroke-dasharray:1 19;vector-effect:non-scaling-stroke;opacity:0}
+.branch .fl1{stroke:var(--sblue)}
+.branch .fl2{stroke:var(--stx)}
+.splitv.play .branch .fl{opacity:1;animation:bflow 1.4s linear infinite}
+@keyframes bflow{to{stroke-dashoffset:-40}}
+.splitv.play .save-in .pill{animation:spill 2.8s ease-out infinite}
+@keyframes spill{0%{box-shadow:0 0 0 0 var(--sblueSoft)}70%,100%{box-shadow:0 0 0 12px transparent}}
+.splitv.play .tick span{animation:tkl 4.5s ease-in-out infinite}
+@keyframes tkl{0%,12%,100%{transform:none;box-shadow:0 0 0 0 transparent}5%{transform:translateY(-3px);box-shadow:0 0 0 1.5px var(--sblue)}}

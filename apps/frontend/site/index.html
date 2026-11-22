@@ -111,7 +111,7 @@
       </a>
       <a class="tile t-check rv" href="/check-savings">
         <span class="k">Check savings</span>
-        <div class="tterm">&gt; 0x… paste a wallet<span class="caret"></span></div>
+        <div class="tterm"><span class="tt">&gt; 0x… paste a wallet</span><span class="caret"></span></div>
         <h3>See any reserve. No login.</h3>
         <span class="go">Check →</span>
       </a>
@@ -309,7 +309,7 @@
       <div class="sm-card rv">
         <div class="splitv">
           <div class="save-in"><span class="pill">Every save · <b>10% of your trade</b></span></div>
-          <div class="branch"><svg viewBox="0 0 1000 56" preserveAspectRatio="none" aria-hidden="true"><path class="p1" d="M500 0 V16 Q500 28 488 28 H262 Q250 28 250 40 V56" fill="none" stroke-width="2"/><path class="p2" d="M500 0 V16 Q500 28 512 28 H738 Q750 28 750 40 V56" fill="none" stroke-width="2"/></svg></div>
+          <div class="branch"><svg viewBox="0 0 1000 56" preserveAspectRatio="none" aria-hidden="true"><path class="p1" d="M500 0 V16 Q500 28 488 28 H262 Q250 28 250 40 V56" fill="none" stroke-width="2"/><path class="p2" d="M500 0 V16 Q500 28 512 28 H738 Q750 28 750 40 V56" fill="none" stroke-width="2"/><path class="fl fl1" d="M500 0 V16 Q500 28 488 28 H262 Q250 28 250 40 V56" fill="none"/><path class="fl fl2" d="M500 0 V16 Q500 28 512 28 H738 Q750 28 750 40 V56" fill="none"/></svg></div>
           <div class="half usdc">
             <div class="pct">50%</div>
             <h4>USDC → Morpho</h4>
@@ -940,6 +940,30 @@
     }
   };
   fx.add($('#fxHome'),homeBg[(new URLSearchParams(location.search).get('bg')||'ribbon').toLowerCase()]||homeBg.ribbon);
+
+  const lives=[];
+  const liveIO=new IntersectionObserver(es=>es.forEach(e=>{const L=lives.find(l=>l.el===e.target);L.vis=e.isIntersecting;L.sync();}),{threshold:.15});
+  const live=(el,steps,reset)=>{if(!el)return;let h=0,k=0;
+    const run=()=>{h=0;const ms=steps?steps(k++):0;if(ms)h=setTimeout(run,ms);};
+    const L={el,vis:false,sync(){const go=L.vis&&!fx.still&&!document.hidden,was=el.classList.contains('play');el.classList.toggle('play',go);
+      if(go&&!was)run();if(!go&&was){clearTimeout(h);h=0;k=0;reset&&reset();}}};
+    lives.push(L);liveIO.observe(el);};
+  document.addEventListener('visibilitychange',()=>lives.forEach(L=>L.sync()));
+  const tf=$$('.t-how .tflow span'),tl=$$('.t-how .tflow i');
+  const flowAt=a=>{tf.forEach((x,i)=>x.classList.toggle('g',i===a));tl.forEach((x,i)=>x.classList.toggle('f',i<a));};
+  live($('.t-how'),k=>{flowAt((k+1)%3);return 1700;},()=>{flowAt(1);tl.forEach(x=>x.classList.remove('f'));});
+  live($('.t-sec'));
+  live($('.t-stocks'));
+  const tt=$('.t-check .tt');
+  if(tt){const ph=tt.textContent,addr='> 0x7a3f…c91e',fr=[[ph,1800]];
+    for(let i=3;i<=addr.length;i++)fr.push([addr.slice(0,i),i===addr.length?700:75]);
+    fr.push(['✓ $18.40 saved · earning',2600]);
+    live($('.t-check'),k=>{const f=fr[k%fr.length];tt.textContent=f[0];return f[1];},()=>{tt.textContent=ph;});}
+  const sv=$('.splitv');
+  if(sv){$$('.splitv .tick span').forEach((x,i)=>x.style.animationDelay=(i*.45)+'s');
+    let counted=false;
+    live(sv,()=>{if(!counted){counted=true;const ps=$$('.splitv .half .pct'),t0=performance.now();
+      const f=n=>{const q=Math.min(1,(n-t0)/900);ps.forEach(e=>e.textContent=Math.round(50*(1-Math.pow(1-q,3)))+'%');if(q<1)requestAnimationFrame(f);};requestAnimationFrame(f);}return 0;});}
 
   fx.add($('#fxHow'),{
     draw(cx,w,h,t,dk){

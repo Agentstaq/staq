@@ -26,7 +26,7 @@
  * or a selector, and it is something an agent can do with string concatenation.
  */
 
-import { applyBasisPoints, type UsdMicros } from "./money.ts";
+import { applyBasisPoints, BPS_DENOMINATOR, type UsdMicros } from "./money.ts";
 import { splitOf, type Rule, type TxType } from "./rules.ts";
 
 /**
@@ -99,6 +99,7 @@ export const REFUSAL_REASONS = [
   "index_mismatch",
   "not_staq_index",
   "buy_not_in_rule",
+  "stocks_balance_unverifiable",
   "buy_terms_invalid",
 ] as const;
 
@@ -285,7 +286,14 @@ export interface UntrustedIndexBuy {
 }
 
 export interface UntrustedStocks {
+  readonly shareOfSave: string;
+  readonly waitingBefore: string;
+  readonly waitingAfter: string;
   readonly buy?: UntrustedIndexBuy;
+}
+
+export interface StocksAuthorization {
+  readonly waitingBefore: bigint;
 }
 
 /**
@@ -413,6 +421,7 @@ export interface CheckSaveInput {
   readonly executedType: TxType | undefined;
   /** Any existing record for this source transaction. */
   readonly execution: ExecutionRecord | undefined;
+  readonly stocksAuthorization?: StocksAuthorization;
   readonly chainId: number;
 }
 
@@ -493,8 +502,10 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
   if (usd === undefined) {
     return refuse("amount_malformed", "allocUsdMicros is not a decimal integer");
   }
-  const offeredBuy = quote.stocks?.buy;
-  if (offeredBuy !== undefined && splitOf(authorized.rule).stocksBps === 0n) {
+  const stocks = quote.stocks;
+  const offeredBuy = stocks?.buy;
+  const stocksBps = splitOf(authorized.rule).stocksBps;
+  if (offeredBuy !== undefined && stocksBps === 0n) {
     return refuse("buy_not_in_rule", "the signed rule puts nothing into stocks");
   }
   const buyAmountIn = offeredBuy === undefined ? 0n : parseIntegerString(offeredBuy.amountIn);
@@ -512,6 +523,32 @@ export function checkSave(input: CheckSaveInput): AcceptedSave | Refusal {
   // stated dollar amount, or the reverse, no longer passes.
   if (input.pinnedFundingDecimals === 6 && amount + buyAmountIn !== usd) {
     return refuse("amount_inconsistent", "token amount and stated dollar value disagree");
+  }
+
+  if (stocks !== undefined) {
+    const shareOfSave = parseIntegerString(stocks.shareOfSave);
+    const waitingBefore = parseIntegerString(stocks.waitingBefore);
+    const waitingAfter = parseIntegerString(stocks.waitingAfter);
+    if (shareOfSave === undefined || waitingBefore === undefined || waitingAfter === undefined) {
+      return refuse("amount_malformed", "stocks ledger fields are not decimal integers");
+    }
+    if (input.stocksAuthorization === undefined) {
+      return refuse("stocks_balance_unverifiable", "no independently reconciled stocks balance is on record");
+    }
+    const signedShare = (usd * stocksBps) / BPS_DENOMINATOR;
+    if (shareOfSave !== signedShare) {
+      return refuse("amount_inconsistent", "the quote's stocks share differs from the signed split");
+    }
+    if (waitingBefore !== input.stocksAuthorization.waitingBefore) {
+      return refuse("amount_inconsistent", "the quote's carry-forward differs from the durable save records");
+    }
+    const authorisedStocks = waitingBefore + signedShare;
+    if (buyAmountIn > authorisedStocks) {
+      return refuse("amount_exceeds_rule", "the buy exceeds this save's signed share and reconciled carry-forward");
+    }
+    if (waitingAfter !== authorisedStocks - buyAmountIn) {
+      return refuse("amount_inconsistent", "the quote's remaining stocks balance is not reconciled");
+    }
   }
 
   if (usd > MAX_SAVE_USD_MICROS) {

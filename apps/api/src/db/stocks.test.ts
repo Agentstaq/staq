@@ -202,21 +202,17 @@ test("a smart account's one transaction can be both the buy and the save of the 
   });
 });
 
-test("a quoted buy that is never confirmed stops counting an hour after its deadline, so its share is offered again", { skip: !url }, async () => {
+test("an unconfirmed quoted buy keeps counting after its deadline, until its chain outcome is reconciled", { skip: !url }, async () => {
   await withRepos(async (repos) => {
     const forgotten = freshWallet();
     await confirm(repos, forgotten, await quoteSave(repos, forgotten, plan(usd(5))));
     await quoteSave(repos, forgotten, plan(usd(1), usd(6), nowSeconds() - 7_200n));
-    assert.equal(await repos.waitingForStocks(forgotten), usd(5), "a buy two hours past its deadline is not in flight");
+    assert.equal(await repos.waitingForStocks(forgotten), 0n, "expiry cannot prove that a receipt-less buy failed");
 
     const inFlight = freshWallet();
     await confirm(repos, inFlight, await quoteSave(repos, inFlight, plan(usd(5))));
     await quoteSave(repos, inFlight, plan(usd(1), usd(6)));
     assert.equal(await repos.waitingForStocks(inFlight), 0n, "a buy within its deadline may be in flight: never offered twice");
 
-    const late = freshWallet();
-    await confirm(repos, late, await quoteSave(repos, late, plan(usd(5))));
-    await quoteSave(repos, late, plan(usd(1), usd(6), nowSeconds() - 1_800n));
-    assert.equal(await repos.waitingForStocks(late), 0n, "within the hour after its deadline it still counts, while its confirm may come");
   });
 });

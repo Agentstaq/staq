@@ -128,6 +128,9 @@ function buy(overrides: Partial<UntrustedIndexBuy> = {}): UntrustedIndexBuy {
 }
 
 function quote(offered: UntrustedIndexBuy | null = buy(), overrides: Partial<UntrustedQuote> = {}): UntrustedQuote {
+  const amountIn = offered === null || !/^(0|[1-9][0-9]*)$/.test(offered.amountIn) ? 0n : BigInt(offered.amountIn);
+  const shareOfSave = 10_000_000n;
+  const waitingBefore = amountIn > shareOfSave ? amountIn - shareOfSave : 0n;
   return {
     decision: "allocate",
     ref: REF,
@@ -137,12 +140,21 @@ function quote(offered: UntrustedIndexBuy | null = buy(), overrides: Partial<Unt
     txType: "buy",
     allocUsdMicros: "20000000",
     ruleVersion: "2",
-    ...(offered === null ? {} : { stocks: { buy: offered } }),
+    ...(offered === null
+      ? {}
+      : {
+          stocks: {
+            shareOfSave: String(shareOfSave),
+            waitingBefore: String(waitingBefore),
+            waitingAfter: String(waitingBefore + shareOfSave - amountIn),
+            buy: offered,
+          },
+        }),
     ...overrides,
   };
 }
 
-function save(offered: UntrustedQuote) {
+function save(offered: UntrustedQuote, waitingBefore = 0n) {
   return checkSave({
     quote: offered,
     derived,
@@ -152,12 +164,13 @@ function save(offered: UntrustedQuote) {
     evidence: { kind: "stable_leg", usdMicros: 200_000_000n as UsdMicros },
     executedType: "buy",
     execution: undefined,
+    stocksAuthorization: offered.stocks === undefined ? undefined : { waitingBefore },
     chainId: 8453,
   });
 }
 
-function accepted(offered: UntrustedQuote): AcceptedSave {
-  const result = save(offered);
+function accepted(offered: UntrustedQuote, waitingBefore = 0n): AcceptedSave {
+  const result = save(offered, waitingBefore);
   assert.ok(!isRefusal(result), isRefusal(result) ? result.detail : "");
   return result;
 }
@@ -172,11 +185,12 @@ function check(
     rule?: Rule;
     now?: bigint;
     nav?: IndexNav | null;
+    waitingBefore?: bigint;
   } = {}
 ) {
   return checkIndexBuy({
     buy: offered,
-    accepted: accepted(options.quoted ?? quote(offered)),
+    accepted: accepted(options.quoted ?? quote(offered), options.waitingBefore),
     derived,
     authorized: authorized(options.rule ?? halfInStocks),
     route: ROUTE,
@@ -263,7 +277,7 @@ test("counterexample: every word of the call is compared, not only where it goes
 
 test("a buy covering the whole save leaves nothing for the hub, and falls back to all of it", () => {
   const offered = buyOf(20_000_000n);
-  const result = check(offered, { quoted: quote(offered, { amount: "0" }) });
+  const result = check(offered, { quoted: quote(offered, { amount: "0" }), waitingBefore: 10_000_000n });
   assert.ok(!isRefusal(result) && result.kind === "buy");
   assert.equal(result.allocateAfterBuy, 0n);
   assert.equal(result.allocateIfNotBought, 20_000_000n);

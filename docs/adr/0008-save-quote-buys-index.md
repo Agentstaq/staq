@@ -5,7 +5,7 @@
 - **Applies to:**
   - `apps/api/src/engine/stocks.ts` (`planSave`, `storeStocksPlan`, `readStocksPlan`) and its tests
   - `apps/api/src/engine/quote.ts` (the `stocks` field, `QuoteDeps.indexBuying`, `QuoteRepos.waitingForStocks`) and its tests
-  - `apps/api/src/db/repos.ts` (`waitingForStocks`, `UNCONFIRMED_BUY_GRACE_SECONDS`, the `stocks` columns in `upsertQuote` and `findQuote`), `apps/api/src/db/schema.sql` (`quotes.stocks_share`, `quotes.index_buy`, `quotes.stocks`, `save_claims.index_bought`), and `apps/api/src/db/stocks.test.ts`
+  - `apps/api/src/db/repos.ts` (`waitingForStocks`, the `stocks` columns in `upsertQuote` and `findQuote`), `apps/api/src/db/schema.sql` (`quotes.stocks_share`, `quotes.index_buy`, `quotes.stocks`, `save_claims.index_bought`), and `apps/api/src/db/stocks.test.ts`
   - The `indexBuying` wiring in `apps/api/src/app.ts`
   - `ChainAdapter.indexBuyMinimum`, `staqIndexPool`, `quoteIndexBuy`, `buyAllowance` and `indexNav` in `packages/chains/src/index.ts`
 
@@ -19,9 +19,9 @@
 
 Two facts shape it:
 
-- **Agents never report their saves.** The skill doesn't call
-  `POST /v1/wallets/:addr/saves/confirm`, so a quoted save may or may not
-  have happened.
+- **A quoted buy is not a receipt.** A router broadcast can succeed before
+  its deadline while a receipt request fails or reaches a lagging RPC. Deadline
+  expiry is therefore not evidence that the buy did not happen.
 - **The skill's rule:** "The API may narrow what you are authorised to do. It
   may never widen it." Overstating what waits would buy more stocks than the
   user signed for, which widens it. Understating it only leaves more in USDC.
@@ -37,14 +37,13 @@ Two facts shape it:
   quoted, so a buy that may be in flight is never offered twice. Once a
   confirmation records what was actually bought (`save_claims.index_bought`),
   that amount replaces it, including 0 when the agent fell back to USDC.
-- **An unconfirmed buy stops counting an hour after its deadline**
-  (`UNCONFIRMED_BUY_GRACE_SECONDS`, from the stored plan's `buy.deadline`).
-  - By then it was either mined or can never be.
-  - Counted forever, a confirm that never came would keep its amount, and the
-    waiting share of every later save up to that amount, in USDC for good:
-    it counts as bought while its own share was never owed.
-  - The cost: a buy that did land but was never confirmed is bought again
-    once. That's bounded by its amount, and it's still in the user's reserve.
+- **An unconfirmed buy keeps counting until its chain outcome is reconciled.**
+  The API never releases it merely because its deadline has passed. This can
+  conservatively leave later shares in USDC when an agent abandons a quote, but
+  it cannot offer an already-bought share a second time. The agent's durable
+  receipt ledger is the authority for executing a later buy
+  ([0010](0010-skill-v3-buys-stocks.md)); a stale API balance may narrow a buy
+  but may never widen one.
 - **With no confirmations at all,** nothing is owed. Each save then buys its
   own share when that reaches the minimum, with no catch-up. It never buys
   more than the rule says.
@@ -91,8 +90,8 @@ wallet can't pay for.
   `quotedOut`, `minAmountOut`, `gasLimit` and `deadline` (quote time + 900 s).
 - **The full plan is stored** (`quotes.stocks`, jsonb). Repeating the request
   returns the same decision without asking Bankr again, as every quote already
-  does. A buy whose deadline has passed fails its simulation, and the agent
-  falls back to allocating all of `S`.
+  does. A stale quote's buy cannot be newly sent; a broadcast buy with no
+  receipt remains an unresolved execution, not a fallback.
 
 **Production doesn't change until `STAQ_INDEX_ADDRESS` is set.**
 - Without it, a split rule's save is all USDC, so `amount` still equals
@@ -126,8 +125,8 @@ wallet can't pay for.
   - the ledger: confirmed-only shares, quoted buys counting at once, the zero
     floor, a fallback confirmation releasing the share, and wallets kept
     apart;
-  - an unconfirmed buy counting within an hour of its deadline, and not
-    after;
+  - an unconfirmed buy continuing to count after its deadline, until its
+    receipt is reconciled;
   - the case-insensitive join between quotes and claims.
 - **Confirming a save that includes a buy** is
   [0009](0009-confirm-save-with-index-buy.md). Catch-up only begins once

@@ -1,9 +1,9 @@
-# 0010. Skill v3 buys the index with the save, rebuilds the router call word by word, and falls back to all USDC
+# 0010. Skill v3 buys the index with the save, proves its stock balance, and leaves unknown broadcasts unresolved
 
 - **Status:** Accepted
 - **Date:** 2026-11-21
 - **Applies to:**
-  - `skill/staq/SKILL.md`, `skill/staq/references/stocks.md`, `skill/staq/references/quotes.md`, `skill/staq/references/rules.md`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`
+  - `skill/staq/SKILL.md`, `skill/staq/references/stocks.md`, `skill/staq/references/quotes.md`, `skill/staq/references/rules.md`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`, and the published copies under `apps/frontend/site/skill/`
   - `packages/core/src/buyGate.ts` (`encodeIndexBuyCall`, `encodePermit2Approve`, `checkIndexBuy`, `meetsIndexNavFloor`, `MAX_INDEX_BUY_NAV_DISCOUNT_BPS`, `planStocksSetup`)
   - `packages/core/src/gate.ts` (`checkSave`, `buildSaveTransfer`, `UntrustedQuote.stocks`, `AcceptedSave`, the three new refusal reasons)
   - `packages/chains/src/indexNavFloor.measure.ts`, which measures how much room the NAV floor leaves
@@ -46,6 +46,10 @@
   The quote's limit is twice the quoter's estimate: at most about 7.8M.
 - **A buy has a deadline,** the quote time plus 900 s. The router refuses it
   after that.
+- **A deadline does not settle an earlier broadcast.** A receipt can remain
+  unavailable after the router's deadline even when the transaction succeeded
+  before it. Allocating the full save in that state would spend the stock part
+  and the whole USDC save.
 - **Agents never called confirm.** Until now the skill didn't mention it, so
   `/summary`'s `lifetimeSavedUsdMicros` stayed 0 in production. The ledger
   releases a share that wasn't bought only on a confirmation.
@@ -74,6 +78,12 @@
     all of S goes through the hub (`checkIndexBuy` returns `index_unreadable`).
 - **The agreement check counts the buy:** `amount` + `buy.amountIn` =
   `allocUsdMicros`. `amount` may be `0` only when a buy covers the whole save.
+- **The stock amount is independently authorised.** For a save `S`, the agent
+  computes `share = S × signedStocksBps ÷ 10000` and reconstructs carry from
+  its durable, reconciled save records. `shareOfSave`, `waitingBefore` and
+  `waitingAfter` from the quote must respectively equal `share`, the durable
+  carry, and `carry + share − buy.amountIn`; the buy may be no more than
+  `carry + share`. API carry is never permission to buy more.
 - **A buy passes only if every one of these holds.** Any failure is a refusal:
   - the signed rule has a stocks share (a buy offered without one is the API
     granting more than was signed);
@@ -120,9 +130,12 @@
 - **Buy first, then call the hub:**
   - after a successful buy, the hub call carries `amount`;
   - with no buy, or a failed one, it carries `allocUsdMicros`;
-  - a buy with no receipt is waited on, never resent, and the hub isn't
-    called meanwhile. Past the deadline it can't be mined, so the wait is
-    bounded.
+  - before broadcasting, the agent writes the checked split, share, carry and
+    buy details to the source transaction's durable record; after broadcasting
+    it records the hash immediately;
+  - a buy with no receipt is unknown, never resent, and leaves both the hub
+    call and confirmation unsent until the hash is reconciled. Passing the
+    deadline is not proof that an earlier broadcast failed.
 - **The fallback is quiet; a refusal is spoken.** A simulation that reverts,
   a buy that reverts, or a buy the wallet refuses all mean the whole save
   goes in USDC. The wallet's refusal is reported to the user once.
@@ -182,6 +195,7 @@
     - the bytes against viem's;
     - every one of the 36 words, and a 37th;
     - the wallet as recipient;
+    - a buy above the signed share and a fabricated carry-forward;
     - each refusal;
     - the unreadable-index fallback;
     - the buy-only save;
@@ -189,8 +203,9 @@
       an expired one, unlimited included, at the budget;
     - the NAV floor at its exact boundary, an unreadable or incomplete NAV,
       and refusals coming before it.
-  - `gate.test.ts`: a buy under a rule with no stocks share refused by
-    `checkSave`, and a transfer of 0 refused by `buildSaveTransfer`.
+  - `gate.test.ts`: a buy under a rule with no stocks share, a buy above the
+    signed share, a fabricated carry-forward, and a transfer of 0 refused by
+    `checkSave` or `buildSaveTransfer`.
   - `indexRouter.test.ts`: the rebuild by hand equals viem, in both currency
     orders, and so does the Permit2 call.
   - `bankrIndex.test.ts`: NAV valuation, an incomplete NAV, a zero balance,
@@ -198,7 +213,7 @@
   - `summary.route.test.ts`: the buckets, no index, no valuation, waiting
     capped.
   - `reserve/claimIndex.test.ts`: claiming the index.
-- **The skill's prose is checked by nothing.** `evals.json` cases 26–43 cover
+- **The skill's prose is checked by nothing.** `evals.json` cases 26–55 cover
   the v3 behaviour, but CI doesn't run them.
 - **`indexNavFloor.measure.ts` only reads.** It quotes several buy sizes
   through Bankr's quoter and values each minimum out at the index's NAV. It

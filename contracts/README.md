@@ -1,19 +1,21 @@
-## Foundry
+# STAQ contracts
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+The contracts implement a deterministic, user-owned reserve on Base. The main
+deployment is ownerless and source-verified; its addresses and the protocol's
+trust model are in the [repository README](../README.md).
 
-Foundry consists of:
+| Contract | Role |
+|---|---|
+| `StaqHub` | Derives each wallet's reserve and allocates a token into it. A `ref` can be used once only. |
+| `StaqReserveV2` | The per-user reserve. Only its derived owner can claim; the operator can move funds only between the reserve and the registry's fixed vaults. |
+| `StaqVaultRegistry` | Immutable vault allowlist. |
+| `StaqFeeConfig` | Immutable 10% fee on vault gains, never on principal. |
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+Architecture decisions for these contracts live in [the ADRs](../docs/adr/README.md), rather than in source comments.
 
-## Documentation
+## Commands
 
-https://book.getfoundry.sh/
-
-## Usage
+Run these from this directory. Foundry is required; see the [Foundry book](https://book.getfoundry.sh/) for installation.
 
 ### Build
 
@@ -45,22 +47,10 @@ $ forge snapshot
 $ anvil
 ```
 
-### Deploy
+### Base fork tests
+
+The fork tests need a Base RPC URL:
 
 ```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
+$ BASE_RPC=<url> forge test --match-path 'test/*.fork.t.sol'
 ```

@@ -19,6 +19,7 @@ import {
   type AuthorizedRule,
   type DerivedReserve,
   type ExecutionRecord,
+  type StocksAuthorization,
   type TradeEvidence,
   type UntrustedQuote,
   type UntrustedIndexBuy,
@@ -87,6 +88,7 @@ function save(overrides: {
   evidence?: TradeEvidence;
   executedType?: TxType | undefined;
   execution?: ExecutionRecord | undefined;
+  stocksAuthorization?: StocksAuthorization;
 }) {
   return checkSave({
     quote: overrides.quote ?? quote(),
@@ -97,6 +99,7 @@ function save(overrides: {
     evidence: overrides.evidence ?? { kind: "stable_leg", usdMicros: 200_000_000n as UsdMicros },
     executedType: "executedType" in overrides ? overrides.executedType : "buy",
     execution: overrides.execution,
+    stocksAuthorization: overrides.stocksAuthorization,
     chainId: CHAIN_ID,
   });
 }
@@ -697,7 +700,13 @@ function offeredBuy(amountIn: string): UntrustedIndexBuy {
 }
 
 test("counterexample: a buy offered under a rule with no stocks share is refused by the save's own check", () => {
-  const result = save({ quote: quote({ amount: "10000000", stocks: { buy: offeredBuy("10000000") } }) });
+  const result = save({
+    quote: quote({
+      amount: "10000000",
+      stocks: { shareOfSave: "0", waitingBefore: "0", waitingAfter: "0", buy: offeredBuy("10000000") },
+    }),
+    stocksAuthorization: { waitingBefore: 0n },
+  });
   assert.equal(reasonOf(result), "buy_not_in_rule");
 });
 
@@ -705,9 +714,39 @@ test("counterexample: a save of zero is never sent as a transfer, even when a bu
   const halfInStocks: Rule = { ...tenPercent, split: { morphoBps: 5_000n, stocksBps: 5_000n } };
   const result = save({
     authorized: authorized(halfInStocks),
-    quote: quote({ amount: "0", stocks: { buy: offeredBuy("20000000") } }),
+    quote: quote({
+      amount: "0",
+      stocks: { shareOfSave: "10000000", waitingBefore: "10000000", waitingAfter: "0", buy: offeredBuy("20000000") },
+    }),
+    stocksAuthorization: { waitingBefore: 10_000_000n },
   });
   assert.equal(result.kind, "accept");
   if (result.kind !== "accept") return;
   assert.equal(reasonOf(buildSaveTransfer(result, 6)), "amount_malformed");
+});
+
+test("counterexample: a buy cannot exceed the signed stocks share without reconciled carry-forward", () => {
+  const halfInStocks: Rule = { ...tenPercent, split: { morphoBps: 5_000n, stocksBps: 5_000n } };
+  const result = save({
+    authorized: authorized(halfInStocks),
+    quote: quote({
+      amount: "0",
+      stocks: { shareOfSave: "10000000", waitingBefore: "0", waitingAfter: "0", buy: offeredBuy("20000000") },
+    }),
+    stocksAuthorization: { waitingBefore: 0n },
+  });
+  assert.equal(reasonOf(result), "amount_exceeds_rule");
+});
+
+test("counterexample: an API-provided carry-forward cannot authorise a larger stock buy", () => {
+  const halfInStocks: Rule = { ...tenPercent, split: { morphoBps: 5_000n, stocksBps: 5_000n } };
+  const result = save({
+    authorized: authorized(halfInStocks),
+    quote: quote({
+      amount: "0",
+      stocks: { shareOfSave: "10000000", waitingBefore: "10000000", waitingAfter: "0", buy: offeredBuy("20000000") },
+    }),
+    stocksAuthorization: { waitingBefore: 0n },
+  });
+  assert.equal(reasonOf(result), "amount_inconsistent");
 });

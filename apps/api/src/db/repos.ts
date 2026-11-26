@@ -42,8 +42,6 @@ export interface QuoteRow {
   readonly stocks?: StocksPlan;
 }
 
-export const UNCONFIRMED_BUY_GRACE_SECONDS = 3_600;
-
 export class Repos {
   private readonly db: Db;
 
@@ -278,8 +276,7 @@ export class Repos {
         COALESCE(SUM(
           CASE
             WHEN c.confirmed_at IS NOT NULL THEN COALESCE(c.index_bought, q.index_buy)
-            WHEN to_timestamp((q.stocks->'buy'->>'deadline')::double precision)
-              > now() - make_interval(secs => ${UNCONFIRMED_BUY_GRACE_SECONDS}) THEN q.index_buy
+            ELSE q.index_buy
           END
         ), 0) AS bought
       FROM quotes q

@@ -19,6 +19,13 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo [OK] Python found.
+
+where docker >nul 2>nul
+if %ERRORLEVEL% EQU 0 (
+    echo [OK] Docker found. Starting local containers...
+    docker compose -f infra\selfhost\docker-compose.yml --env-file infra\selfhost\.env.selfhost.local up -d db api >nul 2>nul
+)
+
 echo >> Starting STAQ node as: kabeer-pc
 echo >> Connecting with Fareed (Lagos) and CMG (Ilorin)...
 echo.

@@ -49,6 +49,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from telegram_notifier import TelegramNotifier
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DEFAULT_CONFIG_PATH = HERE / "cluster_config.json"
@@ -93,6 +96,17 @@ def load_config(config_path: Optional[Path] = None) -> dict:
         raise FileNotFoundError(f"Cluster config not found at {target}")
     with open(target, "r") as f:
         return json.load(f)
+
+
+def compute_speed_tag(score: Optional[float], is_alive: bool) -> str:
+    """Human-friendly speed rating for non-technical users."""
+    if not is_alive or score is None:
+        return "OFFLINE"
+    if score < 800:
+        return "FAST ⚡"
+    if score <= 1500:
+        return "AVERAGE 🟡"
+    return "SLOW 🐢"
 
 
 def get_local_node_name(config: dict, explicit_name: Optional[str] = None) -> str:
@@ -410,6 +424,11 @@ class ClusterDaemon:
         self.server: Optional[socketserver.TCPServer] = None
         self.last_known_leader: Optional[str] = None
 
+        bot_token = self.config.get("telegram_bot_token") or os.getenv("TELEGRAM_BOT_TOKEN")
+        chat_id = self.config.get("telegram_chat_id") or os.getenv("TELEGRAM_CHAT_ID")
+        self.notifier = TelegramNotifier(bot_token, chat_id)
+        self.node_liveness_cache: Dict[str, bool] = {}
+
     def start_http_server(self) -> None:
         daemon_self = self
 
@@ -524,11 +543,13 @@ class ClusterDaemon:
         nodes_status = []
         for name, node in self.nodes.items():
             bm = node.latest_benchmark
+            speed_tag = compute_speed_tag(bm.composite_score if bm else None, node.is_alive)
             nodes_status.append({
                 "name": name,
                 "role": node.role,
                 "rank": node.rank,
                 "is_alive": node.is_alive,
+                "speed_tag": speed_tag,
                 "mesh_ip": node.mesh_ip,
                 "last_seen_sec_ago": round(now - node.last_heartbeat, 1) if node.last_heartbeat > 0 else None,
                 "score": bm.composite_score if bm else None,
@@ -548,23 +569,24 @@ class ClusterDaemon:
 
     def print_status_table(self) -> None:
         status = self.get_cluster_status_dict()
-        print("\n" + "=" * 80)
+        print("\n" + "=" * 90)
         print(f" STAQ DECENTRALIZED CLUSTER STATUS (Local Node: {self.node_name})")
         print(f" Active Primary Leader: {status['active_leader'] or 'NONE (Election in progress)'}")
-        print("=" * 80)
-        print(f"{'NODE':<12} {'ROLE':<10} {'RANK':<6} {'STATUS':<8} {'SCORE':<8} {'API (ms)':<10} {'RPC (ms)':<10} {'DB (ms)':<10} {'LOAD'}")
-        print("-" * 80)
+        print("=" * 90)
+        print(f"{'NODE':<12} {'ROLE':<10} {'RANK':<6} {'SPEED':<12} {'STATUS':<8} {'SCORE':<8} {'API (ms)':<10} {'RPC (ms)':<10} {'DB (ms)':<10} {'LOAD'}")
+        print("-" * 90)
         for n in status["nodes"]:
             role_disp = n["role"].upper()
             status_disp = "ALIVE" if n["is_alive"] else "DOWN"
+            speed_disp = n["speed_tag"]
             score_disp = f"{n['score']:.1f}" if n["score"] is not None else "--"
             api_disp = f"{n['api_latency_ms']:.1f}" if n["api_latency_ms"] is not None else "--"
             rpc_disp = f"{n['rpc_latency_ms']:.1f}" if n["rpc_latency_ms"] is not None else "--"
             db_disp = f"{n['db_latency_ms']:.1f}" if n["db_latency_ms"] is not None else "--"
             load_disp = f"{n['cpu_load']:.2f}" if n["cpu_load"] is not None else "--"
 
-            print(f"{n['name']:<12} {role_disp:<10} {n['rank']:<6} {status_disp:<8} {score_disp:<8} {api_disp:<10} {rpc_disp:<10} {db_disp:<10} {load_disp}")
-        print("=" * 80 + "\n")
+            print(f"{n['name']:<12} {role_disp:<10} {n['rank']:<6} {speed_disp:<12} {status_disp:<8} {score_disp:<8} {api_disp:<10} {rpc_disp:<10} {db_disp:<10} {load_disp}")
+        print("=" * 90 + "\n")
 
     def run_cycle(self) -> None:
         # 1. Benchmark self
@@ -587,13 +609,45 @@ class ClusterDaemon:
         # 3. Evaluate speed hierarchy and leadership
         ranked, leader = self.hierarchy_engine.evaluate(self.nodes, now=now)
 
-        # 4. Detect leader transition
+        # 4. Check node state transitions (ALIVE <-> DOWN)
+        for name, node in self.nodes.items():
+            prev_alive = self.node_liveness_cache.get(name)
+            if prev_alive is not None and prev_alive != node.is_alive:
+                if not node.is_alive:
+                    self.notifier.notify_node_down(name, "Heartbeat timed out or node unreachable")
+                else:
+                    score = node.latest_benchmark.composite_score if node.latest_benchmark else None
+                    self.notifier.notify_node_recovered(name, score)
+            self.node_liveness_cache[name] = node.is_alive
+
+        # 5. Detect leader transition
         if leader != self.last_known_leader:
+            reason = "Cluster initialization" if self.last_known_leader is None else (
+                f"Previous leader '{self.last_known_leader}' is unreachable"
+                if not getattr(self.nodes.get(self.last_known_leader), "is_alive", False)
+                else f"Node '{leader}' is faster with lower latency"
+            )
+            leader_score = (
+                self.nodes[leader].latest_benchmark.composite_score
+                if (leader and leader in self.nodes and self.nodes[leader].latest_benchmark)
+                else None
+            )
+            self.notifier.notify_leader_switch(
+                prev_leader=self.last_known_leader,
+                new_leader=leader or "NONE",
+                reason=reason,
+                score=leader_score,
+                all_nodes=self.get_cluster_status_dict()["nodes"]
+            )
+
             if leader == self.node_name:
                 self.ingress_manager.promote_local_node_to_primary()
             elif self.last_known_leader == self.node_name:
                 self.ingress_manager.demote_local_node_to_standby(leader or "unknown")
             self.last_known_leader = leader
+
+        # 6. Check 6-hour periodic summary
+        self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
 
     def run(self, interval_seconds: Optional[int] = None) -> None:
         interval = interval_seconds or self.config.get("heartbeat_interval_seconds", 5)
@@ -629,6 +683,9 @@ def main():
     bm_cmd = subparsers.add_parser("benchmark", help="Run local speed benchmark")
     bm_cmd.add_argument("--config", help="Path to cluster_config.json")
 
+    tg_cmd = subparsers.add_parser("test-telegram", help="Send a test alert to the Telegram group chat")
+    tg_cmd.add_argument("--config", help="Path to cluster_config.json")
+
     args = parser.parse_args()
 
     cfg_path = Path(args.config) if getattr(args, "config", None) else None
@@ -654,6 +711,26 @@ def main():
         daemon = ClusterDaemon(cfg_path)
         daemon.run_cycle()
         daemon.print_status_table()
+
+    elif args.command == "test-telegram":
+        cfg = load_config(cfg_path)
+        bot_token = cfg.get("telegram_bot_token") or os.getenv("TELEGRAM_BOT_TOKEN")
+        chat_id = cfg.get("telegram_chat_id") or os.getenv("TELEGRAM_CHAT_ID")
+        notifier = TelegramNotifier(bot_token, chat_id)
+        if not notifier.is_configured:
+            print("\n[!] Telegram is NOT configured yet.")
+            print("Please add 'telegram_bot_token' and 'telegram_chat_id' in infra/cluster/cluster_config.json")
+            print("or export TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.")
+            sys.exit(1)
+        print("\n==> Sending test message to Telegram group chat...")
+        notifier.send_message(
+            "🚀 <b>STAQ Decentralized Cluster Notifier Connected!</b>\n\n"
+            "This bot will automatically notify this group whenever:\n"
+            "• The server switches to a new machine\n"
+            "• A computer goes down or recovers\n"
+            "• Every 6 hours with a speed leaderboard report"
+        )
+        print("Message dispatched! Check your Telegram group chat.\n")
 
     else:
         parser.print_help()

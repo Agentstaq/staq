@@ -1,6 +1,8 @@
 {
   "cluster_name": "staq-mainnet-cluster",
   "auth_secret": "staq-mesh-secret-change-me-in-production",
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
   "heartbeat_interval_seconds": 5,
   "heartbeat_timeout_seconds": 15,
   "hysteresis_threshold_pct": 20.0,

@@ -198,6 +198,22 @@ class TestClusterCoordinator(unittest.TestCase):
         _, leader = hierarchy.evaluate(nodes, now=now)
         self.assertEqual(leader, "kabeer-pc")
 
+    def test_telegram_notifier_unconfigured_safety(self):
+        from telegram_notifier import TelegramNotifier
+        notifier = TelegramNotifier("", "")
+        self.assertFalse(notifier.is_configured)
+        # Should not raise exception
+        notifier.notify_leader_switch("fareed-pc", "cmg-pc", "Speed test")
+        notifier.notify_node_down("kabeer-pc")
+        notifier.notify_node_recovered("kabeer-pc", 35.0)
+
+    def test_telegram_wat_time_formatting(self):
+        from telegram_notifier import TelegramNotifier
+        notifier = TelegramNotifier("fake_token", "fake_chat")
+        # 1700000000 is 2023-11-14 22:13:20 UTC -> 23:13:20 WAT
+        formatted = notifier._format_time(1700000000)
+        self.assertIn("WAT", formatted)
+
 
 if __name__ == "__main__":
     unittest.main()

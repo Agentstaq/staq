@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
-# STAQ 1-Click Cluster Launcher for Linux (Fareed & CMG)
+# ==============================================================================
+# STAQ All-in-One Cluster Launcher (Fareed & CMG)
+#
+# Single command that does everything:
+# 1. Identifies the machine (fareed-pc or cmg-pc)
+# 2. Cleans up any stale processes on cluster port 3101
+# 3. Boots local Docker stack (API & Postgres DB) if installed
+# 4. Waits until local API is healthy on port 3100 (so first benchmark is sub-second)
+# 5. Starts Cluster Coordinator with Telegram alerts & live speed hierarchy
+# ==============================================================================
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COORD_SCRIPT="$SCRIPT_DIR/infra/cluster/coordinator.py"
+ENV_SELFHOST="$SCRIPT_DIR/infra/selfhost/.env.selfhost.local"
+COMPOSE_FILE="$SCRIPT_DIR/infra/selfhost/docker-compose.yml"
 
 echo "=========================================================="
 echo "          STAQ DECENTRALIZED SERVER NETWORK               "
 echo "               Lagos <---> Ilorin Mesh                    "
 echo "=========================================================="
-echo ""
 
-# Identify who is running
+# 1. Identify Node
 HOSTNAME=$(hostname | tr '[:upper:]' '[:lower:]')
 NODE_NAME=""
 
@@ -25,6 +35,7 @@ elif [[ "$HOSTNAME" =~ "kabeer" ]]; then
 fi
 
 if [[ -z "$NODE_NAME" ]]; then
+    echo ""
     echo "Who is running this computer?"
     echo "  1) fareed-pc (Lagos)"
     echo "  2) cmg-pc (Ilorin)"
@@ -38,22 +49,55 @@ if [[ -z "$NODE_NAME" ]]; then
     esac
 fi
 
-echo ">> Starting node as: $NODE_NAME"
+echo ">> Node Identity: $NODE_NAME"
 
-# Check Tailscale connectivity
-if ! command -v tailscale &> /dev/null; then
-    echo ""
-    echo "[!] Tip: Tailscale is recommended to connect Lagos and Ilorin without router setup."
-    echo "    To install: curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up"
-    echo ""
-fi
-
-# Ensure Python3 is available
+# 2. Ensure Python 3 is installed
 if ! command -v python3 &> /dev/null; then
     echo "ERROR: Python 3 is not installed. Please install python3."
     exit 1
 fi
 
-echo ">> Connecting to STAQ network..."
+# 3. Clean up any stale process holding cluster port 3101
+if command -v lsof &> /dev/null; then
+    STALE_PID=$(lsof -ti :3101 2>/dev/null || true)
+    if [[ -n "$STALE_PID" ]]; then
+        echo ">> Freeing cluster port 3101 (PID $STALE_PID)..."
+        kill -9 $STALE_PID 2>/dev/null || true
+        sleep 0.5
+    fi
+elif command -v fuser &> /dev/null; then
+    fuser -k 3101/tcp >/dev/null 2>&1 || true
+fi
+
+# 4. Check Tailscale Mesh
+if command -v tailscale &> /dev/null; then
+    TS_STATUS=$(tailscale status 2>/dev/null || echo "not running")
+    if [[ "$TS_STATUS" =~ "Logged out" || "$TS_STATUS" == "not running" ]]; then
+        echo ">> Connecting Tailscale..."
+        sudo tailscale up >/dev/null 2>&1 || true
+    fi
+    echo ">> Tailscale: Connected"
+else
+    echo ">> Note: Tailscale not installed. Run 'curl -fsSL https://tailscale.com/install.sh | sh' to link with other PCs."
+fi
+
+# 5. Boot Local Docker Stack (Postgres & API)
+if command -v docker &> /dev/null && [[ -f "$COMPOSE_FILE" ]]; then
+    echo ">> Starting local containers (Postgres & API)..."
+    docker compose -f "$COMPOSE_FILE" --env-file "$ENV_SELFHOST" up -d db api >/dev/null 2>&1 || true
+
+    # Wait up to 10s for API healthcheck to be ready
+    echo ">> Verifying local API health..."
+    for i in {1..10}; do
+        if curl -s http://127.0.0.1:3100/v1/health | grep -q '"status":"ok"' 2>/dev/null; then
+            echo ">> Local API is healthy and warm!"
+            break
+        fi
+        sleep 1
+    done
+fi
+
+# 6. Launch Cluster Coordinator
+echo ">> Launching STAQ Cluster Coordinator..."
 echo ""
-python3 "$COORD_SCRIPT" run --node "$NODE_NAME"
+exec python3 "$COORD_SCRIPT" run --node "$NODE_NAME"

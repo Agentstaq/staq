@@ -179,3 +179,27 @@ kabeer-pc    STANDBY    3      ALIVE    72.5     4.2        60.1       2.0      
 
 3. **"Python was not found" (on Kabeer's Windows)**:
    - Download the Python installer again, click "Modify", and ensure the box **"Add Python to PATH"** is checked. Restart the Command Prompt after installing.
+
+---
+
+## Step 4: Telegram Bot Alerts (Group Chat Notifications)
+
+The cluster includes an automated Telegram bot notifier. It automatically drops messages into your Telegram group chat:
+- 🚨 **Server Failover Alert**: Tells the group whenever the server switches to a new machine, with the exact timestamp (WAT) and the reason why.
+- ⚠️ **Node Down Alert**: Alerts if a PC loses power or disconnects.
+- ✅ **Node Recovered Alert**: Alerts when an offline PC comes back online.
+- 📊 **6-Hour Performance Report**: Every 6 hours, posts a leaderboard of all 3 computers showing the fastest server and latency stats.
+
+### How to Enable Telegram Alerts:
+1. Message `@BotFather` on Telegram to create a bot (copy the API Token).
+2. Add the bot to your team Telegram group chat.
+3. Get the group chat ID (using `@RawDataBot` in the group).
+4. Put the values into `infra/cluster/cluster_config.json`:
+   ```json
+   "telegram_bot_token": "YOUR_BOT_TOKEN",
+   "telegram_chat_id": "-100XXXXXXXXXX"
+   ```
+5. Test the bot:
+   ```bash
+   python3 infra/cluster/coordinator.py test-telegram
+   ```

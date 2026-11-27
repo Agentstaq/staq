@@ -301,7 +301,6 @@ class HierarchyEngine:
             return [], None
 
         # 2. Sort alive nodes by composite_score ascending (lowest score = fastest)
-        # Tie-breaker: priority_tiebreaker ascending
         sorted_nodes = sorted(
             alive_nodes,
             key=lambda n: (
@@ -314,7 +313,14 @@ class HierarchyEngine:
         for rank_idx, node in enumerate(sorted_nodes, start=1):
             node.rank = rank_idx
 
-        fastest_node = sorted_nodes[0]
+        # A node is eligible to be PRIMARY LEADER only if its local API and DB containers are running!
+        # If API is 999ms (offline) or DB is 500ms (offline), it cannot be primary because it would drop user requests.
+        eligible_for_leadership = [
+            n for n in sorted_nodes
+            if (n.latest_benchmark and n.latest_benchmark.api_latency_ms < 999.0 and n.latest_benchmark.db_latency_ms < 500.0)
+        ]
+        leader_candidates = eligible_for_leadership if eligible_for_leadership else sorted_nodes
+        fastest_node = leader_candidates[0]
 
         # 3. Apply Hysteresis for Leader Election
         # If no current leader or current leader is dead, fastest takes over immediately

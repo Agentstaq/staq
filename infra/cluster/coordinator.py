@@ -502,11 +502,12 @@ class ClusterDaemon:
 
         port = self.local_node.cluster_port
         try:
+            socketserver.TCPServer.allow_reuse_address = True
             self.server = socketserver.TCPServer(("0.0.0.0", port), GossipHandler)
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
             print(f"[GOSSIP SERVER] Listening on 0.0.0.0:{port} (Node: {self.node_name})", flush=True)
         except Exception as e:
-            print(f"[WARNING] Could not bind to cluster port {port}: {e}", flush=True)
+            print(f"[ERROR] Could not bind to cluster port {port}: {e}", flush=True)
 
     def send_heartbeat_to_peer(self, peer: NodeState, benchmark: NodeBenchmark) -> None:
         if peer.name == self.node_name:
@@ -663,6 +664,7 @@ class ClusterDaemon:
             print("\nShutting down coordinator gracefully...")
             if self.server:
                 self.server.shutdown()
+                self.server.server_close()
 
 
 # --- CLI Commands ---

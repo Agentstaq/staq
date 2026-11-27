@@ -58,16 +58,17 @@ if ! command -v python3 &> /dev/null; then
 fi
 
 # 3. Clean up any stale process holding cluster port 3101
+pkill -f "coordinator.py run" 2>/dev/null || true
+if command -v fuser &> /dev/null; then
+    fuser -k 3101/tcp >/dev/null 2>&1 || true
+fi
 if command -v lsof &> /dev/null; then
     STALE_PID=$(lsof -ti :3101 2>/dev/null || true)
     if [[ -n "$STALE_PID" ]]; then
-        echo ">> Freeing cluster port 3101 (PID $STALE_PID)..."
         kill -9 $STALE_PID 2>/dev/null || true
-        sleep 0.5
     fi
-elif command -v fuser &> /dev/null; then
-    fuser -k 3101/tcp >/dev/null 2>&1 || true
 fi
+sleep 0.3
 
 # 4. Check Tailscale Mesh
 if command -v tailscale &> /dev/null; then

@@ -518,8 +518,7 @@ class ClusterDaemon:
         }).encode("utf-8")
 
         sig = sign_payload(self.secret, payload)
-        # In test mode or local loopback, fallback to 127.0.0.1
-        host = peer.mesh_ip if peer.mesh_ip != "100.64.0.1" else "127.0.0.1"
+        host = peer.mesh_ip
         url = f"http://{host}:{peer.cluster_port}/cluster/heartbeat"
 
         try:

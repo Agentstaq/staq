@@ -16,7 +16,7 @@
   "nodes": [
     {
       "name": "fareed-pc",
-      "mesh_ip": "fareed-pc",
+      "mesh_ip": "100.77.168.90",
       "cluster_port": 3101,
       "api_port": 3000,
       "priority_tiebreaker": 1,
@@ -24,7 +24,7 @@
     },
     {
       "name": "kabeer-pc",
-      "mesh_ip": "kabeer-pc",
+      "mesh_ip": "100.65.184.86",
       "cluster_port": 3101,
       "api_port": 3000,
       "priority_tiebreaker": 2,

@@ -12,6 +12,7 @@ This guide gives the exact, step-by-step instructions for all three machines:
 - Every 5 seconds, each computer tests its own speed (Base blockchain RPC latency, API response time, and CPU load).
 - The **fastest active computer** is automatically chosen as the **PRIMARY Leader** to handle live traffic.
 - If the leader goes offline (power outage, laptop closed, internet disconnected), the next fastest computer automatically takes over within 15 seconds.
+- **Docker Requirement**: To be eligible as the Primary Leader, a PC must run Docker so it has the local database and API running. If Docker is not installed, the machine still participates in the network and cluster monitoring, but stays on Standby.
 
 ---
 
@@ -35,7 +36,7 @@ Tailscale creates a secure, private bridge between Lagos and Ilorin through home
 
 ---
 
-## Step 2: Detailed Individual Setup
+## Step 2: Machine Setup Guides
 
 ---
 
@@ -56,88 +57,118 @@ Tailscale creates a secure, private bridge between Lagos and Ilorin through home
    ```bash
    ./start.sh
    ```
-   It will automatically identify you as `fareed-pc`, start the gossip daemon on port `3101`, and begin live speed benchmarking against Base mainnet.
+   It will automatically identify you as `fareed-pc`, start the local Docker containers (Postgres + API), start the gossip daemon on port `3101`, and begin live speed benchmarking against Base mainnet.
 
 ---
 
 ### Machine 2: Kabeer (Ilorin -- Windows 10 / 11)
 
-1. **Join Tailscale on Windows**:
-   - Accept the invite link Fareed sends you via WhatsApp or email.
-   - If asked for your reason during sign up, select **"Personal or at-home use"**.
-   - Download the Windows installer from: https://tailscale.com/download/windows
-   - Run the downloaded installer.
-   - Once installed, look at the bottom-right corner of your screen (near the clock, click the little up-arrow `^` in the taskbar).
-   - Right-click the Tailscale icon (three white dots) and click **"Log in..."**.
-   - Your browser will open. Sign in with the same email you accepted the invite with.
-   - Once logged in, Tailscale will show **"Connected"**.
+#### 1. Join Tailscale on Windows
+- Accept the invite link Fareed sends you via WhatsApp or email.
+- If asked for your reason during sign up, select **"Personal or at-home use"**.
+- Download the Windows installer from: https://tailscale.com/download/windows
+- Run the installer.
+- Once installed, look at the bottom-right corner of your screen (near the clock, click the little up-arrow `^` in the taskbar).
+- Right-click the Tailscale icon (three white dots) and click **"Log in..."**.
+- Sign in with your account. Tailscale will now show **"Connected"**.
 
-2. **Install Python**:
-   - Download Python for Windows from: https://www.python.org/downloads/
-   - Run the installer.
-   - **CRITICAL STEP**: On the very first screen of the installer, check the checkbox at the bottom that says **"Add Python to PATH"**! (If you miss this, Windows will not know where python is).
-   - Click **"Install Now"** and let it finish.
+#### 2. Install Python
+- Download Python for Windows from: https://www.python.org/downloads/
+- Run the installer.
+- **CRITICAL STEP**: On the very first screen of the installer, check the checkbox at the bottom that says **"Add Python to PATH"**!
+- Click **"Install Now"** and let it finish.
 
-3. **Get the Code & Run**:
-   - Open Command Prompt or PowerShell, navigate to the `staq` folder:
-     ```cmd
-     cd path\to\staq
-     git pull
+#### 3. Install Docker Desktop (Required to Host Live Traffic)
+Docker allows your Windows PC to run the STAQ API and Database locally so you can be the Primary Leader when your internet is fastest.
+
+1. **Enable WSL2 (Windows Subsystem for Linux)**:
+   - Right-click the Start Menu icon, select **"Terminal (Admin)"** or **"PowerShell (Admin)"**.
+   - Run this command:
+     ```powershell
+     wsl --install
      ```
-   - Simply **double-click** the file:
-     ```text
-     start.bat
-     ```
-     (Or type `start.bat` in Command Prompt and press Enter).
-   - A green console window will open. It will:
-     - Check your Python installation.
-     - Detect you as `kabeer-pc`.
-     - Benchmark your internet speed to Base blockchain.
-     - Connect to Fareed (Lagos) and CMG (Ilorin).
-     - Show your live ranking.
+   - If Windows asks you to restart your computer, restart it.
+2. **Download & Install Docker Desktop**:
+   - Go to: https://www.docker.com/products/docker-desktop/
+   - Click **"Download for Windows"**.
+   - Run the installer. On the configuration screen, make sure **"Use WSL 2 instead of Hyper-V"** is checked.
+   - Click OK and let it finish. Restart your PC if prompted.
+3. **Launch Docker Desktop**:
+   - Open Docker Desktop from the Start menu.
+   - Accept the terms of service.
+   - Wait 1-2 minutes until the bottom-left corner of the Docker window shows a green icon with **"Engine running"**.
+   - Keep Docker Desktop open in the background.
+
+#### 4. Get the Code & Run
+- Open Command Prompt or PowerShell, navigate to the `staq` folder:
+  ```cmd
+  cd path\to\staq
+  git pull
+  ```
+- Simply **double-click** the file:
+  ```text
+  start.bat
+  ```
+  (Or type `start.bat` in Command Prompt and press Enter).
+- A green console window will open. It will:
+  - Detect Python and Docker Desktop.
+  - Automatically spin up the local database and API containers.
+  - Detect you as `kabeer-pc`.
+  - Benchmark your internet speed to Base blockchain.
+  - Connect to Fareed (Lagos) and CMG (Ilorin).
+  - Show your live ranking as ALIVE and FAST ⚡.
 
 ---
 
-### Machine 3: CMG (Ilorin -- Linux)
+### Machine 3: CMG (Ilorin -- Linux / Ubuntu / Debian)
 
-1. **Join Tailscale on Linux**:
-   - Accept the invite link Fareed sends you.
-   - If asked for reason during sign up, select **"Personal or at-home use"**.
-   - In your Linux terminal, run:
-     ```bash
-     curl -fsSL https://tailscale.com/install.sh | sh
-     ```
-   - Once installed, connect:
-     ```bash
-     sudo tailscale up
-     ```
-   - Terminal will print an authentication link: `https://login.tailscale.com/a/xxxxxx`
-   - Copy and open that link in your browser to sign in.
-   - Run `tailscale status` to confirm you see Fareed and Kabeer listed.
+#### 1. Join Tailscale on Linux
+- Accept the invite link Fareed sends you.
+- If asked for reason during sign up, select **"Personal or at-home use"**.
+- In your Linux terminal, run:
+  ```bash
+  curl -fsSL https://tailscale.com/install.sh | sh
+  sudo tailscale up
+  ```
+- Click the authentication link it prints to sign in.
+- Run `tailscale status` to confirm you see Fareed and Kabeer listed.
 
-2. **Ensure Python 3 is Available**:
+#### 2. Install Docker & Python 3
+1. **Install Python 3**:
    ```bash
-   python3 --version
+   sudo apt update && sudo apt install -y python3 curl git
    ```
-   (If not installed: `sudo apt update && sudo apt install -y python3`)
+2. **Install Docker Engine**:
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   sudo usermod -aG docker $USER
+   ```
+3. Apply docker group without rebooting:
+   ```bash
+   newgrp docker
+   ```
+4. Test docker:
+   ```bash
+   docker ps
+   ```
 
-3. **Get the Code & Run**:
-   - Navigate to the `staq` directory:
-     ```bash
-     cd path/to/staq
-     git pull
-     chmod +x start.sh
-     ./start.sh
-     ```
-   - When prompted:
-     ```text
-     Who is running this computer?
-       1) fareed-pc (Lagos)
-       2) cmg-pc (Ilorin)
-       3) kabeer-pc (Ilorin)
-     ```
-   - Type **`2`** and press Enter.
-   - Your node will start as `cmg-pc` and immediately join the mesh.
+#### 3. Get the Code & Run
+- Navigate to the `staq` directory:
+  ```bash
+  cd path/to/staq
+  git pull
+  chmod +x start.sh
+  ./start.sh
+  ```
+- When prompted:
+  ```text
+  Who is running this computer?
+    1) fareed-pc (Lagos)
+    2) cmg-pc (Ilorin)
+    3) kabeer-pc (Ilorin)
+  ```
+- Type **`2`** and press Enter.
+- Your node will automatically boot the local stack, connect to Fareed and Kabeer, and show the live cluster table.
 
 ---
 
@@ -146,60 +177,49 @@ Tailscale creates a secure, private bridge between Lagos and Ilorin through home
 Once all 3 machines have run their start command, look at the table printed in each person's terminal:
 
 ```text
-================================================================================
- STAQ DECENTRALIZED CLUSTER STATUS
- Active Primary Leader: fareed-pc
-================================================================================
-NODE         ROLE       RANK   STATUS   SCORE    API (ms)   RPC (ms)   DB (ms)    LOAD
---------------------------------------------------------------------------------
-fareed-pc    PRIMARY    1      ALIVE    48.2     2.1        35.4       1.2        0.15
-cmg-pc       STANDBY    2      ALIVE    59.1     3.4        46.0       1.5        0.20
-kabeer-pc    STANDBY    3      ALIVE    72.5     4.2        60.1       2.0        0.18
-================================================================================
+==========================================================================================
+ STAQ DECENTRALIZED CLUSTER STATUS (Local Node: fareed-pc)
+ Active Primary Leader: kabeer-pc
+==========================================================================================
+NODE         ROLE       RANK   SPEED        STATUS   SCORE    API (ms)   RPC (ms)   DB (ms)    LOAD
+------------------------------------------------------------------------------------------
+kabeer-pc    PRIMARY    1      FAST ⚡       ALIVE    578.2    45.0       352.9      12.0       0.20
+fareed-pc    STANDBY    2      FAST ⚡       ALIVE    720.7    52.0       384.2      14.0       0.12
+cmg-pc       STANDBY    3      FAST ⚡       ALIVE    760.1    60.0       410.5      15.0       0.18
+==========================================================================================
 ```
 
-- **STATUS = ALIVE**: All 3 nodes are online and exchanging heartbeats every 5 seconds.
-- **SCORE**: Dynamic performance score (lower = faster).
+- **SPEED**: Human-readable tag (`FAST ⚡`, `AVERAGE 🟡`, `SLOW 🐢`, `OFFLINE`).
+- **STATUS = ALIVE**: Nodes are communicating over the Tailscale mesh every 5 seconds.
+- **SCORE**: Composite latency score (lower = faster).
 - **RANK**:
-  - `Rank 1 (PRIMARY)`: The fastest machine currently serving live API requests.
-  - `Rank 2 (STANDBY)`: Second fastest, ready to take over in 15 seconds if Rank 1 drops.
-  - `Rank 3 (STANDBY)`: Third fastest backup.
+  - `Rank 1 (PRIMARY)`: The fastest healthy machine currently serving live traffic.
+  - `Rank 2 & 3 (STANDBY)`: Hot standby backups ready to take over in 15 seconds if Rank 1 drops.
+
+---
+
+## Step 4: Telegram Bot Alerts (Group Chat Notifications)
+
+The cluster includes an automated Telegram bot notifier (@NodeNotifyStaqBot) connected to the Decepta dev group chat:
+- 🚨 **Server Failover Alert**: Tells the group whenever the server switches to a new machine, with the exact timestamp (WAT) and the reason why.
+- ⚠️ **Node Down Alert**: Alerts if a PC loses power or disconnects.
+- ✅ **Node Recovered Alert**: Alerts when an offline PC comes back online.
+- 📊 **6-Hour Performance Report**: Every 6 hours, posts a leaderboard of all 3 computers showing the fastest server and latency stats.
 
 ---
 
 ## Troubleshooting Guide
 
 1. **How do we test if our computers can ping each other?**
-   - On Linux (Fareed or CMG): `tailscale ping kabeer-pc` (or `ping 100.x.y.z`)
-   - On Windows (Kabeer): in Command Prompt, `tailscale ping fareed-pc` (or `ping 100.x.y.z`)
+   - On Linux (Fareed or CMG): `tailscale ping 100.65.184.86` (Kabeer's IP)
+   - On Windows (Kabeer): in Command Prompt, `tailscale ping 100.77.168.90` (Fareed's IP)
    - If ping responds, your private tunnel between Lagos and Ilorin is working!
 
-2. **"Address already in use on port 3101"**:
+2. **"Docker is not running or not installed"**:
+   - If you see this warning, make sure Docker Desktop is open on Windows (look for the green whale icon). Once running, close `start.bat` and run it again.
+
+3. **"Address already in use on port 3101"**:
    - You already have an instance running in another terminal window. Close that window or press `Ctrl+C` before running `./start.sh` or `start.bat` again.
 
-3. **"Python was not found" (on Kabeer's Windows)**:
+4. **"Python was not found" (on Kabeer's Windows)**:
    - Download the Python installer again, click "Modify", and ensure the box **"Add Python to PATH"** is checked. Restart the Command Prompt after installing.
-
----
-
-## Step 4: Telegram Bot Alerts (Group Chat Notifications)
-
-The cluster includes an automated Telegram bot notifier. It automatically drops messages into your Telegram group chat:
-- 🚨 **Server Failover Alert**: Tells the group whenever the server switches to a new machine, with the exact timestamp (WAT) and the reason why.
-- ⚠️ **Node Down Alert**: Alerts if a PC loses power or disconnects.
-- ✅ **Node Recovered Alert**: Alerts when an offline PC comes back online.
-- 📊 **6-Hour Performance Report**: Every 6 hours, posts a leaderboard of all 3 computers showing the fastest server and latency stats.
-
-### How to Enable Telegram Alerts:
-1. Message `@BotFather` on Telegram to create a bot (copy the API Token).
-2. Add the bot to your team Telegram group chat.
-3. Get the group chat ID (using `@RawDataBot` in the group).
-4. Put the values into `infra/cluster/cluster_config.json`:
-   ```json
-   "telegram_bot_token": "YOUR_BOT_TOKEN",
-   "telegram_chat_id": "-100XXXXXXXXXX"
-   ```
-5. Test the bot:
-   ```bash
-   python3 infra/cluster/coordinator.py test-telegram
-   ```

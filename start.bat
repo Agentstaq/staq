@@ -22,8 +22,17 @@ echo [OK] Python found.
 
 where docker >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
-    echo [OK] Docker found. Starting local containers...
+    echo [OK] Docker found.
+    if not exist infra\selfhost\.env.selfhost.local (
+        copy infra\selfhost\.env.selfhost.example infra\selfhost\.env.selfhost.local >nul
+    )
+    echo >> Starting local Docker containers (Postgres and API)...
     docker compose -f infra\selfhost\docker-compose.yml --env-file infra\selfhost\.env.selfhost.local up -d db api >nul 2>nul
+) else (
+    echo [!] Note: Docker Desktop is not running or not installed.
+    echo     Running in cluster monitor mode.
+    echo     To host live traffic as Primary Leader, install Docker Desktop:
+    echo     https://www.docker.com/products/docker-desktop/
 )
 
 echo >> Starting STAQ node as: kabeer-pc

@@ -83,6 +83,11 @@ else
 fi
 
 # 5. Boot Local Docker Stack (Postgres & API)
+if [[ ! -f "$ENV_SELFHOST" ]] && [[ -f "$SCRIPT_DIR/infra/selfhost/.env.selfhost.example" ]]; then
+    echo ">> Creating default .env.selfhost.local from template..."
+    cp "$SCRIPT_DIR/infra/selfhost/.env.selfhost.example" "$ENV_SELFHOST"
+fi
+
 if command -v docker &> /dev/null && [[ -f "$COMPOSE_FILE" ]]; then
     echo ">> Starting local containers (Postgres & API)..."
     docker compose -f "$COMPOSE_FILE" --env-file "$ENV_SELFHOST" up -d db api >/dev/null 2>&1 || true

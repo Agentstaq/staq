@@ -1,0 +1,72 @@
+# Multi-node Cluster Docker Compose
+# Runs on each participating PC: fareed-pc, kabeer-pc, cmg-pc
+#
+# Environment variables:
+#   STAQ_NODE_NAME: "fareed-pc" | "kabeer-pc" | "cmg-pc"
+#   POSTGRES_PASSWORD: <cluster shared DB password>
+#   REPLICATION_PASSWORD: <cluster shared replication password>
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: staq-prod-db
+    restart: unless-stopped
+    command: >
+      postgres
+      -c wal_level=replica
+      -c max_wal_senders=10
+      -c max_replication_slots=10
+      -c hot_standby=on
+      -c hot_standby_feedback=on
+    environment:
+      POSTGRES_USER: staq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.selfhost.local}
+      POSTGRES_DB: staq
+    ports:
+      # Expose Postgres on the internal mesh only (100.64.0.0/24 or loopback)
+      - "5432:5432"
+    volumes:
+      - staq-prod-pg18:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staq -d staq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: staq-prod-api
+    restart: unless-stopped
+    env_file: ../selfhost/.env.selfhost.local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://staq:${POSTGRES_PASSWORD}@db:5432/staq
+    ports:
+      # Local loopback for health probes & mesh proxying
+      - "127.0.0.1:3100:3000"
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  tunnel:
+    image: cloudflare/cloudflared:2025.9.1
+    container_name: staq-prod-tunnel
+    restart: unless-stopped
+    user: "1000:1000"
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ${HOME}/.cloudflared:/etc/cloudflared:ro
+    depends_on:
+      - api
+
+volumes:
+  staq-prod-pg18:

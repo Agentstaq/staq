@@ -1,0 +1,40 @@
+{
+  "cluster_name": "staq-mainnet-cluster",
+  "auth_secret": "staq-mesh-secret-change-me-in-production",
+  "heartbeat_interval_seconds": 5,
+  "heartbeat_timeout_seconds": 15,
+  "hysteresis_threshold_pct": 20.0,
+  "hysteresis_min_cycles": 3,
+  "weights": {
+    "api_latency": 0.35,
+    "rpc_latency": 0.35,
+    "db_latency": 0.20,
+    "cpu_load": 0.10
+  },
+  "nodes": [
+    {
+      "name": "fareed-pc",
+      "mesh_ip": "100.64.0.1",
+      "cluster_port": 3101,
+      "api_port": 3000,
+      "priority_tiebreaker": 1,
+      "cloudflare_tunnel_id": "bc82d6a6-1550-4303-ac08-0754627cad07"
+    },
+    {
+      "name": "kabeer-pc",
+      "mesh_ip": "100.64.0.2",
+      "cluster_port": 3101,
+      "api_port": 3000,
+      "priority_tiebreaker": 2,
+      "cloudflare_tunnel_id": "kabeer-tunnel-id-placeholder"
+    },
+    {
+      "name": "cmg-pc",
+      "mesh_ip": "100.64.0.3",
+      "cluster_port": 3101,
+      "api_port": 3000,
+      "priority_tiebreaker": 3,
+      "cloudflare_tunnel_id": "cmg-tunnel-id-placeholder"
+    }
+  ]
+}

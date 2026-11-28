@@ -388,8 +388,12 @@ class IngressManager:
         self.node_name = local_node_name
         self.config = config
 
-    def promote_local_node_to_primary(self) -> None:
+    def promote_local_node_to_primary(self, has_docker: bool = True) -> bool:
         """Promotes this node to serve public traffic as Primary Leader."""
+        if not has_docker:
+            print(f"\n[INGRESS BLOCKED] Cannot promote {self.node_name} to primary: Docker is NOT running!", flush=True)
+            return False
+
         print(f"\n[LEADER PROMOTION] *** Promoting {self.node_name} to PRIMARY LEADER ***", flush=True)
 
         # 1. Promote Postgres DB if running in standby
@@ -405,12 +409,25 @@ class IngressManager:
 
         # 2. Update Cloudflare DNS / Tunnel route
         try:
-            # Calls switch script or cloudflared
             node_cfg = next((n for n in self.config["nodes"] if n["name"] == self.node_name), None)
             tunnel_id = node_cfg.get("cloudflare_tunnel_id", "") if node_cfg else ""
-            print(f"  -> Ingress pointing to {self.node_name} (tunnel: {tunnel_id})", flush=True)
+            if tunnel_id and shutil.which("cloudflared"):
+                proc = subprocess.run(
+                    ["cloudflared", "tunnel", "route", "dns", "--overwrite-dns", tunnel_id, "api.agentstaq.xyz"],
+                    capture_output=True,
+                    timeout=10
+                )
+                if proc.returncode == 0:
+                    print(f"  -> Ingress successfully routed to {self.node_name} (tunnel: {tunnel_id})", flush=True)
+                else:
+                    err_msg = proc.stderr.decode(errors="replace").strip()
+                    print(f"  -> Ingress route warning: {err_msg}", flush=True)
+            else:
+                print(f"  -> Ingress pointing to {self.node_name} (tunnel: {tunnel_id})", flush=True)
+            return True
         except Exception as e:
             print(f"  -> Ingress update error: {e}", flush=True)
+            return False
 
     def demote_local_node_to_standby(self, current_leader: str) -> None:
         """Configures this node to operate as Standby replica."""
@@ -703,7 +720,9 @@ class ClusterDaemon:
             )
 
             if leader == self.node_name:
-                self.ingress_manager.promote_local_node_to_primary()
+                bm = self.local_node.latest_benchmark
+                has_docker = getattr(bm, "has_docker", False) if bm else False
+                self.ingress_manager.promote_local_node_to_primary(has_docker=has_docker)
             elif self.last_known_leader == self.node_name:
                 self.ingress_manager.demote_local_node_to_standby(leader or "unknown")
             self.last_known_leader = leader
@@ -711,7 +730,7 @@ class ClusterDaemon:
         # 6. Check 6-hour periodic summary
         self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
 
-    def discover_peers_at_boot(self, timeout_sec: float = 2.0) -> None:
+    def discover_peers_at_boot(self, timeout_sec: float = 3.0) -> None:
         """Proactively polls existing peers at startup to sync cluster state before the first evaluation cycle."""
         threads = []
         for peer in self.nodes.values():
@@ -726,7 +745,7 @@ class ClusterDaemon:
         url = f"http://{peer.mesh_ip}:{peer.cluster_port}/cluster/state"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "staq-cluster-discovery"})
-            with urllib.request.urlopen(req, timeout=1.5) as resp:
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
                 if resp.status == 200:
                     data = json.loads(resp.read().decode())
                     leader = data.get("active_leader")

@@ -279,6 +279,20 @@ class TestClusterCoordinator(unittest.TestCase):
         formatted = notifier._format_time(1700000000)
         self.assertIn("WAT", formatted)
 
+    def test_ingress_manager_blocks_node_without_docker(self):
+        from coordinator import IngressManager
+        ingress = IngressManager("kabeer-pc", DUMMY_CONFIG)
+        # Without docker, promotion must be strictly blocked and return False
+        promoted = ingress.promote_local_node_to_primary(has_docker=False)
+        self.assertFalse(promoted)
+
+    def test_ingress_manager_allows_node_with_docker(self):
+        from coordinator import IngressManager
+        ingress = IngressManager("fareed-pc", DUMMY_CONFIG)
+        # With docker, promotion proceeds
+        promoted = ingress.promote_local_node_to_primary(has_docker=True)
+        self.assertTrue(promoted)
+
 
 if __name__ == "__main__":
     unittest.main()

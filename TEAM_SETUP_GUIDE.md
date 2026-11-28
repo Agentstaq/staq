@@ -12,7 +12,7 @@ This guide gives the exact, step-by-step instructions for all three machines:
 - Every 20 seconds, each computer tests its own speed (Base blockchain RPC latency, API response time, and CPU load).
 - The **fastest active computer** is automatically chosen as the **PRIMARY Leader** to handle live traffic.
 - If the leader goes offline (power outage, laptop closed, internet disconnected), the next fastest computer automatically takes over within 45 to 60 seconds.
-- **Docker Requirement**: To be eligible as the Primary Leader, a PC must run Docker so it has the local database and API running. If Docker is not installed, the machine still participates in the network and cluster monitoring, but stays on Standby.
+- **CRITICAL: Docker is Mandatory to Host**: To work as a live server and hot backup, a PC **must** have Docker running (running PostgreSQL + STAQ API). If Docker is not running, that PC is marked `MONITOR` and **cannot** handle user savings.
 
 ---
 

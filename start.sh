@@ -101,6 +101,17 @@ if command -v docker &> /dev/null && [[ -f "$COMPOSE_FILE" ]]; then
         fi
         sleep 1
     done
+else
+    echo ""
+    echo "=============================================================================="
+    echo "⚠️  CRITICAL WARNING: DOCKER IS NOT RUNNING OR NOT INSTALLED!"
+    echo "   Without Docker, this PC is NOT WORKING as a server."
+    echo "   It CANNOT save transactions and CANNOT act as a backup server."
+    echo ""
+    echo "   To fix this and make this PC an active server:"
+    echo "   Run: curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \$USER"
+    echo "=============================================================================="
+    echo ""
 fi
 
 # 6. Launch Cluster Coordinator

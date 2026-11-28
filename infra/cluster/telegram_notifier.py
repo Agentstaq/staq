@@ -95,12 +95,15 @@ class TelegramNotifier:
             for n in all_nodes:
                 status_icon = "🟢" if n.get("is_alive") else "🔴"
                 role = n.get("role", "down").lower()
-                role_icon = "👑 " if role == "primary" else ("👀 " if role == "monitor" else "")
                 name = n.get("name", "unknown")
                 speed_tag = n.get("speed_tag", "")
                 score_val = f"{n['score']:.1f}" if n.get("score") is not None else "--"
                 rpc_val = f"{n['rpc_latency_ms']:.1f}ms" if n.get("rpc_latency_ms") is not None else "--"
-                lines.append(f"{status_icon} {role_icon}<b>{name}</b>: [{speed_tag}] Score {score_val} | RPC {rpc_val}")
+                if role == "monitor":
+                    lines.append(f"⚠️ 👀 <b>{name}</b>: [NOT WORKING - NO DOCKER] (Connected but cannot host server)")
+                else:
+                    role_icon = "👑 " if role == "primary" else ""
+                    lines.append(f"{status_icon} {role_icon}<b>{name}</b>: [{speed_tag}] Score {score_val} | RPC {rpc_val}")
 
         self.send_message("\n".join(lines))
 
@@ -157,13 +160,17 @@ class TelegramNotifier:
             api = f"{n['api_latency_ms']:.1f} ms" if n.get("api_latency_ms") is not None else "--"
             load = f"{n['cpu_load']:.2f}" if n.get("cpu_load") is not None else "--"
 
-            icon = "🟢" if is_alive else "🔴"
-            crown = "👑 " if role == "PRIMARY" else ("👀 " if role == "MONITOR" else "")
-            lines.append(f"{icon} {crown}<b>{name}</b> ({role}) -- <b>[{speed_tag}]</b>")
-            if is_alive:
-                lines.append(f"   └ Score: <b>{score}</b> | RPC: {rpc} | API: {api} | CPU: {load}")
+            if role == "MONITOR":
+                lines.append(f"⚠️ 👀 <b>{name}</b> (MONITOR ONLY) -- <b>[NOT WORKING: NO DOCKER]</b>")
+                lines.append("   └ <i>Docker is not running. This PC is observing but cannot serve traffic.</i>")
             else:
-                lines.append("   └ Status: Offline")
+                icon = "🟢" if is_alive else "🔴"
+                crown = "👑 " if role == "PRIMARY" else ""
+                lines.append(f"{icon} {crown}<b>{name}</b> ({role}) -- <b>[{speed_tag}]</b>")
+                if is_alive:
+                    lines.append(f"   └ Score: <b>{score}</b> | RPC: {rpc} | API: {api} | CPU: {load}")
+                else:
+                    lines.append("   └ Status: Offline")
 
         lines.append("")
         lines.append("💡 <i>Network status: Healthy & Synchronized</i>")

@@ -586,11 +586,16 @@ class ClusterDaemon:
         print(f" STAQ DECENTRALIZED CLUSTER STATUS (Local Node: {self.node_name})")
         print(f" Active Primary Leader: {status['active_leader'] or 'NONE (Election in progress)'}")
         print("=" * 90)
-        print(f"{'NODE':<12} {'ROLE':<10} {'RANK':<6} {'SPEED':<12} {'STATUS':<8} {'SCORE':<8} {'API (ms)':<10} {'RPC (ms)':<10} {'DB (ms)':<10} {'LOAD'}")
-        print("-" * 90)
+        print(f"{'NODE':<12} {'ROLE':<10} {'RANK':<6} {'SPEED':<14} {'STATUS':<12} {'SCORE':<8} {'API (ms)':<10} {'RPC (ms)':<10} {'DB (ms)':<10} {'LOAD'}")
+        print("-" * 95)
         for n in status["nodes"]:
             role_disp = n["role"].upper()
-            status_disp = "ALIVE" if n["is_alive"] else "DOWN"
+            if not n["is_alive"]:
+                status_disp = "DOWN"
+            elif role_disp == "MONITOR":
+                status_disp = "NO-DOCKER"
+            else:
+                status_disp = "ALIVE"
             speed_disp = n["speed_tag"]
             score_disp = f"{n['score']:.1f}" if n["score"] is not None else "--"
             api_disp = f"{n['api_latency_ms']:.1f}" if n["api_latency_ms"] is not None else "--"
@@ -598,12 +603,14 @@ class ClusterDaemon:
             db_disp = f"{n['db_latency_ms']:.1f}" if n["db_latency_ms"] is not None else "--"
             load_disp = f"{n['cpu_load']:.2f}" if n["cpu_load"] is not None else "--"
 
-            print(f"{n['name']:<12} {role_disp:<10} {n['rank']:<6} {speed_disp:<12} {status_disp:<8} {score_disp:<8} {api_disp:<10} {rpc_disp:<10} {db_disp:<10} {load_disp}")
-        print("=" * 90)
+            print(f"{n['name']:<12} {role_disp:<10} {n['rank']:<6} {speed_disp:<14} {status_disp:<12} {score_disp:<8} {api_disp:<10} {rpc_disp:<10} {db_disp:<10} {load_disp}")
+        print("=" * 95)
         has_monitors = any(n["role"].lower() == "monitor" for n in status["nodes"])
         if has_monitors:
-            print("[!] Note: Nodes marked 'MONITOR / NO DOCKER ⚠️' are observing the network.")
-            print("    To host live traffic as Primary Leader, start Docker Desktop / Docker Engine.\n")
+            print("⚠️  CRITICAL WARNING: Nodes marked 'MONITOR' are NOT WORKING as servers!")
+            print("   Without Docker running, a PC cannot store database state or process user saves.")
+            print("   To make that PC an active server: launch Docker Desktop (Windows) or start Docker (Linux).")
+            print("=" * 95 + "\n")
 
     def run_cycle(self) -> None:
         # 1. Benchmark self

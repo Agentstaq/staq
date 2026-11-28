@@ -98,10 +98,12 @@ def load_config(config_path: Optional[Path] = None) -> dict:
         return json.load(f)
 
 
-def compute_speed_tag(score: Optional[float], is_alive: bool) -> str:
+def compute_speed_tag(score: Optional[float], is_alive: bool, has_docker: bool = True) -> str:
     """Human-friendly speed rating for non-technical users."""
     if not is_alive or score is None:
         return "OFFLINE"
+    if not has_docker:
+        return "NO DOCKER ⚠️"
     if score < 800:
         return "FAST ⚡"
     if score <= 1500:
@@ -354,7 +356,11 @@ class HierarchyEngine:
 
         # Update roles
         for node in alive_nodes:
-            if node.name == self.current_leader:
+            bm = node.latest_benchmark
+            has_docker = (bm is not None and bm.api_latency_ms < 999.0 and bm.db_latency_ms < 500.0)
+            if not has_docker:
+                node.role = "monitor"
+            elif node.name == self.current_leader:
                 node.role = "primary"
             else:
                 node.role = "standby"
@@ -549,7 +555,8 @@ class ClusterDaemon:
         nodes_status = []
         for name, node in self.nodes.items():
             bm = node.latest_benchmark
-            speed_tag = compute_speed_tag(bm.composite_score if bm else None, node.is_alive)
+            has_docker = (bm is not None and bm.api_latency_ms < 999.0 and bm.db_latency_ms < 500.0)
+            speed_tag = compute_speed_tag(bm.composite_score if bm else None, node.is_alive, has_docker=has_docker)
             nodes_status.append({
                 "name": name,
                 "role": node.role,
@@ -592,7 +599,11 @@ class ClusterDaemon:
             load_disp = f"{n['cpu_load']:.2f}" if n["cpu_load"] is not None else "--"
 
             print(f"{n['name']:<12} {role_disp:<10} {n['rank']:<6} {speed_disp:<12} {status_disp:<8} {score_disp:<8} {api_disp:<10} {rpc_disp:<10} {db_disp:<10} {load_disp}")
-        print("=" * 90 + "\n")
+        print("=" * 90)
+        has_monitors = any(n["role"].lower() == "monitor" for n in status["nodes"])
+        if has_monitors:
+            print("[!] Note: Nodes marked 'MONITOR / NO DOCKER ⚠️' are observing the network.")
+            print("    To host live traffic as Primary Leader, start Docker Desktop / Docker Engine.\n")
 
     def run_cycle(self) -> None:
         # 1. Benchmark self

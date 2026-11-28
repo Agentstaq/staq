@@ -94,7 +94,8 @@ class TelegramNotifier:
             lines.append("<b>Current Cluster State:</b>")
             for n in all_nodes:
                 status_icon = "🟢" if n.get("is_alive") else "🔴"
-                role_icon = "👑 " if n.get("role") == "primary" else ""
+                role = n.get("role", "down").lower()
+                role_icon = "👑 " if role == "primary" else ("👀 " if role == "monitor" else "")
                 name = n.get("name", "unknown")
                 speed_tag = n.get("speed_tag", "")
                 score_val = f"{n['score']:.1f}" if n.get("score") is not None else "--"
@@ -157,7 +158,7 @@ class TelegramNotifier:
             load = f"{n['cpu_load']:.2f}" if n.get("cpu_load") is not None else "--"
 
             icon = "🟢" if is_alive else "🔴"
-            crown = "👑 " if role == "PRIMARY" else ""
+            crown = "👑 " if role == "PRIMARY" else ("👀 " if role == "MONITOR" else "")
             lines.append(f"{icon} {crown}<b>{name}</b> ({role}) -- <b>[{speed_tag}]</b>")
             if is_alive:
                 lines.append(f"   └ Score: <b>{score}</b> | RPC: {rpc} | API: {api} | CPU: {load}")

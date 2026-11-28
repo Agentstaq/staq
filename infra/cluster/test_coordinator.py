@@ -233,6 +233,36 @@ class TestClusterCoordinator(unittest.TestCase):
         speed_tag_kabeer = compute_speed_tag(450.0, is_alive=True, has_docker=False)
         self.assertEqual(speed_tag_kabeer, "NO DOCKER ⚠️")
 
+    def test_only_docker_nodes_can_be_elected_leader(self):
+        hierarchy = HierarchyEngine(DUMMY_CONFIG)
+        now = time.time()
+        nodes = {
+            "kabeer-pc": NodeState("kabeer-pc", "100.64.0.2", 3101, 3000, 2, ""),
+        }
+        nodes["kabeer-pc"].last_heartbeat = now
+        nodes["kabeer-pc"].latest_benchmark = NodeBenchmark(
+            api_latency_ms=999.0, rpc_latency_ms=20.0, db_latency_ms=500.0,
+            cpu_load_factor=0.1, composite_score=400.0, block_number=62940000,
+            timestamp=now, healthy=True, has_docker=False
+        )
+        ranked, leader = hierarchy.evaluate(nodes, now=now)
+        # Without docker, kabeer-pc cannot be leader!
+        self.assertIsNone(leader)
+        self.assertEqual(nodes["kabeer-pc"].role, "monitor")
+
+        # Now fareed joins with docker running
+        nodes["fareed-pc"] = NodeState("fareed-pc", "100.64.0.1", 3101, 3000, 1, "")
+        nodes["fareed-pc"].last_heartbeat = now
+        nodes["fareed-pc"].latest_benchmark = NodeBenchmark(
+            api_latency_ms=50.0, rpc_latency_ms=60.0, db_latency_ms=10.0,
+            cpu_load_factor=0.1, composite_score=60.0, block_number=62940000,
+            timestamp=now, healthy=True, has_docker=True
+        )
+        ranked, leader = hierarchy.evaluate(nodes, now=now)
+        self.assertEqual(leader, "fareed-pc")
+        self.assertEqual(nodes["fareed-pc"].role, "primary")
+        self.assertEqual(nodes["kabeer-pc"].role, "monitor")
+
     def test_telegram_notifier_unconfigured_safety(self):
         from telegram_notifier import TelegramNotifier
         notifier = TelegramNotifier("", "")

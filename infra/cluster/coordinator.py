@@ -328,8 +328,13 @@ class HierarchyEngine:
             return bm.db_latency_ms < 500.0
 
         eligible_for_leadership = [n for n in sorted_nodes if is_docker_ready(n)]
-        leader_candidates = eligible_for_leadership if eligible_for_leadership else sorted_nodes
-        fastest_node = leader_candidates[0]
+        if not eligible_for_leadership:
+            self.current_leader = None
+            for node in alive_nodes:
+                node.role = "monitor"
+            return ranked_names, None
+
+        fastest_node = eligible_for_leadership[0]
 
         # 3. Apply Hysteresis for Leader Election
         # If no current leader or current leader is dead, fastest takes over immediately
@@ -512,10 +517,16 @@ class ClusterDaemon:
                         node.latest_benchmark = bm
                         node.is_alive = True
 
+                    resp_data = {
+                        "status": "ok",
+                        "node_name": daemon_self.node_name,
+                        "active_leader": daemon_self.hierarchy_engine.current_leader,
+                        "benchmark": asdict(daemon_self.local_node.latest_benchmark) if daemon_self.local_node.latest_benchmark else None
+                    }
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
-                    self.wfile.write(b'{"status": "ok"}')
+                    self.wfile.write(json.dumps(resp_data).encode("utf-8"))
                 else:
                     self.send_response(404)
                     self.end_headers()
@@ -552,8 +563,22 @@ class ClusterDaemon:
                     "User-Agent": "staq-coordinator"
                 }
             )
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
-                pass
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                if resp.status == 200:
+                    resp_data = json.loads(resp.read().decode())
+                    peer_bm_data = resp_data.get("benchmark")
+                    if peer_bm_data and peer.name in self.nodes:
+                        if "has_docker" not in peer_bm_data:
+                            peer_bm_data["has_docker"] = peer_bm_data.get("db_latency_ms", 500.0) < 500.0
+                        peer_bm = NodeBenchmark(**peer_bm_data)
+                        peer.latest_benchmark = peer_bm
+                        peer.last_heartbeat = time.time()
+                        peer.is_alive = True
+
+                    active_leader = resp_data.get("active_leader")
+                    if active_leader and not self.hierarchy_engine.current_leader:
+                        self.hierarchy_engine.current_leader = active_leader
+                        self.last_known_leader = active_leader
         except Exception:
             # Expected if peer is down
             pass
@@ -686,10 +711,60 @@ class ClusterDaemon:
         # 6. Check 6-hour periodic summary
         self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
 
+    def discover_peers_at_boot(self, timeout_sec: float = 2.0) -> None:
+        """Proactively polls existing peers at startup to sync cluster state before the first evaluation cycle."""
+        threads = []
+        for peer in self.nodes.values():
+            if peer.name != self.node_name:
+                t = threading.Thread(target=self._query_peer_state, args=(peer,), daemon=True)
+                threads.append(t)
+                t.start()
+        for t in threads:
+            t.join(timeout=timeout_sec)
+
+    def _query_peer_state(self, peer: NodeState) -> None:
+        url = f"http://{peer.mesh_ip}:{peer.cluster_port}/cluster/state"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "staq-cluster-discovery"})
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode())
+                    leader = data.get("active_leader")
+                    if leader:
+                        self.hierarchy_engine.current_leader = leader
+                        self.last_known_leader = leader
+                    for n in data.get("nodes", []):
+                        p_name = n.get("name")
+                        if p_name and p_name in self.nodes and p_name != self.node_name:
+                            p_node = self.nodes[p_name]
+                            if n.get("is_alive") and n.get("score") is not None:
+                                p_node.is_alive = True
+                                p_node.last_heartbeat = time.time()
+                                p_node.role = n.get("role", "standby").lower()
+                                p_node.rank = n.get("rank", 99)
+                                p_node.latest_benchmark = NodeBenchmark(
+                                    api_latency_ms=n.get("api_latency_ms") or 999.0,
+                                    rpc_latency_ms=n.get("rpc_latency_ms") or 999.0,
+                                    db_latency_ms=n.get("db_latency_ms") or 500.0,
+                                    cpu_load_factor=n.get("cpu_load") or 0.5,
+                                    composite_score=n.get("score") or 999.0,
+                                    block_number=n.get("block_number") or 0,
+                                    timestamp=time.time(),
+                                    healthy=True,
+                                    has_docker=(n.get("role") != "monitor" and n.get("speed_tag") != "NO DOCKER ⚠️")
+                                )
+                                self.node_liveness_cache[p_name] = True
+        except Exception:
+            pass
+
     def run(self, interval_seconds: Optional[int] = None) -> None:
         interval = interval_seconds or self.config.get("heartbeat_interval_seconds", 20)
         self.running = True
         self.start_http_server()
+
+        # Proactively discover and sync existing cluster peers before starting loop
+        print("[CLUSTER SYNC] Querying active cluster peers...")
+        self.discover_peers_at_boot()
 
         print(f"\n[STAQ CLUSTER COORDINATOR] Starting loop for node '{self.node_name}' (Interval: {interval}s)...")
         try:

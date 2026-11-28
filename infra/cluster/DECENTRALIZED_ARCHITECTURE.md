@@ -69,7 +69,7 @@ Each node is assigned a stable internal IP address on the private mesh overlay:
 The cluster does not use a rigid static leader. Instead, it uses a **performance-aware dynamic hierarchy** based on real-time empirical benchmarking.
 
 ### 3.1 Benchmark Metrics
-Every node runs a self-diagnostic cycle every **5 seconds**:
+Every node runs a self-diagnostic cycle every **20 seconds**:
 1. **Local API Health & Latency ($L_{\text{api}}$)**:
    Measures time to execute `GET http://127.0.0.1:3000/v1/health` and verify hub contract code.
 2. **Upstream Base RPC Latency ($L_{\text{rpc}}$)**:
@@ -88,7 +88,7 @@ $$Score = (0.35 \times L_{\text{api}}) + (0.35 \times L_{\text{rpc}}) + (0.20 \t
 - If a machine experiences bandwidth throttling, high CPU load, or RPC degradation, its score increases.
 
 ### 3.3 Dynamic Hierarchy & Ranking
-Every 5 seconds, nodes exchange signed heartbeat payloads containing their latest benchmark results.
+Every 20 seconds, nodes exchange signed heartbeat payloads containing their latest benchmark results.
 The cluster sorts all **healthy, responding nodes** by $Score$ ascending:
 
 $$\text{Hierarchy} = [\text{Rank 1 (Fastest)}, \text{Rank 2 (Second Fastest)}, \text{Rank 3 (Third Fastest)}]$$

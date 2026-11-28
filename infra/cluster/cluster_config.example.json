@@ -3,8 +3,8 @@
   "auth_secret": "staq-mesh-secret-change-me-in-production",
   "telegram_bot_token": "",
   "telegram_chat_id": "",
-  "heartbeat_interval_seconds": 5,
-  "heartbeat_timeout_seconds": 15,
+  "heartbeat_interval_seconds": 20,
+  "heartbeat_timeout_seconds": 60,
   "hysteresis_threshold_pct": 20.0,
   "hysteresis_min_cycles": 3,
   "weights": {

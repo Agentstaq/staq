@@ -3,8 +3,8 @@
   "auth_secret": "staq-lagos-ilorin-network-secret-2026",
   "telegram_bot_token": "9015041535:AAGDm7SGEKLiconq0iJ9fg34AOTkjp9UFU0",
   "telegram_chat_id": "-5129106891",
-  "heartbeat_interval_seconds": 5,
-  "heartbeat_timeout_seconds": 15,
+  "heartbeat_interval_seconds": 20,
+  "heartbeat_timeout_seconds": 60,
   "hysteresis_threshold_pct": 20.0,
   "hysteresis_min_cycles": 3,
   "weights": {

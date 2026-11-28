@@ -267,7 +267,7 @@ class HierarchyEngine:
 
     def __init__(self, config: dict):
         self.config = config
-        self.heartbeat_timeout = config.get("heartbeat_timeout_seconds", 15)
+        self.heartbeat_timeout = config.get("heartbeat_timeout_seconds", 60)
         self.hysteresis_threshold_pct = config.get("hysteresis_threshold_pct", 20.0)
         self.hysteresis_min_cycles = config.get("hysteresis_min_cycles", 3)
         self.challenger_win_counts: Dict[str, int] = {}
@@ -656,7 +656,7 @@ class ClusterDaemon:
         self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
 
     def run(self, interval_seconds: Optional[int] = None) -> None:
-        interval = interval_seconds or self.config.get("heartbeat_interval_seconds", 5)
+        interval = interval_seconds or self.config.get("heartbeat_interval_seconds", 20)
         self.running = True
         self.start_http_server()
 
@@ -682,7 +682,7 @@ def main():
     run_cmd = subparsers.add_parser("run", help="Run the cluster coordinator daemon")
     run_cmd.add_argument("--node", help="Explicit node name (fareed-pc, kabeer-pc, cmg-pc)")
     run_cmd.add_argument("--config", help="Path to cluster_config.json")
-    run_cmd.add_argument("--interval", type=int, default=5, help="Heartbeat interval in seconds")
+    run_cmd.add_argument("--interval", type=int, default=None, help="Heartbeat interval in seconds (default from config: 20s)")
 
     status_cmd = subparsers.add_parser("status", help="Show cluster status")
     status_cmd.add_argument("--config", help="Path to cluster_config.json")

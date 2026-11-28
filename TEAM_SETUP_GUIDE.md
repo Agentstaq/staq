@@ -9,9 +9,9 @@ This guide gives the exact, step-by-step instructions for all three machines:
 
 ## How It Works in Simple Terms
 - All 3 computers connect into a private network using Tailscale (free).
-- Every 5 seconds, each computer tests its own speed (Base blockchain RPC latency, API response time, and CPU load).
+- Every 20 seconds, each computer tests its own speed (Base blockchain RPC latency, API response time, and CPU load).
 - The **fastest active computer** is automatically chosen as the **PRIMARY Leader** to handle live traffic.
-- If the leader goes offline (power outage, laptop closed, internet disconnected), the next fastest computer automatically takes over within 15 seconds.
+- If the leader goes offline (power outage, laptop closed, internet disconnected), the next fastest computer automatically takes over within 45 to 60 seconds.
 - **Docker Requirement**: To be eligible as the Primary Leader, a PC must run Docker so it has the local database and API running. If Docker is not installed, the machine still participates in the network and cluster monitoring, but stays on Standby.
 
 ---
@@ -190,11 +190,11 @@ cmg-pc       STANDBY    3      FAST ⚡       ALIVE    760.1    60.0       410.5
 ```
 
 - **SPEED**: Human-readable tag (`FAST ⚡`, `AVERAGE 🟡`, `SLOW 🐢`, `OFFLINE`).
-- **STATUS = ALIVE**: Nodes are communicating over the Tailscale mesh every 5 seconds.
+- **STATUS = ALIVE**: Nodes are communicating over the Tailscale mesh every 20 seconds.
 - **SCORE**: Composite latency score (lower = faster).
 - **RANK**:
   - `Rank 1 (PRIMARY)`: The fastest healthy machine currently serving live traffic.
-  - `Rank 2 & 3 (STANDBY)`: Hot standby backups ready to take over in 15 seconds if Rank 1 drops.
+  - `Rank 2 & 3 (STANDBY)`: Hot standby backups ready to take over if Rank 1 drops.
 
 ---
 

@@ -97,7 +97,15 @@ $$\text{Hierarchy} = [\text{Rank 1 (Fastest)}, \text{Rank 2 (Second Fastest)}, \
 - **Rank 2**: **Hot Standby 1** (replicates data, ready for immediate sub-second takeover).
 - **Rank 3**: **Hot Standby 2** (replicates data, tertiary failover).
 
-### 3.4 Flapping Suppression (Hysteresis)
+### 3.4 Docker Requirement for Leadership Eligibility
+A node is **strictly eligible** to become Primary Leader (serving live API traffic) only if its local Docker stack (`staq-prod-db` PostgreSQL and `staq-prod-api`) is running and healthy (`has_docker = True`).
+
+Nodes running without Docker are restricted to **`MONITOR`** mode (`NO DOCKER ⚠️`):
+- They participate in the gossip network and benchmark upstream Base RPC speed.
+- They are **strictly excluded** from leader election and will never be switched to Primary Leader.
+- Public user traffic will never be routed to a node without Docker, preventing downtime or 502 Bad Gateway errors.
+
+### 3.5 Flapping Suppression (Hysteresis)
 To prevent constant failover when two machines have nearly identical latencies (e.g. 21ms vs 23ms), a Standby node cannot preempt the current Leader unless:
 $$\frac{Score_{\text{leader}} - Score_{\text{challenger}}}{Score_{\text{leader}}} \ge 20\% \quad \text{for 3 consecutive cycles (15s)}$$
 

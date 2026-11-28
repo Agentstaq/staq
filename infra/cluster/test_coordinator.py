@@ -42,7 +42,7 @@ DUMMY_CONFIG = {
 }
 
 
-def make_dummy_benchmark(score: float, healthy: bool = True) -> NodeBenchmark:
+def make_dummy_benchmark(score: float, healthy: bool = True, has_docker: bool = True) -> NodeBenchmark:
     return NodeBenchmark(
         api_latency_ms=score * 0.35,
         rpc_latency_ms=score * 0.35,
@@ -52,6 +52,7 @@ def make_dummy_benchmark(score: float, healthy: bool = True) -> NodeBenchmark:
         block_number=62940000,
         timestamp=time.time(),
         healthy=healthy,
+        has_docker=has_docker,
     )
 
 
@@ -216,12 +217,12 @@ class TestClusterCoordinator(unittest.TestCase):
             timestamp=now, healthy=True
         )
 
-        # kabeer has NO docker (penalty API 999ms, penalty DB 500ms)
+        # kabeer has NO docker (has_docker=False, penalty API 999ms, penalty DB 500ms)
         nodes["kabeer-pc"].last_heartbeat = now
         nodes["kabeer-pc"].latest_benchmark = NodeBenchmark(
             api_latency_ms=999.0, rpc_latency_ms=20.0, db_latency_ms=500.0,
             cpu_load_factor=0.1, composite_score=450.0, block_number=62940000,
-            timestamp=now, healthy=True
+            timestamp=now, healthy=True, has_docker=False
         )
 
         hierarchy.evaluate(nodes, now=now)

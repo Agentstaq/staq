@@ -71,6 +71,7 @@ class NodeBenchmark:
     block_number: int
     timestamp: float
     healthy: bool
+    has_docker: bool = True
 
 
 @dataclass
@@ -249,6 +250,7 @@ class BenchmarkEngine:
             db_ms = max(db_ms, 500.0)
 
         score = self.compute_composite_score(api_ms, rpc_ms, db_ms, cpu_load)
+        has_docker = bool(db_ok and api_ok)
 
         return NodeBenchmark(
             api_latency_ms=api_ms,
@@ -258,7 +260,8 @@ class BenchmarkEngine:
             composite_score=score,
             block_number=block_num,
             timestamp=time.time(),
-            healthy=healthy
+            healthy=healthy,
+            has_docker=has_docker
         )
 
 
@@ -315,12 +318,16 @@ class HierarchyEngine:
         for rank_idx, node in enumerate(sorted_nodes, start=1):
             node.rank = rank_idx
 
-        # A node is eligible to be PRIMARY LEADER only if its local API and DB containers are running!
-        # If API is 999ms (offline) or DB is 500ms (offline), it cannot be primary because it would drop user requests.
-        eligible_for_leadership = [
-            n for n in sorted_nodes
-            if (n.latest_benchmark and n.latest_benchmark.api_latency_ms < 999.0 and n.latest_benchmark.db_latency_ms < 500.0)
-        ]
+        # A node is eligible to be PRIMARY LEADER only if its local Docker stack (API and DB) is running!
+        def is_docker_ready(n: NodeState) -> bool:
+            bm = n.latest_benchmark
+            if not bm:
+                return False
+            if hasattr(bm, "has_docker") and bm.has_docker is not None:
+                return bool(bm.has_docker)
+            return bm.db_latency_ms < 500.0
+
+        eligible_for_leadership = [n for n in sorted_nodes if is_docker_ready(n)]
         leader_candidates = eligible_for_leadership if eligible_for_leadership else sorted_nodes
         fastest_node = leader_candidates[0]
 
@@ -356,8 +363,7 @@ class HierarchyEngine:
 
         # Update roles
         for node in alive_nodes:
-            bm = node.latest_benchmark
-            has_docker = (bm is not None and bm.api_latency_ms < 999.0 and bm.db_latency_ms < 500.0)
+            has_docker = is_docker_ready(node)
             if not has_docker:
                 node.role = "monitor"
             elif node.name == self.current_leader:
@@ -498,6 +504,8 @@ class ClusterDaemon:
                     sender_name = payload.get("node_name")
                     if sender_name in daemon_self.nodes:
                         bm_data = payload.get("benchmark", {})
+                        if "has_docker" not in bm_data:
+                            bm_data["has_docker"] = bm_data.get("db_latency_ms", 500.0) < 500.0
                         bm = NodeBenchmark(**bm_data)
                         node = daemon_self.nodes[sender_name]
                         node.last_heartbeat = time.time()
@@ -555,7 +563,12 @@ class ClusterDaemon:
         nodes_status = []
         for name, node in self.nodes.items():
             bm = node.latest_benchmark
-            has_docker = (bm is not None and bm.api_latency_ms < 999.0 and bm.db_latency_ms < 500.0)
+            if bm:
+                has_docker = getattr(bm, "has_docker", None)
+                if has_docker is None:
+                    has_docker = bm.db_latency_ms < 500.0
+            else:
+                has_docker = False
             speed_tag = compute_speed_tag(bm.composite_score if bm else None, node.is_alive, has_docker=has_docker)
             nodes_status.append({
                 "name": name,

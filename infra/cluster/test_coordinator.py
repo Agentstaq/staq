@@ -293,6 +293,18 @@ class TestClusterCoordinator(unittest.TestCase):
         promoted = ingress.promote_local_node_to_primary(has_docker=True)
         self.assertTrue(promoted)
 
+    def test_ingress_manager_with_tunnel_id(self):
+        from coordinator import IngressManager
+        cfg_with_tunnel = {
+            "nodes": [
+                {"name": "fareed-pc", "mesh_ip": "100.64.0.1", "cloudflare_tunnel_id": "test-tunnel-id"}
+            ]
+        }
+        ingress = IngressManager("fareed-pc", cfg_with_tunnel)
+        # Ensures shutil.which and tunnel handling execute without NameError
+        promoted = ingress.promote_local_node_to_primary(has_docker=True)
+        self.assertTrue(promoted)
+
 
 if __name__ == "__main__":
     unittest.main()

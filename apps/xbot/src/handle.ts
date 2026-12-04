@@ -1,10 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { claimPost, issuePass, markRendered, markSeen, setStatus, unclaimPost, type Db } from "./db.ts";
+import { cacheBankrWallet, claimPost, hasBankrWallet, issuePass, markRendered, markSeen, setStatus, unclaimPost, type Db } from "./db.ts";
 import { avatarSrc, noteHtml, saveRuleFrom, sinceLabel, type Renderer } from "./card.ts";
 import { largeAvatar, RateLimited, XError, type Mention, type X } from "./x.ts";
 import type { Writer } from "./writer.ts";
 import { writeDryRunPreview } from "./preview.ts";
+import type { BankrWalletLookup } from "./bankr.ts";
 
 export interface Deps {
   db: Db;
@@ -16,6 +17,7 @@ export interface Deps {
   log: (event: Record<string, unknown>) => void;
   /** The bot's own account, to tell its posts apart from other people's. */
   bot: { id: string; username: string };
+  bankrLookup?: (username: string) => Promise<BankrWalletLookup>;
 }
 
 /**
@@ -32,7 +34,7 @@ export async function handleMention(
   deps: Deps,
   m: Mention
 ): Promise<"posted" | "dry_run" | "already_has_pass" | "post_uncertain"> {
-  const { db, writer, renderer, x, outDir, log, bot } = deps;
+  const { db, writer, renderer, x, outDir, log, bot, bankrLookup } = deps;
 
   const pass = await issuePass(db, {
     xUserId: m.author.id,
@@ -41,6 +43,11 @@ export async function handleMention(
     saveRule: saveRuleFrom(m.text),
     sourceTweet: m.id,
   });
+  if (x && bankrLookup && !(await hasBankrWallet(db, m.author.id))) {
+    const result = await bankrLookup(m.author.username);
+    await cacheBankrWallet(db, m.author.id, m.author.username, result);
+    log({ event: "bankr_wallet_lookup", handle: m.author.username, status: result.status });
+  }
   if (pass.status === "posted") {
     await markSeen(db, m.id);
     log({ event: "skip", reason: "already_has_pass", tweet: m.id, passNo: pass.passNo });

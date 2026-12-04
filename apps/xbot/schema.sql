@@ -11,7 +11,11 @@ CREATE TABLE passes (
   source_tweet  TEXT,                      -- the comment that triggered it
   reply_tweet   TEXT,                      -- our reply id once posted
   status        TEXT NOT NULL DEFAULT 'issued', -- issued | rendered | posted | failed
-  issued_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  issued_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  bankr_username TEXT,
+  bankr_wallet_address TEXT,
+  bankr_wallet_status TEXT NOT NULL DEFAULT 'unchecked',
+  bankr_wallet_checked_at TIMESTAMPTZ
 );
 
 -- Issue-or-fetch in one atomic step. No row returned => already has a pass.

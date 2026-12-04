@@ -7,6 +7,7 @@ import { createWriter, loadExamples, loadPrompt } from "./writer.ts";
 import { createX, RateLimited } from "./x.ts";
 import { handleMention } from "./handle.ts";
 import { shouldAnswer } from "./filter.ts";
+import { lookupBankrWallet } from "./bankr.ts";
 
 /**
  * The reply-card bot: poll the account's mentions, and answer each new
@@ -66,7 +67,7 @@ async function main() {
     client: config.ANTHROPIC_API_KEY ? new Anthropic() : undefined,
   });
   const renderer = createRenderer();
-  const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, outDir: config.XBOT_OUT_DIR, log, bot };
+  const deps = { db, writer, renderer, x: config.XBOT_DRY_RUN ? undefined : x, ...(config.XBOT_DRY_RUN ? {} : { bankrLookup: lookupBankrWallet }), outDir: config.XBOT_OUT_DIR, log, bot };
   const audience = { bot, home: config.XBOT_HOME_ACCOUNTS, skip: config.XBOT_SKIP_ACCOUNTS };
   // Sleeps end early on SIGTERM, so a redeploy is not held up by a poll interval.
   const pause = (ms: number) => sleep(ms, undefined, { signal: stopped.signal }).catch(() => {});

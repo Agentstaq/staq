@@ -90,6 +90,44 @@ test("an account keeps its number, and is answered only once when posting", { sk
   }
 });
 
+test("a live pass caches its Bankr wallet once alongside its first handle and issue time", { skip: !url }, async () => {
+  const { db, outDir, deps } = await setup();
+  let lookups = 0;
+  const x = {
+    uploadImage: async () => "media1",
+    reply: async () => "r1",
+  } as unknown as X;
+  try {
+    const liveDeps = {
+      ...deps,
+      x,
+      bankrLookup: async () => {
+        lookups += 1;
+        return { status: "found" as const, address: "0x1234567890123456789012345678901234567890" };
+      },
+    };
+    assert.equal(await handleMention(liveDeps, mention("300", "alice")), "posted");
+    const returning = mention("301", "alice_new");
+    returning.author.id = "ualice";
+    assert.equal(await handleMention(liveDeps, returning), "already_has_pass");
+    assert.equal(lookups, 1);
+    const [row] = await db`
+      SELECT handle, pass_no, issued_at, bankr_username, bankr_wallet_address,
+        bankr_wallet_status, bankr_wallet_checked_at
+      FROM passes WHERE x_user_id = 'ualice'`;
+    assert.equal(row!.handle, "alice");
+    assert.equal(Number(row!.pass_no), 21);
+    assert.ok(row!.issued_at instanceof Date);
+    assert.equal(row!.bankr_username, "alice");
+    assert.equal(row!.bankr_wallet_address, "0x1234567890123456789012345678901234567890");
+    assert.equal(row!.bankr_wallet_status, "found");
+    assert.ok(row!.bankr_wallet_checked_at instanceof Date);
+  } finally {
+    await db.end();
+    await rm(outDir, { recursive: true });
+  }
+});
+
 test("repeat comments and retries never leave gaps in the numbers", { skip: !url }, async () => {
   const { db, outDir, deps } = await setup();
   try {

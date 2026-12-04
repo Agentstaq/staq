@@ -40,10 +40,16 @@ export function createDb(connectionString: string, options: { schema?: string } 
 export async function migrate(db: Db, schema?: string): Promise<void> {
   if (schema) await db`CREATE SCHEMA IF NOT EXISTS ${db(schema)}`;
   const [row] = await db`SELECT to_regclass('passes') IS NOT NULL AS ready`;
-  if (row?.ready) return;
-  const here = dirname(fileURLToPath(import.meta.url));
-  const sql = await readFile(join(here, "..", "schema.sql"), "utf8");
-  await db.begin((tx) => tx.unsafe(sql));
+  if (!row?.ready) {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const sql = await readFile(join(here, "..", "schema.sql"), "utf8");
+    await db.begin((tx) => tx.unsafe(sql));
+  }
+  await db`ALTER TABLE passes
+    ADD COLUMN IF NOT EXISTS bankr_username TEXT,
+    ADD COLUMN IF NOT EXISTS bankr_wallet_address TEXT,
+    ADD COLUMN IF NOT EXISTS bankr_wallet_status TEXT NOT NULL DEFAULT 'unchecked',
+    ADD COLUMN IF NOT EXISTS bankr_wallet_checked_at TIMESTAMPTZ`;
 }
 
 export interface Lock {
@@ -215,4 +221,25 @@ export async function newestSeen(db: Db): Promise<string | undefined> {
   const [row] = await db`
     SELECT tweet_id FROM seen_tweets ORDER BY length(tweet_id) DESC, tweet_id DESC LIMIT 1`;
   return row?.tweet_id;
+}
+
+export async function cacheBankrWallet(
+  db: Db,
+  xUserId: string,
+  username: string,
+  result: { status: "found"; address: string } | { status: "not_found" | "error" }
+): Promise<void> {
+  await db`
+    UPDATE passes
+    SET bankr_username = ${username},
+        bankr_wallet_address = ${result.status === "found" ? result.address : null},
+        bankr_wallet_status = ${result.status},
+        bankr_wallet_checked_at = now()
+    WHERE x_user_id = ${xUserId}
+      AND bankr_wallet_address IS NULL`;
+}
+
+export async function hasBankrWallet(db: Db, xUserId: string): Promise<boolean> {
+  const [row] = await db`SELECT bankr_wallet_address FROM passes WHERE x_user_id = ${xUserId}`;
+  return typeof row?.bankr_wallet_address === "string";
 }

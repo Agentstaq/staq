@@ -23,6 +23,11 @@ const log = (event: Record<string, unknown>) => console.log(JSON.stringify({ at:
 const MAX_ATTEMPTS = 3;
 
 async function main() {
+  if (process.env.XBOT_ENABLED === "false") {
+    log({ event: "disabled" });
+    return;
+  }
+
   const config = loadConfig();
   log({ event: "start", ...describeConfig(config) });
   if (!config.x) throw new Error("the bot reads mentions from X, so the four X credentials are needed even for a dry run; use `pnpm try` to test without them");

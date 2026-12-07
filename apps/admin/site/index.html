@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>STAQ Admin</title>
+<link rel="icon" href="/assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/assets/staq-lockup-ink.svg" alt="STAQ" height="26"><span class="tag">Admin</span></div>
+  <div class="actions">
+    <span class="muted" id="updated">Loading…</span>
+    <button id="refresh" type="button">Refresh</button>
+    <a class="ghost" href="/logout">Lock</a>
+  </div>
+</header>
+
+<main>
+  <section class="scan" id="scan" hidden>
+    <div class="scan-row"><span id="scan-text">Reading saves from Base…</span><span id="scan-pct" class="mono"></span></div>
+    <div class="bar"><i id="scan-bar"></i></div>
+  </section>
+
+  <section>
+    <h2>Savings activity</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h3>Saved per day</h3><div class="seg" id="range"><button data-days="30" class="on">30d</button><button data-days="90">90d</button></div></div>
+        <div id="chart" class="chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Top savers</h3></div>
+        <div id="top"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Latest saves</h3><span class="muted" id="feed-note"></span></div>
+      <div class="table-wrap"><table id="feed"></table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Reserves and yield</h2>
+    <div class="kpis" id="yield-kpis"></div>
+    <div class="card">
+      <div class="card-head"><h3>Reserves</h3><span class="muted" id="reserves-note"></span></div>
+      <div class="table-wrap"><table id="reserves"></table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>System health</h2>
+    <div class="health" id="health"></div>
+    <div class="card">
+      <div class="card-head"><h3>CI on master</h3><a class="muted" href="https://github.com/Agentstaq/staq/actions" target="_blank" rel="noopener">Open Actions</a></div>
+      <div id="ci"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="blue">Stocks Maxxing</h2>
+    <div class="card stocks" id="stocks"></div>
+  </section>
+
+  <p class="foot muted" id="foot"></p>
+</main>
+
+<script src="/admin.js" type="module"></script>
+</body>
+</html>

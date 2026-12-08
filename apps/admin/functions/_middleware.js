@@ -118,6 +118,13 @@ async function finishSignIn(env, request, url, allowed) {
   }
 }
 
+function postedFromThisSite(request, url) {
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite) return fetchSite === "same-origin";
+  const origin = request.headers.get("Origin");
+  return !origin || origin === url.origin;
+}
+
 async function route(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -129,8 +136,7 @@ async function route(context) {
   if (url.pathname === "/auth/callback" && request.method === "GET") return finishSignIn(env, request, url, allowed);
   if (url.pathname === "/auth/signout") {
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
-    const origin = request.headers.get("Origin");
-    if (origin && origin !== url.origin) return new Response("Forbidden", { status: 403 });
+    if (!postedFromThisSite(request, url)) return new Response("Forbidden", { status: 403 });
     return signInRedirect("signed_out", [cookie(SESSION_COOKIE, "", 0)]);
   }
   if (url.pathname === "/auth/signin") return signInPage({ notice: url.searchParams.get("notice") });

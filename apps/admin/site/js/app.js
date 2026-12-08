@@ -13,7 +13,7 @@ import * as yieldView from "./views/yield.js";
 
 const VIEWS = { overview, savings, reserves, yield: yieldView, system, stocks };
 const NAV = ["overview", "savings", "reserves", "yield", "system", "stocks"];
-const SNAPSHOT_KEY = "staq-admin-snapshot-v2";
+const SNAPSHOT_KEY = "staq-admin-snapshot-v3";
 const LATENCY_KEY = "staq-admin-latency-v2";
 const RANGE_KEY = "staq-admin-range";
 const THEME_KEY = "staq-admin-theme";
@@ -27,6 +27,8 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 const state = {
   me: null,
   snapshot: null,
+  building: null,
+  retriedStaleAt: null,
   saves: [],
   range: localStorage.getItem(RANGE_KEY) || "30d",
   view: "overview",
@@ -122,9 +124,30 @@ function renderChrome() {
   $("#refresh").disabled = state.refreshing;
 }
 
+function buildingText() {
+  const building = state.building;
+  if (building?.buildError) return { title: "Base RPC isn't answering", body: `${building.buildError}. Trying again in a few seconds.` };
+  if (state.error) return { title: "Couldn't reach the dashboard", body: `${state.error}. Trying again in a few seconds.` };
+  return { title: "Reading StaqHub's history from Base", body: "Only the very first load does this. It's kept after, so the page opens instantly." };
+}
+
+function updateBuilding() {
+  const card = document.querySelector(".first-load");
+  if (!card) return render();
+  const pct = Math.round((state.building?.progress ?? 0) * 100);
+  const text = buildingText();
+  card.classList.toggle("failed", !!(state.building?.buildError || state.error));
+  card.querySelector("b").textContent = text.title;
+  card.querySelector(".fl-text").textContent = text.body;
+  card.querySelector(".fl-pct").textContent = `${pct}%`;
+  card.querySelector(".fl-bar i").style.setProperty("--p", `${pct}%`);
+}
+
 function loadingView() {
   const block = (i, lines) => `<section class="card rise" style="--i:${i}">${skeleton(lines)}</section>`;
-  return `<div class="first-load rise" style="--i:0"><span class="orbit" aria-hidden="true"><i></i><i></i><i></i></span><div><b>Reading StaqHub's history from Base</b><span>The first load reads every block once and keeps it. After this it opens instantly.</span></div></div><div class="tiles">${[1, 2, 3, 4, 5].map((i) => `<div class="tile rise" style="--i:${i}">${skeleton(2)}</div>`).join("")}</div>${block(6, 7)}<div class="grid-2">${block(7, 5)}${block(8, 5)}</div>`;
+  const pct = Math.round((state.building?.progress ?? 0) * 100);
+  const text = buildingText();
+  return `<div class="first-load rise" style="--i:0"><span class="orbit" aria-hidden="true"><i></i><i></i><i></i></span><div class="fl-body"><div class="fl-head"><b>${esc(text.title)}</b><span class="fl-pct">${pct}%</span></div><span class="fl-text">${esc(text.body)}</span><div class="fl-bar" aria-hidden="true"><i style="--p:${pct}%"></i></div></div></div><div class="tiles">${[1, 2, 3, 4, 5].map((i) => `<div class="tile rise" style="--i:${i}">${skeleton(2)}</div>`).join("")}</div>${block(6, 7)}<div class="grid-2">${block(7, 5)}${block(8, 5)}</div>`;
 }
 
 function render({ animate = false, transition = false } = {}) {
@@ -180,8 +203,18 @@ async function load({ fresh = false } = {}) {
       location.assign("/auth/signin?notice=expired");
       return;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      const reason = await response.json().then((body) => body?.error).catch(() => null);
+      throw new Error(reason || `HTTP ${response.status}`);
+    }
     const snapshot = await response.json();
+    if (!snapshot.complete) {
+      state.building = snapshot;
+      if (!state.snapshot) updateBuilding();
+      setTimeout(() => load(), snapshot.buildError ? 8000 : 0);
+      return;
+    }
+    state.building = null;
     const changed = snapshot.at !== state.snapshot?.at;
     const hadData = !!state.snapshot;
     apply(snapshot, { announce: hadData });
@@ -190,12 +223,15 @@ async function load({ fresh = false } = {}) {
       if (hadData) flashChanged();
       render({ animate: !hadData });
     }
-    if (response.headers.get("X-Snapshot") === "stale") setTimeout(() => load(), 7000);
+    if (response.headers.get("X-Snapshot") === "stale" && state.retriedStaleAt !== snapshot.at) {
+      state.retriedStaleAt = snapshot.at;
+      setTimeout(() => load(), 7000);
+    }
   } catch (error) {
     state.error = String(error.message || error);
     if (!state.snapshot) {
-      toast("Couldn't load the dashboard", `${state.error}. Retrying in a few seconds.`, "bad");
-      setTimeout(() => load(), 5000);
+      updateBuilding();
+      setTimeout(() => load(), 10000);
     }
   } finally {
     state.refreshing = false;
@@ -291,7 +327,7 @@ function boot() {
     .catch(() => {});
 
   const cached = readJson(SNAPSHOT_KEY, null);
-  if (cached?.v === 2) apply(cached);
+  if (cached?.v === 3 && cached.complete) apply(cached);
   route();
   load();
 }

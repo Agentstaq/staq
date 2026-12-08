@@ -1,13 +1,13 @@
-import { HUB, RPC, chainHead, createRpc, loadReserves, scanLogs } from "./chain.js";
+import { BLOCKS_PER_STEP, HUB, HUB_DEPLOY_BLOCK, chainHead, createRpc, loadReserves, rpcList, scanLogs } from "./chain.js";
 import { readStatus } from "./status.js";
 
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 export const FRESH_SECONDS = 60;
 export const FORCE_FLOOR_SECONDS = 10;
 export const DURABLE_EVERY_SECONDS = 600;
 
-const CACHE_KEY = "https://staq-admin.internal/snapshot/v2";
-const KV_KEY = "snapshot:v2";
+const CACHE_KEY = `https://staq-admin.internal/snapshot/v${SNAPSHOT_VERSION}`;
+const KV_KEY = `snapshot:v${SNAPSHOT_VERSION}`;
 
 const timed = async (work) => {
   const started = Date.now();
@@ -15,18 +15,21 @@ const timed = async (work) => {
   return [value, Date.now() - started];
 };
 
-export async function buildSnapshot(env, previous, { rpc = createRpc(env.BASE_RPC_URL || RPC), status = readStatus } = {}) {
+export async function buildSnapshot(env, previous, { rpc = createRpc(rpcList(env.BASE_RPC_URL)), status = readStatus, limit = BLOCKS_PER_STEP } = {}) {
   const statusWork = timed(() => status(env)).catch((error) => [{ error: String(error.message || error) }, 0]);
   const [head, headMs] = await timed(() => chainHead(rpc));
-  const [chain, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number));
-  const [reserves, reservesMs] = await timed(() => loadReserves(rpc, chain.logs)).catch((error) => [{ error: String(error.message || error) }, 0]);
+  const [chain, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number, { limit }));
+  const complete = chain.next > head.number;
+  const [reserves, reservesMs] = complete ? await timed(() => loadReserves(rpc, chain.logs)).catch((error) => [{ error: String(error.message || error) }, 0]) : [previous?.reserves ?? null, 0];
   const [statusValue, statusMs] = await statusWork;
   return {
     v: SNAPSHOT_VERSION,
     at: Math.floor(Date.now() / 1000),
     hub: HUB,
-    rpc: (env.BASE_RPC_URL || RPC).replace(/^https:\/\//, "").replace(/\/.*$/, ""),
+    rpc: rpc.host?.() ?? null,
     head,
+    complete,
+    progress: complete ? 1 : Math.min(1, (chain.next - HUB_DEPLOY_BLOCK) / (head.number + 1 - HUB_DEPLOY_BLOCK)),
     chain,
     reserves: reserves?.error ? previous?.reserves ?? null : reserves,
     reservesError: reserves?.error || null,
@@ -52,7 +55,7 @@ export function snapshotStore(env, cache) {
     },
     async write(snapshot, previous) {
       const logsChanged = (previous?.chain?.logs?.length ?? -1) !== snapshot.chain.logs.length;
-      const durable = env.ADMIN_STORE && (logsChanged || snapshot.at - (previous?.storedAt ?? 0) >= DURABLE_EVERY_SECONDS);
+      const durable = env.ADMIN_STORE && (logsChanged || !snapshot.complete || !previous?.complete || snapshot.at - (previous?.storedAt ?? 0) >= DURABLE_EVERY_SECONDS);
       if (durable) snapshot.storedAt = snapshot.at;
       const body = JSON.stringify(snapshot);
       const writes = [];
@@ -64,7 +67,7 @@ export function snapshotStore(env, cache) {
 }
 
 export function decide(snapshot, now, force) {
-  if (!snapshot) return "build";
+  if (!snapshot || !snapshot.complete) return "build";
   const age = now - snapshot.at;
   if (force) return age < FORCE_FLOOR_SECONDS ? "serve" : "build";
   return age < FRESH_SECONDS ? "serve" : "serve-and-refresh";

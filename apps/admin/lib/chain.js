@@ -1,4 +1,7 @@
 export const RPC = "https://base-rpc.publicnode.com";
+export const FALLBACK_RPCS = [RPC];
+const RPC_TIMEOUT_MS = 20000;
+const TRIES_PER_PROVIDER = 3;
 export const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
 export const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 export const NATIVE = "0x0000000000000000000000000000000000000000";
@@ -6,6 +9,7 @@ export const HUB_DEPLOY_BLOCK = 51522161;
 export const CHUNK = 50000;
 export const RANGES_PER_BATCH = 40;
 export const PARALLEL_BATCHES = 2;
+export const BLOCKS_PER_STEP = CHUNK * RANGES_PER_BATCH * PARALLEL_BATCHES;
 
 const TOPIC_ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
 const TOPIC_RESERVE_CREATED = "0x739adf8b125e1cb869504dd0b6ac871e3b32b9e67a21a214aac5f1e5f7c2528e";
@@ -37,23 +41,46 @@ const isArchiveRefusal = (error) => /archive/i.test(error?.message || "");
 
 export class RpcError extends Error {}
 
-export function createRpc(url = RPC, fetchImpl = fetch) {
+export function rpcList(configured) {
+  const own = String(configured || "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return [...new Set([...own, ...FALLBACK_RPCS])];
+}
+
+const hostOf = (url) => url.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+export function createRpc(urls = FALLBACK_RPCS, fetchImpl = fetch, { pause = sleep } = {}) {
+  const providers = Array.isArray(urls) ? urls : [urls];
   let id = 0;
-  async function send(requests, tries = 5) {
-    let last;
-    for (let attempt = 0; attempt < tries; attempt++) {
-      try {
-        const response = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requests) });
-        const body = await response.json().catch(() => null);
-        if (Array.isArray(body)) return body;
-        if (body && body.error && isArchiveRefusal(body.error)) return requests.map((r) => ({ id: r.id, error: body.error }));
-        last = new RpcError(`Base RPC answered HTTP ${response.status}`);
-      } catch (error) {
-        last = error;
-      }
-      await sleep(350 * 2 ** attempt + Math.random() * 200);
+  let current = 0;
+  async function attempt(url, requests) {
+    try {
+      const response = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requests), signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+      const body = await response.json().catch(() => null);
+      if (Array.isArray(body)) return { body };
+      if (body && body.error && isArchiveRefusal(body.error)) return { body: requests.map((r) => ({ id: r.id, error: body.error })) };
+      return { failure: `HTTP ${response.status}${body?.error?.message ? ` ${body.error.message}` : ""}` };
+    } catch (error) {
+      return { failure: error.name === "TimeoutError" ? "timed out" : String(error.message || error) };
     }
-    throw last;
+  }
+  async function send(requests) {
+    const failures = [];
+    for (let step = 0; step < providers.length; step++) {
+      const index = (current + step) % providers.length;
+      for (let tryNumber = 0; tryNumber < TRIES_PER_PROVIDER; tryNumber++) {
+        const { body, failure } = await attempt(providers[index], requests);
+        if (body) {
+          current = index;
+          return body;
+        }
+        if (tryNumber === TRIES_PER_PROVIDER - 1) failures.push(`${hostOf(providers[index])}: ${failure}`);
+        else await pause(300 * 2 ** tryNumber + Math.random() * 200);
+      }
+    }
+    throw new RpcError(`Every Base RPC refused (${failures.join("; ")})`);
   }
   async function batch(calls) {
     if (!calls.length) return [];
@@ -68,7 +95,7 @@ export function createRpc(url = RPC, fetchImpl = fetch) {
     }
     return out;
   }
-  return { batch, values };
+  return { batch, values, host: () => hostOf(providers[current]) };
 }
 
 function decode(log) {
@@ -93,10 +120,11 @@ export async function chainHead(rpc) {
   return { number: hexNum(item.result.number), ts: hexNum(item.result.timestamp), seenAt: Math.floor(Date.now() / 1000) };
 }
 
-export async function scanLogs(rpc, previous, head) {
+export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
   const chain = previous && lower(previous.hub) === lower(HUB) ? structuredClone(previous) : emptyChain();
+  const target = Math.min(head, chain.next + limit - 1);
   const ranges = [];
-  for (let from = chain.next; from <= head; from += CHUNK) ranges.push([from, Math.min(head, from + CHUNK - 1)]);
+  for (let from = chain.next; from <= target; from += CHUNK) ranges.push([from, Math.min(target, from + CHUNK - 1)]);
   const batches = [];
   for (let i = 0; i < ranges.length; i += RANGES_PER_BATCH) batches.push(ranges.slice(i, i + RANGES_PER_BATCH));
   const results = new Array(batches.length);
@@ -127,7 +155,7 @@ export async function scanLogs(rpc, previous, head) {
     if (gap) addGap(chain.gaps, range[0], range[1]);
     else fresh.push(...logs.map(decode));
   }
-  chain.next = head + 1;
+  chain.next = Math.max(chain.next, target + 1);
   const seen = new Set(chain.logs.map((log) => `${log.tx}:${log.index}`));
   for (const log of fresh) {
     const key = `${log.tx}:${log.index}`;

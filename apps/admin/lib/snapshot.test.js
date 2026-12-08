@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { CHUNK, HUB_DEPLOY_BLOCK, createRpc, scanLogs } from "./chain.js";
+import { CHUNK, FALLBACK_RPCS, HUB_DEPLOY_BLOCK, chainHead, createRpc, rpcList, scanLogs } from "./chain.js";
 import { FORCE_FLOOR_SECONDS, FRESH_SECONDS, decide, snapshotStore } from "./snapshot.js";
 
 const ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
@@ -64,6 +64,16 @@ describe("scanLogs", () => {
     assert.deepEqual(first.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
   });
 
+  test("a limited step reads part of history and the next step carries on from there", async () => {
+    const first = await scanLogs(fakeChain({ saves }).rpc, null, head, { limit: 3 * CHUNK });
+    assert.equal(first.next, HUB_DEPLOY_BLOCK + 3 * CHUNK);
+    assert.deepEqual(first.logs.map((l) => l.tx), ["0xa1"]);
+    const second = await scanLogs(fakeChain({ saves }).rpc, first, head, { limit: 100 * CHUNK });
+    assert.equal(second.next, head + 1);
+    assert.deepEqual(second.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
+    assert.deepEqual(second.gaps, [[HUB_DEPLOY_BLOCK, ARCHIVE_EDGE - 1]]);
+  });
+
   test("history already read survives the RPC pruning it later", async () => {
     const first = await scanLogs(fakeChain({ saves }).rpc, null, head);
     const chain = await scanLogs(fakeChain({ saves: [] }).rpc, first, head + 10);
@@ -71,21 +81,50 @@ describe("scanLogs", () => {
   });
 });
 
+describe("RPC fallback", () => {
+  const head = { jsonrpc: "2.0", id: 1, result: { number: "0x10", timestamp: "0x20" } };
+  const answer = (init) => Response.json(JSON.parse(init.body).map((r) => ({ ...head, id: r.id })));
+
+  test("moves to the next provider when one refuses, and remembers it", async () => {
+    const hits = [];
+    const fetchImpl = async (url, init) => {
+      hits.push(new URL(url).hostname);
+      return url.includes("blocked") ? new Response("Forbidden", { status: 403 }) : answer(init);
+    };
+    const rpc = createRpc(["https://blocked.test", "https://open.test"], fetchImpl, { pause: async () => {} });
+    assert.equal((await chainHead(rpc)).number, 16);
+    assert.equal(rpc.host(), "open.test");
+    await chainHead(rpc);
+    assert.deepEqual(hits, ["blocked.test", "blocked.test", "blocked.test", "open.test", "open.test"]);
+  });
+
+  test("says which providers failed and why when none answer", async () => {
+    const rpc = createRpc(["https://a.test", "https://b.test"], async () => new Response("no", { status: 429 }), { pause: async () => {} });
+    await assert.rejects(chainHead(rpc), /a\.test: HTTP 429; b\.test: HTTP 429/);
+  });
+
+  test("a configured RPC goes first, ahead of the public ones", () => {
+    assert.deepEqual(rpcList("https://mine.test, https://spare.test"), ["https://mine.test", "https://spare.test", ...FALLBACK_RPCS]);
+    assert.deepEqual(rpcList(undefined), FALLBACK_RPCS);
+  });
+});
+
 describe("snapshot caching", () => {
   test("serves fresh, serves stale while refreshing, and builds only when it must", () => {
     const now = 1_800_000_000;
     assert.equal(decide(null, now, false), "build");
-    assert.equal(decide({ at: now - 5 }, now, false), "serve");
-    assert.equal(decide({ at: now - FRESH_SECONDS - 1 }, now, false), "serve-and-refresh");
-    assert.equal(decide({ at: now - 5 }, now, true), "serve");
-    assert.equal(decide({ at: now - FORCE_FLOOR_SECONDS - 1 }, now, true), "build");
+    assert.equal(decide({ at: now - 1, complete: false }, now, false), "build");
+    assert.equal(decide({ at: now - 5, complete: true }, now, false), "serve");
+    assert.equal(decide({ at: now - FRESH_SECONDS - 1, complete: true }, now, false), "serve-and-refresh");
+    assert.equal(decide({ at: now - 5, complete: true }, now, true), "serve");
+    assert.equal(decide({ at: now - FORCE_FLOOR_SECONDS - 1, complete: true }, now, true), "build");
   });
 
   test("the durable copy is written when saves change or every ten minutes, not on every refresh", async () => {
     const writes = [];
     const env = { ADMIN_STORE: { put: async (key, body) => writes.push(JSON.parse(body).at), get: async () => null } };
     const store = snapshotStore(env, null);
-    const base = { v: 2, chain: { logs: [1] }, storedAt: 0 };
+    const base = { v: 3, complete: true, chain: { logs: [1] }, storedAt: 0 };
     await store.write({ ...base, at: 1000 }, null);
     await store.write({ ...base, at: 1060, storedAt: 1000 }, { ...base, at: 1000, storedAt: 1000 });
     await store.write({ ...base, at: 1700, storedAt: 1000 }, { ...base, at: 1060, storedAt: 1000 });

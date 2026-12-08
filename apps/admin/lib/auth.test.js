@@ -211,6 +211,13 @@ describe("the middleware", () => {
     assert.match(out.setCookies[SESSION_COOKIE], /Max-Age=0/);
   });
 
+  test("sign-out works from our own page, which sends Origin: null under no-referrer", async () => {
+    const own = await call("/auth/signout", { method: "POST", headers: { Origin: "null", "Sec-Fetch-Site": "same-origin" } });
+    assert.match(own.setCookies[SESSION_COOKIE], /Max-Age=0/);
+    const framed = await call("/auth/signout", { method: "POST", headers: { Origin: "null", "Sec-Fetch-Site": "cross-site" } });
+    assert.equal(framed.response.status, 403);
+  });
+
   test("taking an admin off the list locks their live session out", async () => {
     const { callback } = await signIn();
     const session = callback.cookieValue(SESSION_COOKIE);

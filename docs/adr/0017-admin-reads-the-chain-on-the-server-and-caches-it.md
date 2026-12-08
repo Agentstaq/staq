@@ -28,6 +28,12 @@ subrequest per range would pass Cloudflare's per-request subrequest limit.
   has new data. Only a missing snapshot makes a request wait for a build.
   The Refresh button forces a rebuild unless the snapshot is under 10 s old,
   so repeated clicks can't hammer the RPC.
+- **No request reads more than 4,000,000 blocks** (80 ranges, one round of
+  two batches, a few seconds). A first build is saved in steps: each call
+  saves how far it got and returns a snapshot marked `complete: false` with
+  its `progress`, and the browser calls again until it is complete. The
+  single 20 s request this replaced was cut off by Cloudflare in production
+  with its own 502, before the function could answer.
 - **A rebuild reads only new blocks.** It starts from the last block it read,
   so history the RPC later prunes is kept.
 - **Two stores.** The Cache API, per colo, holds the latest copy. If a KV
@@ -42,9 +48,11 @@ subrequest per range would pass Cloudflare's per-request subrequest limit.
 
 ## Consequences
 
-- The first build in a colo with nothing stored takes about 20 s. Every load
-  after it is a cache read (milliseconds), and a refresh with new blocks takes
-  about 3 s.
+- The first build in a colo with nothing stored takes about five calls of
+  3 to 8 s each, with a progress bar. Every load after it is a cache read
+  (milliseconds), and a refresh with new blocks takes about 3 s.
+- A build error is returned as a 503 with the reason, and a failing step
+  keeps the progress already saved.
 - Data shown can be up to about a minute old. The top bar says how old.
 - The RPC still refuses blocks before about 1 Oct 2026 without a key, so that
   window stays a recorded gap, as in 0015.

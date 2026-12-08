@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { CHUNK, FALLBACK_RPCS, HUB_DEPLOY_BLOCK, chainHead, createRpc, rpcList, scanLogs } from "./chain.js";
-import { FORCE_FLOOR_SECONDS, FRESH_SECONDS, decide, snapshotStore } from "./snapshot.js";
+import { CHUNK, FALLBACK_RPCS, HUB_DEPLOY_BLOCK, chainHead, createRpc, rpcList, scanLogs } from "../site/js/chain.js";
+import { FORCE_FLOOR_SECONDS, FRESH_SECONDS, acceptChain, decide, mergeChains, snapshotStore } from "./snapshot.js";
 
 const ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
 const pad = (hex) => "0x" + hex.replace(/^0x/, "").padStart(64, "0");
@@ -66,6 +66,11 @@ describe("scanLogs", () => {
   test("a scan that can't finish says what the RPC answered", async () => {
     const { rpc } = fakeChain({ saves, itemError: "daily limit reached" });
     await assert.rejects(scanLogs(rpc, null, head), /kept failing from block \d+ \(\d+ ranges\): daily limit reached/);
+  });
+
+  test("a rate limit is never mistaken for pruned history", async () => {
+    const { rpc } = fakeChain({ saves, itemError: "Too many requests. Get a personal token at https://www.allnodes.com/publicnode" });
+    await assert.rejects(scanLogs(rpc, null, head), /kept failing/);
   });
 
   test("a refresh reads only blocks after the last one and never duplicates a save", async () => {
@@ -143,5 +148,32 @@ describe("snapshot caching", () => {
     await store.write({ ...base, at: 1700, storedAt: 1000 }, { ...base, at: 1060, storedAt: 1000 });
     await store.write({ ...base, chain: { logs: [1, 2] }, at: 1720, storedAt: 1700 }, { ...base, at: 1700, storedAt: 1700 });
     assert.deepEqual(writes, [1000, 1700, 1720]);
+  });
+});
+
+describe("history read by a browser", () => {
+  const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
+  const save = { block: HUB_DEPLOY_BLOCK + 5, tx: "0x" + "a".repeat(64), index: 0, kind: "save", owner: "0x" + "1".repeat(40), token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", amount: "2500000" };
+  const chain = { hub: HUB, next: HUB_DEPLOY_BLOCK + 100, logs: [save], gaps: [[HUB_DEPLOY_BLOCK, HUB_DEPLOY_BLOCK + 3]], times: { [save.block]: 1_790_000_000, other: "x" } };
+
+  test("is kept only when every log is a well formed StaqHub event before the stated block", () => {
+    const accepted = acceptChain(chain);
+    assert.equal(accepted.logs.length, 1);
+    assert.deepEqual(accepted.times, { [save.block]: 1_790_000_000 });
+    assert.equal(acceptChain({ ...chain, hub: "0x" + "2".repeat(40) }), null);
+    assert.equal(acceptChain({ ...chain, logs: [{ ...save, amount: "-1" }] }), null);
+    assert.equal(acceptChain({ ...chain, logs: [{ ...save, block: chain.next }] }), null);
+    assert.equal(acceptChain({ ...chain, logs: [{ ...save, kind: "withdraw" }] }), null);
+    assert.equal(acceptChain(null), null);
+  });
+
+  test("adds to what the server already had without duplicates, and never moves it backwards", () => {
+    const later = { ...save, block: save.block + 50, tx: "0x" + "b".repeat(64) };
+    const server = { ...acceptChain(chain), next: HUB_DEPLOY_BLOCK + 20 };
+    const merged = mergeChains(server, acceptChain({ ...chain, logs: [save, later] }));
+    assert.deepEqual(merged.logs.map((l) => l.tx[2]), ["a", "b"]);
+    assert.equal(merged.next, chain.next);
+    const ahead = { ...server, next: chain.next + 1000 };
+    assert.equal(mergeChains(ahead, acceptChain(chain)), ahead);
   });
 });

@@ -1,9 +1,28 @@
+import { HUB_DEPLOY_BLOCK } from "../chain.js";
 import { areaChart, barChart, countUp, segmentedBar, sparkline } from "../charts.js";
 import { ago, axisMoney, count, dayLabel, esc, money, pct } from "../format.js";
 import { bucketize, change, cumulative, periodStats, reserveTotals } from "../metrics.js";
 import { COLORS, addressLink, bindTableToggles, chartCard, dataTable, delta, emptyState, legend, skeleton, statusPill, tile } from "../ui.js";
 
 export const meta = { title: "Overview", sub: "Savings, reserves and health at a glance", usesRange: true, needsSaves: true };
+
+const FALLBACK_BLOCK_SECONDS = 2;
+
+function secondsPerBlock(head, times) {
+  const earliest = Object.entries(times || {})
+    .map(([block, ts]) => [Number(block), ts])
+    .filter(([block, ts]) => block < head.number && ts < head.ts)
+    .sort((a, b) => a[0] - b[0])[0];
+  return earliest ? (head.ts - earliest[1]) / (head.number - earliest[0]) : FALLBACK_BLOCK_SECONDS;
+}
+
+function missingHistory({ gaps, head, times }) {
+  if (!gaps?.length || !head) return "";
+  const rate = secondsPerBlock(head, times);
+  const dateOf = (block) => dayLabel(head.ts - (head.number - block) * rate);
+  const windows = gaps.map(([from, to]) => (from === HUB_DEPLOY_BLOCK ? `from StaqHub's launch until about ${dateOf(to)}` : `from about ${dateOf(from)} to ${dateOf(to)}`)).join(", and ");
+  return `<section class="banner warn rise" style="--i:0" role="status"><span class="pulse" aria-hidden="true"></span><div><b>Some history couldn't be read</b><span>The public Base RPC no longer serves blocks ${esc(windows)}, so saves made then aren't in these numbers.</span></div></section>`;
+}
 
 export function render(root, ctx) {
   const { saves, window, reserves, health } = ctx;
@@ -17,6 +36,7 @@ export function render(root, ctx) {
   const sparkOf = (key) => sparkline(buckets.slice(-14).map((b) => b[key]));
 
   root.innerHTML = `
+  ${missingHistory(ctx)}
   <section class="hero rise" style="--i:0">
     <div class="hero-main">
       <div class="eyebrow">Held for savers right now</div>

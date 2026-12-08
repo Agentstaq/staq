@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-08
 - **Supersedes:** the "chain data is read in the browser" decision in [0015](0015-admin-dashboard-locked-and-read-only.md). The rest of 0015 stands.
-- **Applies to:** `apps/admin/lib/chain.js`, `apps/admin/lib/status.js`, `apps/admin/lib/snapshot.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/site/js/app.js`
+- **Applies to:** `apps/admin/site/js/chain.js`, `apps/admin/lib/status.js`, `apps/admin/lib/snapshot.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/site/js/app.js`
 
 ## Context
 
@@ -34,6 +34,22 @@ subrequest per range would pass Cloudflare's per-request subrequest limit.
   its `progress`, and the browser calls again until it is complete. The
   single 20 s request this replaced was cut off by Cloudflare in production
   with its own 502, before the function could answer.
+- **If the server's RPC refuses, the browser reads the history once.**
+  From Cloudflare's shared egress, publicnode answers 50,000-block log
+  queries with "Too many requests. Get a personal token", while it serves
+  the same queries to an admin's browser and serves small recent ranges to
+  the server. So when a build step fails, the dashboard runs the same
+  scanner (`site/js/chain.js`, shared by both) in the browser and posts the
+  result to `POST /api/snapshot`. The server accepts it only from the same
+  origin, only for the v2 hub, and only if every log is a well formed
+  `Allocated` or `ReserveCreated` event below the stated block; then it
+  reads the rest itself, adds reserves and status, and stores the snapshot
+  for every admin. Admins are on the allowlist, so a submitted history is
+  trusted as far as its shape; the backfill is logged with the admin's email.
+  The CSP's `connect-src` allows publicnode again for this.
+- **Only an explicit archive refusal is a gap.** Any other refusal fails the
+  step loudly and keeps the history already read, so a rate limit can never
+  show up as "no saves".
 - **A rebuild reads only new blocks.** It starts from the last block it read,
   so history the RPC later prunes is kept.
 - **Two stores.** The Cache API, per colo, holds the latest copy. If a KV
@@ -43,8 +59,6 @@ subrequest per range would pass Cloudflare's per-request subrequest limit.
   rebuilds once.
 - **The browser keeps the last snapshot in `localStorage`** and paints from it
   before the network answers, then swaps in the new one.
-- The browser no longer talks to the RPC, so the CSP's `connect-src` is
-  `'self'` only.
 
 ## Consequences
 

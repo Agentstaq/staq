@@ -8,7 +8,7 @@ const ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f67
 const pad = (hex) => "0x" + hex.replace(/^0x/, "").padStart(64, "0");
 const ARCHIVE_EDGE = HUB_DEPLOY_BLOCK + 2 * CHUNK;
 
-function fakeChain({ saves, rateLimitFirst = 0 }) {
+function fakeChain({ saves, rateLimitFirst = 0, maxBatch = Infinity, itemError = null }) {
   const calls = { batches: 0, getLogs: 0 };
   let limited = rateLimitFirst;
   const fetchImpl = async (_url, init) => {
@@ -19,6 +19,8 @@ function fakeChain({ saves, rateLimitFirst = 0 }) {
         calls.getLogs += 1;
         const from = parseInt(request.params[0].fromBlock, 16);
         const to = parseInt(request.params[0].toBlock, 16);
+        if (itemError) return { jsonrpc: "2.0", id: request.id, error: { code: -32000, message: itemError } };
+        if (JSON.parse(init.body).length > maxBatch) return { jsonrpc: "2.0", id: request.id, error: { code: -32005, message: "batch too heavy" } };
         if (from < ARCHIVE_EDGE) return { jsonrpc: "2.0", id: request.id, error: { code: -32602, message: "Archive requests require a personal token" } };
         const logs = saves
           .filter((s) => s.block >= from && s.block <= to)
@@ -53,6 +55,17 @@ describe("scanLogs", () => {
     const { rpc } = fakeChain({ saves, rateLimitFirst: 2 });
     const chain = await scanLogs(rpc, null, head);
     assert.equal(chain.logs.length, 2);
+  });
+
+  test("ranges refused in a big batch are read again in small ones", async () => {
+    const { rpc } = fakeChain({ saves, maxBatch: 5 });
+    const chain = await scanLogs(rpc, null, head);
+    assert.deepEqual(chain.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
+  });
+
+  test("a scan that can't finish says what the RPC answered", async () => {
+    const { rpc } = fakeChain({ saves, itemError: "daily limit reached" });
+    await assert.rejects(scanLogs(rpc, null, head), /kept failing from block \d+ \(\d+ ranges\): daily limit reached/);
   });
 
   test("a refresh reads only blocks after the last one and never duplicates a save", async () => {

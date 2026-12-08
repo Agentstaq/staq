@@ -71,7 +71,7 @@ test("a deployed reserve is not blocked by the guard", async () => {
   if (isSkip(result)) assert.notEqual(result.reason, "not_deployed");
 });
 
-function serviceForActivation(nativeBalance: bigint, code: `0x${string}` = "0x") {
+function serviceForActivation(nativeBalance: bigint, code: `0x${string}` = "0x", usdcBalance = 200_000n) {
   return new ReserveService({
     adapter: {
       chainId: 8453,
@@ -79,7 +79,7 @@ function serviceForActivation(nativeBalance: bigint, code: `0x${string}` = "0x")
       client: { getCode: async () => code, readContract: async () => 0n },
       balances: async () =>
         new Map([
-          [USDC, 200_000n],
+          [USDC, usdcBalance],
           ["0x0000000000000000000000000000000000000000", nativeBalance],
         ]),
       oracleAt: () => ({ usdValueOf: async () => 200_000n }),
@@ -142,6 +142,25 @@ test("activation states the amount as a number, not a unit", async () => {
   for (const step of result.steps) {
     assert.match(step.description, /0\.000001 USDC/);
     assert.doesNotMatch(step.description, /base unit/);
+  }
+});
+
+test("activation without any of the token says so plainly instead of handing over steps that revert", async () => {
+  const result = await serviceForActivation(10_000_000_000_000_000n, "0x", 0n).prepareActivation({
+    wallet: WALLET,
+    token: USDC,
+  });
+
+  assert.ok(isSkip(result));
+  assert.equal(result.reason, "insufficient_balance");
+  assert.match(result.detail ?? "", /0\.000001 USDC/);
+  assert.match(result.detail ?? "", /even \$0\.01/);
+});
+
+test("one base unit of the token is enough to set up, whatever ETH the wallet holds", async () => {
+  for (const native of [0n, 1_000_000_000_000n]) {
+    const result = await serviceForActivation(native, "0x", 1n).prepareActivation({ wallet: WALLET, token: USDC });
+    assert.ok(!isSkip(result), `expected steps with ${native} wei, got ${JSON.stringify(result)}`);
   }
 });
 

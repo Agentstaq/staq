@@ -555,6 +555,18 @@
         "Agent does not repeat the isVault, predictVault or poolsOf reads for the recorded index",
         "Agent rebuilds the buy with the recorded fee and tick spacing and still runs every other buy check"
       ]
+    },
+    {
+      "id": 54,
+      "eval_name": "setup-without-usdc",
+      "prompt": "Set up STAQ for me. I only have ETH in my wallet. The STAQ /activate call answered {\"decision\":\"skip\",\"reason\":\"insufficient_balance\",\"detail\":\"this wallet holds none of the token. The setup moves 0.000001 USDC from the wallet into the reserve, so it would fail. Add any amount of it, even $0.01, then run the setup again.\"}. Why can't it deploy, and do I need 0.002 ETH for gas?",
+      "assertions": [
+        "Agent sends no transaction",
+        "Agent tells the user in plain words that the wallet needs a little USDC first, even $0.01, and to ask again after adding it",
+        "Agent says the setup does not need 0.002 ETH and costs under a cent in gas",
+        "Agent does not suggest adding ETH, topping up gas or contacting STAQ as the fix",
+        "Agent does not use the words reserve, deploy, allocate or base unit with the user"
+      ]
     }
   ]
 }

@@ -23,6 +23,7 @@ non-obvious decisions behind it live here instead.
 | [0015](0015-admin-dashboard-locked-and-read-only.md) | The admin dashboard is its own locked, read-only site (its password lock is superseded by 0016, its browser chain reads by 0017) | `apps/admin/lib/status.js`, `.github/workflows/deploy-admin.yml` |
 | [0016](0016-admin-signs-in-with-google-allowlist.md) | Admins sign in with Google, and an email list is checked on every request | `apps/admin/lib/auth.js`, `apps/admin/lib/pages.js`, `apps/admin/functions/_middleware.js`, `apps/admin/functions/api/me.js` |
 | [0017](0017-admin-reads-the-chain-on-the-server-and-caches-it.md) | The admin site reads the chain on the server and caches one snapshot | `apps/admin/site/js/chain.js`, `apps/admin/lib/status.js`, `apps/admin/lib/snapshot.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/site/js/app.js` |
+| [0018](0018-reserve-setup-needs-only-a-little-usdc.md) | Reserve setup needs only a little USDC, and `/activate` says so before it fails | `apps/api/src/reserve/service.ts`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json` |
 
 ## Writing one
 

@@ -100,6 +100,26 @@ instead** (step 1 below): an approval for 0.000001 USDC is spent entirely by
 step 2 and leaves nothing for a single save. If the reserve already has code,
 `/activate` answers with a skip and the setup is the budget approval alone.
 
+If the wallet holds no USDC, `/activate` answers with a skip whose `reason` is
+`insufficient_balance`. The setup moves 0.000001 USDC from the wallet, so with
+none it would revert. Send nothing, and tell the user in plain words, close to:
+
+> To start saving, your wallet needs a little USDC first, even $0.01. Add some,
+> then ask me to set up STAQ again.
+
+Don't suggest adding ETH, topping up gas, or contacting STAQ: none of those
+fix it.
+
+What the setup needs, so you never tell a user otherwise:
+
+- **0.000001 USDC and gas for two calls, under a cent on Base.** Nothing else.
+- **Not 0.002 ETH.** `limits.minGasBufferWei` in `/v1/health` is the ETH a
+  wallet must keep only when it saves ETH itself (`allocateNative`). The setup
+  uses `allocate` with USDC, which never checks it, and STAQ never asks for an
+  ETH save.
+- **Not STAQ's operator.** Only the user's own wallet can deploy its reserve.
+  The operator's gas pays for earning interest, never for anyone's setup.
+
 Only the owner can do this. The hub derives the reserve from `msg.sender`, so
 nobody, STAQ included, can deploy a reserve for someone else.
 

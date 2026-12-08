@@ -37,7 +37,9 @@ const padAddress = (a) => lower(a).replace(/^0x/, "").padStart(64, "0");
 const padUint = (n) => BigInt(n).toString(16).padStart(64, "0");
 const usdc = (raw) => Number(BigInt(raw)) / 1e6;
 const eth = (raw) => Number(BigInt(raw)) / 1e18;
-const isArchiveRefusal = (error) => /archive/i.test(error?.message || "");
+const isArchiveRefusal = (error) => /archive|personal token/i.test(error?.message || "");
+const RETRY_BATCH = 5;
+const RETRY_PASSES = 4;
 
 export class RpcError extends Error {}
 
@@ -134,18 +136,26 @@ export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
       const index = cursor++;
       let pending = batches[index];
       const done = [];
-      for (let pass = 0; pending.length && pass < 4; pass++) {
+      let lastError = "";
+      for (let pass = 0; pending.length && pass <= RETRY_PASSES; pass++) {
         if (pass) await sleep(400 * 2 ** pass);
-        const answers = await rpc.batch(pending.map(([from, to]) => ({ method: "eth_getLogs", params: [{ address: HUB, fromBlock: toHex(from), toBlock: toHex(to), topics: [[TOPIC_ALLOCATED, TOPIC_RESERVE_CREATED]] }] })));
+        const size = pass ? RETRY_BATCH : pending.length;
         const retry = [];
-        answers.forEach((answer, i) => {
-          if (Array.isArray(answer.result)) done.push({ range: pending[i], logs: answer.result });
-          else if (isArchiveRefusal(answer.error)) done.push({ range: pending[i], gap: true });
-          else retry.push(pending[i]);
-        });
+        for (let start = 0; start < pending.length; start += size) {
+          const group = pending.slice(start, start + size);
+          const answers = await rpc.batch(group.map(([from, to]) => ({ method: "eth_getLogs", params: [{ address: HUB, fromBlock: toHex(from), toBlock: toHex(to), topics: [[TOPIC_ALLOCATED, TOPIC_RESERVE_CREATED]] }] })));
+          answers.forEach((answer, i) => {
+            if (Array.isArray(answer.result)) done.push({ range: group[i], logs: answer.result });
+            else if (isArchiveRefusal(answer.error)) done.push({ range: group[i], gap: true });
+            else {
+              lastError = answer.error?.message || lastError;
+              retry.push(group[i]);
+            }
+          });
+        }
         pending = retry;
       }
-      if (pending.length) throw new RpcError(`Base RPC kept failing from block ${pending[0][0]}`);
+      if (pending.length) throw new RpcError(`Base RPC kept failing from block ${pending[0][0]} (${pending.length} ranges): ${lastError || "no reason given"}`);
       results[index] = done;
     }
   };

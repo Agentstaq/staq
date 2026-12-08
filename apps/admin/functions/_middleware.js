@@ -1,6 +1,23 @@
-const COOKIE = "staq_admin";
-const SESSION_SECONDS = 12 * 60 * 60;
-const encoder = new TextEncoder();
+import {
+  FLOW_COOKIE,
+  GOOGLE,
+  SESSION_COOKIE,
+  SESSION_SECONDS,
+  SignInError,
+  authorizeUrl,
+  cookie,
+  isAdminEmail,
+  missingConfig,
+  openFlow,
+  openSession,
+  parseAdminEmails,
+  readCookie,
+  sealFlow,
+  sealSession,
+  startFlow,
+  verifyIdToken,
+} from "../lib/auth.js";
+import { notConfiguredPage, signInPage } from "../lib/pages.js";
 
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -8,98 +25,127 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "Strict-Transport-Security": "max-age=31536000",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src https://fonts.gstatic.com",
+    "img-src 'self' data:",
+    "connect-src 'self' https://base-rpc.publicnode.com",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; "),
 };
 
-function withHeaders(response) {
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+function secure(response) {
   const out = new Response(response.body, response);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
   return out;
 }
 
-async function hmac(secret, message) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
-  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+function redirect(location, cookies = []) {
+  const response = new Response(null, { status: 303, headers: { Location: location } });
+  for (const value of cookies) response.headers.append("Set-Cookie", value);
+  return response;
 }
 
-function sameText(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+function signInRedirect(notice, cookies = []) {
+  return redirect(`/auth/signin?notice=${encodeURIComponent(notice)}`, cookies);
 }
 
-function sessionSecret(env) {
-  return env.SESSION_SECRET || `staq-admin:${env.ADMIN_PASSWORD}`;
+async function googleKeys() {
+  const response = await fetch(GOOGLE.keys, { cf: { cacheTtl: 3600, cacheEverything: true } });
+  if (!response.ok) throw new SignInError("keys_unavailable");
+  const body = await response.json();
+  return Array.isArray(body.keys) ? body.keys : [];
 }
 
-async function passwordMatches(env, given) {
-  const secret = sessionSecret(env);
-  const [a, b] = await Promise.all([hmac(secret, `pw:${given}`), hmac(secret, `pw:${env.ADMIN_PASSWORD}`)]);
-  return sameText(a, b);
+async function exchangeCode(env, code, verifier, redirectUri) {
+  const response = await fetch(GOOGLE.token, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+      code_verifier: verifier,
+    }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || typeof body.id_token !== "string") throw new SignInError("exchange_failed");
+  return body.id_token;
 }
 
-async function makeSession(env) {
-  const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-  return `${expires}.${await hmac(sessionSecret(env), `session:${expires}`)}`;
+async function beginSignIn(env, url) {
+  const flow = await startFlow(nowSeconds());
+  const location = authorizeUrl({ clientId: env.GOOGLE_CLIENT_ID, redirectUri: `${url.origin}/auth/callback`, flow });
+  const sealed = await sealFlow(env.SESSION_SECRET, { state: flow.state, nonce: flow.nonce, verifier: flow.verifier, expiresAt: flow.expiresAt });
+  return redirect(location, [cookie(FLOW_COOKIE, sealed, 600)]);
 }
 
-async function validSession(env, request) {
-  const cookies = request.headers.get("Cookie") || "";
-  const match = cookies.split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`));
-  if (!match) return false;
-  const [expires, signature] = match.slice(COOKIE.length + 1).split(".");
-  if (!expires || !signature || Number(expires) < Date.now() / 1000) return false;
-  return sameText(signature, await hmac(sessionSecret(env), `session:${expires}`));
+async function finishSignIn(env, request, url, allowed) {
+  const clearFlow = cookie(FLOW_COOKIE, "", 0);
+  const now = nowSeconds();
+  if (url.searchParams.get("error")) return signInRedirect("cancelled", [clearFlow]);
+  const flow = await openFlow(env.SESSION_SECRET, readCookie(request.headers.get("Cookie"), FLOW_COOKIE), now);
+  const state = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  if (!flow) return signInRedirect("expired", [clearFlow]);
+  if (state !== flow.state || !code) return signInRedirect("failed", [clearFlow]);
+  try {
+    const idToken = await exchangeCode(env, code, flow.verifier, `${url.origin}/auth/callback`);
+    const { email } = await verifyIdToken(idToken, { keys: await googleKeys(), clientId: env.GOOGLE_CLIENT_ID, nonce: flow.nonce, now });
+    if (!isAdminEmail(allowed, email)) {
+      console.log(JSON.stringify({ event: "admin_sign_in_refused", at: new Date().toISOString() }));
+      const refused = signInPage({ notice: "not_admin", email, status: 403 });
+      refused.headers.append("Set-Cookie", clearFlow);
+      return refused;
+    }
+    console.log(JSON.stringify({ event: "admin_sign_in", email, at: new Date().toISOString() }));
+    return redirect("/", [clearFlow, cookie(SESSION_COOKIE, await sealSession(env.SESSION_SECRET, email, now), SESSION_SECONDS)]);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "admin_sign_in_failed", reason: error instanceof SignInError ? error.code : "unexpected", at: new Date().toISOString() }));
+    return signInRedirect("failed", [clearFlow]);
+  }
 }
 
-function loginPage(message, status) {
-  const note = message ? `<p class="err">${message}</p>` : "";
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>STAQ Admin</title><link rel="icon" href="data:,"><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FAF4E6;color:#08090B;font:16px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-form{width:min(360px,calc(100vw - 32px));background:#FFFDF7;border:1px solid #E6DCC6;border-radius:20px;padding:28px;box-shadow:0 10px 40px rgba(8,9,11,.06)}
-.lock{width:44px;height:44px;border-radius:12px;background:#08090B;display:grid;place-items:center;margin-bottom:18px}
-h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}p{margin:0 0 20px;color:#6B6558;font-size:14px}
-input{width:100%;padding:13px 14px;border:1px solid #E6DCC6;border-radius:12px;font:inherit;background:#fff;outline:none}input:focus{border-color:#08090B}
-button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:#08090B;color:#FAF4E6;font:600 15px/1 inherit;cursor:pointer}
-.err{color:#B42318;margin:12px 0 0}
-</style></head><body><form method="post" action="/login"><div class="lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A4FF00" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h1>STAQ Admin</h1><p>This page is locked. Enter the admin password.</p><input type="password" name="password" autocomplete="current-password" placeholder="Password" required autofocus><button type="submit">Unlock</button>${note}</form></body></html>`;
-  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
+async function route(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const missing = missingConfig(env);
+  if (missing.length) return notConfiguredPage(missing);
+  const allowed = parseAdminEmails(env.ADMIN_EMAILS);
+
+  if (url.pathname === "/auth/google" && request.method === "GET") return beginSignIn(env, url);
+  if (url.pathname === "/auth/callback" && request.method === "GET") return finishSignIn(env, request, url, allowed);
+  if (url.pathname === "/auth/signout") {
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return new Response("Forbidden", { status: 403 });
+    return signInRedirect("signed_out", [cookie(SESSION_COOKIE, "", 0)]);
+  }
+  if (url.pathname === "/auth/signin") return signInPage({ notice: url.searchParams.get("notice") });
+
+  const session = await openSession(env.SESSION_SECRET, allowed, readCookie(request.headers.get("Cookie"), SESSION_COOKIE), nowSeconds());
+  if (!session) {
+    if (url.pathname.startsWith("/api/")) {
+      return new Response(JSON.stringify({ error: "Sign in again." }), { status: 401, headers: { "Content-Type": "application/json" } });
+    }
+    return signInPage({});
+  }
+  context.data.admin = session;
+  return context.next();
 }
 
 export async function onRequest(context) {
-  const { request, env } = context;
-  const url = new URL(request.url);
-
-  if (!env.ADMIN_PASSWORD) {
-    return withHeaders(new Response("Admin is not configured.", { status: 503 }));
-  }
-
-  if (url.pathname === "/login" && request.method === "POST") {
-    const form = await request.formData().catch(() => null);
-    const given = form ? String(form.get("password") || "") : "";
-    if (given && (await passwordMatches(env, given))) {
-      const response = new Response(null, { status: 303, headers: { Location: "/" } });
-      response.headers.append("Set-Cookie", `${COOKIE}=${await makeSession(env)}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Strict`);
-      return withHeaders(response);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    return withHeaders(loginPage("Wrong password.", 401));
-  }
-
-  if (url.pathname === "/logout") {
-    const response = new Response(null, { status: 303, headers: { Location: "/" } });
-    response.headers.append("Set-Cookie", `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`);
-    return withHeaders(response);
-  }
-
-  if (!(await validSession(env, request))) {
-    if (url.pathname.startsWith("/api/")) {
-      return withHeaders(new Response(JSON.stringify({ error: "locked" }), { status: 401, headers: { "Content-Type": "application/json" } }));
-    }
-    return withHeaders(loginPage("", 401));
-  }
-
-  return withHeaders(await context.next());
+  return secure(await route(context));
 }

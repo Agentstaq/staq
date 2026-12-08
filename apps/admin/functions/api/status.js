@@ -2,10 +2,16 @@ const PUBLIC_API = "https://api.agentstaq.xyz";
 const REPO = "Agentstaq/staq";
 const DEFAULT_VAULT = "0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61";
 
-const MORPHO_QUERY = `query Vault($address: String!, $chainId: Int!) {
+const HISTORY_DAYS = 180;
+
+const MORPHO_QUERY = `query Vault($address: String!, $chainId: Int!, $since: Int!) {
   vaultByAddress(address: $address, chainId: $chainId) {
     address name symbol
     state { apy netApy fee totalAssetsUsd }
+    historicalState {
+      netApy(options: { interval: DAY, startTimestamp: $since }) { x y }
+      totalAssetsUsd(options: { interval: DAY, startTimestamp: $since }) { x y }
+    }
   }
 }`;
 
@@ -39,7 +45,7 @@ function morpho(vault) {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: MORPHO_QUERY, variables: { address: vault, chainId: 8453 } }),
+      body: JSON.stringify({ query: MORPHO_QUERY, variables: { address: vault, chainId: 8453, since: Math.floor(Date.now() / 1000) - HISTORY_DAYS * 86400 } }),
     }),
   );
 }

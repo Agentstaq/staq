@@ -345,6 +345,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--ink); }
 .facts dt { color: var(--mute); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
+.view > .banner { margin-bottom: 16px; }
 .banner { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }
 .banner > div { flex: 1; display: flex; flex-direction: column; }
 .banner b { font-size: 16px; }

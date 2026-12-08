@@ -92,7 +92,10 @@ batched RPC calls, and caches the result at the edge. A copy under a minute old
 is served as it is; an older one is served at once and rebuilt in the
 background. The browser also keeps the last copy, so the page paints before the
 network answers. Only the very first load in a region waits for a build: it
-runs in steps of a few seconds each, with a progress bar, until history is read. See [ADR 0017](../../docs/adr/0017-admin-reads-the-chain-on-the-server-and-caches-it.md).
+runs in steps of a few seconds each, with a progress bar, until history is read.
+If the server's RPC refuses (publicnode rate limits Cloudflare's servers), the
+browser reads the history once instead and hands it to the server, which
+checks its shape and keeps it for every admin. See [ADR 0017](../../docs/adr/0017-admin-reads-the-chain-on-the-server-and-caches-it.md).
 
 To keep history across deploys and regions, bind a KV namespace as
 `ADMIN_STORE` on the `staq-admin` Pages project (Settings, Bindings). It's

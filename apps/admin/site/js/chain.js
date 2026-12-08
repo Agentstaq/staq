@@ -37,7 +37,7 @@ const padAddress = (a) => lower(a).replace(/^0x/, "").padStart(64, "0");
 const padUint = (n) => BigInt(n).toString(16).padStart(64, "0");
 const usdc = (raw) => Number(BigInt(raw)) / 1e6;
 const eth = (raw) => Number(BigInt(raw)) / 1e18;
-const isArchiveRefusal = (error) => /archive|personal token/i.test(error?.message || "");
+const isArchiveRefusal = (error) => /archive/i.test(error?.message || "");
 const RETRY_BATCH = 5;
 const RETRY_PASSES = 4;
 

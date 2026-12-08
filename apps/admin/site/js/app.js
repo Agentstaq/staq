@@ -1,3 +1,4 @@
+import { BLOCKS_PER_STEP, HUB_DEPLOY_BLOCK, chainHead, createRpc, scanLogs } from "./chain.js";
 import { hideTip } from "./charts.js";
 import { ago, esc, money, shortAddress } from "./format.js";
 import { buildHealth } from "./health.js";
@@ -13,7 +14,7 @@ import * as yieldView from "./views/yield.js";
 
 const VIEWS = { overview, savings, reserves, yield: yieldView, system, stocks };
 const NAV = ["overview", "savings", "reserves", "yield", "system", "stocks"];
-const SNAPSHOT_KEY = "staq-admin-snapshot-v3";
+const SNAPSHOT_KEY = "staq-admin-snapshot-v4";
 const LATENCY_KEY = "staq-admin-latency-v2";
 const RANGE_KEY = "staq-admin-range";
 const THEME_KEY = "staq-admin-theme";
@@ -28,6 +29,7 @@ const state = {
   me: null,
   snapshot: null,
   building: null,
+  backfilling: false,
   retriedStaleAt: null,
   saves: [],
   range: localStorage.getItem(RANGE_KEY) || "30d",
@@ -83,6 +85,9 @@ function context(animate) {
     me: state.me,
     saves: state.saves,
     reserves: state.snapshot?.reserves ?? null,
+    gaps: state.snapshot?.chain?.gaps ?? [],
+    head: state.snapshot?.head ?? null,
+    times: state.snapshot?.chain?.times ?? {},
     status,
     now,
     window: rangeWindow(state.range, now, Number.isFinite(first) ? first : null),
@@ -126,6 +131,7 @@ function renderChrome() {
 
 function buildingText() {
   const building = state.building;
+  if (state.backfilling) return { title: "Reading StaqHub's history from this browser", body: "The server's RPC is rate limited, so this browser reads the history once and saves it for every admin." };
   if (building?.buildError) return { title: "Base RPC isn't answering", body: `${building.buildError}. Trying again in a few seconds.` };
   if (state.error) return { title: "Couldn't reach the dashboard", body: `${state.error}. Trying again in a few seconds.` };
   return { title: "Reading StaqHub's history from Base", body: "Only the very first load does this. It's kept after, so the page opens instantly." };
@@ -203,6 +209,10 @@ async function load({ fresh = false } = {}) {
       location.assign("/auth/signin?notice=expired");
       return;
     }
+    if (response.status === 503 && !state.snapshot) {
+      backfill(null);
+      return;
+    }
     if (!response.ok) {
       const reason = await response.json().then((body) => body?.error).catch(() => null);
       throw new Error(reason || `HTTP ${response.status}`);
@@ -211,22 +221,11 @@ async function load({ fresh = false } = {}) {
     if (!snapshot.complete) {
       state.building = snapshot;
       if (!state.snapshot) updateBuilding();
-      setTimeout(() => load(), snapshot.buildError ? 8000 : 0);
+      if (snapshot.buildError) backfill(snapshot);
+      else setTimeout(() => load(), 0);
       return;
     }
-    state.building = null;
-    const changed = snapshot.at !== state.snapshot?.at;
-    const hadData = !!state.snapshot;
-    apply(snapshot, { announce: hadData });
-    writeJson(SNAPSHOT_KEY, snapshot);
-    if (changed) {
-      if (hadData) flashChanged();
-      render({ animate: !hadData });
-    }
-    if (response.headers.get("X-Snapshot") === "stale" && state.retriedStaleAt !== snapshot.at) {
-      state.retriedStaleAt = snapshot.at;
-      setTimeout(() => load(), 7000);
-    }
+    receive(snapshot, response.headers.get("X-Snapshot"));
   } catch (error) {
     state.error = String(error.message || error);
     if (!state.snapshot) {
@@ -236,6 +235,55 @@ async function load({ fresh = false } = {}) {
   } finally {
     state.refreshing = false;
     renderChrome();
+  }
+}
+
+async function backfill(partial) {
+  if (state.backfilling) return;
+  state.backfilling = true;
+  state.error = null;
+  updateBuilding();
+  try {
+    const rpc = createRpc();
+    const head = await chainHead(rpc);
+    let chain = partial?.chain ?? null;
+    while (!chain || chain.next <= head.number) {
+      chain = await scanLogs(rpc, chain, head.number, { limit: BLOCKS_PER_STEP });
+      state.building = { ...(state.building ?? {}), buildError: null, progress: Math.min(0.97, (chain.next - HUB_DEPLOY_BLOCK) / (head.number + 1 - HUB_DEPLOY_BLOCK)) };
+      updateBuilding();
+    }
+    const response = await fetch("/api/snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chain) });
+    const snapshot = await response.json().catch(() => null);
+    if (!response.ok || !snapshot) throw new Error(snapshot?.error || `HTTP ${response.status}`);
+    state.backfilling = false;
+    if (!snapshot.complete) {
+      state.building = snapshot;
+      setTimeout(() => load(), 0);
+      return;
+    }
+    receive(snapshot, "built");
+  } catch (error) {
+    state.backfilling = false;
+    state.error = String(error.message || error);
+    updateBuilding();
+    setTimeout(() => load(), 10000);
+  }
+}
+
+function receive(snapshot, source) {
+  state.building = null;
+  state.error = null;
+  const changed = snapshot.at !== state.snapshot?.at;
+  const hadData = !!state.snapshot;
+  apply(snapshot, { announce: hadData });
+  writeJson(SNAPSHOT_KEY, snapshot);
+  if (changed) {
+    if (hadData) flashChanged();
+    render({ animate: !hadData });
+  }
+  if (source === "stale" && state.retriedStaleAt !== snapshot.at) {
+    state.retriedStaleAt = snapshot.at;
+    setTimeout(() => load(), 7000);
   }
 }
 
@@ -327,7 +375,7 @@ function boot() {
     .catch(() => {});
 
   const cached = readJson(SNAPSHOT_KEY, null);
-  if (cached?.v === 3 && cached.complete) apply(cached);
+  if (cached?.v === 4 && cached.complete) apply(cached);
   route();
   load();
 }

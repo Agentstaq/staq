@@ -186,7 +186,6 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px;
 .view { flex: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 22px clamp(16px, 3vw, 36px) 32px; outline: none; transition: opacity .25s; }
 .view.stale { opacity: .72; }
 .view.updated .tile-value, .view.updated .hero-value { animation: glint 1.1s var(--ease-out); }
-.foot { max-width: 1320px; width: 100%; margin: 0 auto; padding: 0 clamp(16px, 3vw, 36px) 32px; font-size: 12.5px; line-height: 1.6; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-top: 16px; min-width: 0; box-shadow: var(--shadow); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }

@@ -98,6 +98,11 @@ To keep history across deploys and regions, bind a KV namespace as
 `ADMIN_STORE` on the `staq-admin` Pages project (Settings, Bindings). It's
 optional.
 
+The chain is read from `base-rpc.publicnode.com`. To use your own provider
+first, set `BASE_RPC_URL` (one URL, or several separated by commas) as a
+Pages secret; publicnode stays as the fallback. The provider must accept
+JSON-RPC batches and `eth_getLogs` over 50,000 blocks.
+
 ## Limits
 
 - History comes from the free Base RPC, which does not serve blocks before

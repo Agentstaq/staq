@@ -180,7 +180,10 @@ async function load({ fresh = false } = {}) {
       location.assign("/auth/signin?notice=expired");
       return;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      const reason = await response.json().then((body) => body?.error).catch(() => null);
+      throw new Error(reason || `HTTP ${response.status}`);
+    }
     const snapshot = await response.json();
     const changed = snapshot.at !== state.snapshot?.at;
     const hadData = !!state.snapshot;
@@ -194,8 +197,8 @@ async function load({ fresh = false } = {}) {
   } catch (error) {
     state.error = String(error.message || error);
     if (!state.snapshot) {
-      toast("Couldn't load the dashboard", `${state.error}. Retrying in a few seconds.`, "bad");
-      setTimeout(() => load(), 5000);
+      toast("Couldn't load the dashboard", `${state.error}. Trying again shortly.`, "bad");
+      setTimeout(() => load(), 15000);
     }
   } finally {
     state.refreshing = false;

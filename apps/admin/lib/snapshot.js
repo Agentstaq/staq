@@ -1,4 +1,4 @@
-import { HUB, RPC, chainHead, createRpc, loadReserves, scanLogs } from "./chain.js";
+import { HUB, chainHead, createRpc, loadReserves, rpcList, scanLogs } from "./chain.js";
 import { readStatus } from "./status.js";
 
 export const SNAPSHOT_VERSION = 2;
@@ -15,7 +15,7 @@ const timed = async (work) => {
   return [value, Date.now() - started];
 };
 
-export async function buildSnapshot(env, previous, { rpc = createRpc(env.BASE_RPC_URL || RPC), status = readStatus } = {}) {
+export async function buildSnapshot(env, previous, { rpc = createRpc(rpcList(env.BASE_RPC_URL)), status = readStatus } = {}) {
   const statusWork = timed(() => status(env)).catch((error) => [{ error: String(error.message || error) }, 0]);
   const [head, headMs] = await timed(() => chainHead(rpc));
   const [chain, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number));
@@ -25,7 +25,7 @@ export async function buildSnapshot(env, previous, { rpc = createRpc(env.BASE_RP
     v: SNAPSHOT_VERSION,
     at: Math.floor(Date.now() / 1000),
     hub: HUB,
-    rpc: (env.BASE_RPC_URL || RPC).replace(/^https:\/\//, "").replace(/\/.*$/, ""),
+    rpc: rpc.host?.() ?? null,
     head,
     chain,
     reserves: reserves?.error ? previous?.reserves ?? null : reserves,

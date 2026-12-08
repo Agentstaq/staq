@@ -1,4 +1,7 @@
 export const RPC = "https://base-rpc.publicnode.com";
+export const FALLBACK_RPCS = [RPC];
+const RPC_TIMEOUT_MS = 20000;
+const TRIES_PER_PROVIDER = 3;
 export const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
 export const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 export const NATIVE = "0x0000000000000000000000000000000000000000";
@@ -37,23 +40,46 @@ const isArchiveRefusal = (error) => /archive/i.test(error?.message || "");
 
 export class RpcError extends Error {}
 
-export function createRpc(url = RPC, fetchImpl = fetch) {
+export function rpcList(configured) {
+  const own = String(configured || "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return [...new Set([...own, ...FALLBACK_RPCS])];
+}
+
+const hostOf = (url) => url.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+export function createRpc(urls = FALLBACK_RPCS, fetchImpl = fetch, { pause = sleep } = {}) {
+  const providers = Array.isArray(urls) ? urls : [urls];
   let id = 0;
-  async function send(requests, tries = 5) {
-    let last;
-    for (let attempt = 0; attempt < tries; attempt++) {
-      try {
-        const response = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requests) });
-        const body = await response.json().catch(() => null);
-        if (Array.isArray(body)) return body;
-        if (body && body.error && isArchiveRefusal(body.error)) return requests.map((r) => ({ id: r.id, error: body.error }));
-        last = new RpcError(`Base RPC answered HTTP ${response.status}`);
-      } catch (error) {
-        last = error;
-      }
-      await sleep(350 * 2 ** attempt + Math.random() * 200);
+  let current = 0;
+  async function attempt(url, requests) {
+    try {
+      const response = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requests), signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+      const body = await response.json().catch(() => null);
+      if (Array.isArray(body)) return { body };
+      if (body && body.error && isArchiveRefusal(body.error)) return { body: requests.map((r) => ({ id: r.id, error: body.error })) };
+      return { failure: `HTTP ${response.status}${body?.error?.message ? ` ${body.error.message}` : ""}` };
+    } catch (error) {
+      return { failure: error.name === "TimeoutError" ? "timed out" : String(error.message || error) };
     }
-    throw last;
+  }
+  async function send(requests) {
+    const failures = [];
+    for (let step = 0; step < providers.length; step++) {
+      const index = (current + step) % providers.length;
+      for (let tryNumber = 0; tryNumber < TRIES_PER_PROVIDER; tryNumber++) {
+        const { body, failure } = await attempt(providers[index], requests);
+        if (body) {
+          current = index;
+          return body;
+        }
+        if (tryNumber === TRIES_PER_PROVIDER - 1) failures.push(`${hostOf(providers[index])}: ${failure}`);
+        else await pause(300 * 2 ** tryNumber + Math.random() * 200);
+      }
+    }
+    throw new RpcError(`Every Base RPC refused (${failures.join("; ")})`);
   }
   async function batch(calls) {
     if (!calls.length) return [];
@@ -68,7 +94,7 @@ export function createRpc(url = RPC, fetchImpl = fetch) {
     }
     return out;
   }
-  return { batch, values };
+  return { batch, values, host: () => hostOf(providers[current]) };
 }
 
 function decode(log) {

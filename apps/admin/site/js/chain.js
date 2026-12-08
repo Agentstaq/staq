@@ -10,6 +10,7 @@ export const CHUNK = 50000;
 export const RANGES_PER_BATCH = 40;
 export const PARALLEL_BATCHES = 2;
 export const BLOCKS_PER_STEP = CHUNK * RANGES_PER_BATCH * PARALLEL_BATCHES;
+export const GAP_RETRY_SECONDS = 6 * 3600;
 
 const TOPIC_ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
 const TOPIC_RESERVE_CREATED = "0x739adf8b125e1cb869504dd0b6ac871e3b32b9e67a21a214aac5f1e5f7c2528e";
@@ -122,11 +123,7 @@ export async function chainHead(rpc) {
   return { number: hexNum(item.result.number), ts: hexNum(item.result.timestamp), seenAt: Math.floor(Date.now() / 1000) };
 }
 
-export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
-  const chain = previous && lower(previous.hub) === lower(HUB) ? structuredClone(previous) : emptyChain();
-  const target = Math.min(head, chain.next + limit - 1);
-  const ranges = [];
-  for (let from = chain.next; from <= target; from += CHUNK) ranges.push([from, Math.min(target, from + CHUNK - 1)]);
+async function readRanges(rpc, ranges) {
   const batches = [];
   for (let i = 0; i < ranges.length; i += RANGES_PER_BATCH) batches.push(ranges.slice(i, i + RANGES_PER_BATCH));
   const results = new Array(batches.length);
@@ -160,26 +157,66 @@ export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL_BATCHES, batches.length) }, worker));
-  const fresh = [];
-  for (const { range, logs, gap } of results.flat().sort((a, b) => a.range[0] - b.range[0])) {
-    if (gap) addGap(chain.gaps, range[0], range[1]);
-    else fresh.push(...logs.map(decode));
-  }
-  chain.next = Math.max(chain.next, target + 1);
+  return results.flat().sort((a, b) => a.range[0] - b.range[0]);
+}
+
+function splitRanges(from, to) {
+  const ranges = [];
+  for (let start = from; start <= to; start += CHUNK) ranges.push([start, Math.min(to, start + CHUNK - 1)]);
+  return ranges;
+}
+
+function addLogs(chain, results) {
   const seen = new Set(chain.logs.map((log) => `${log.tx}:${log.index}`));
-  for (const log of fresh) {
-    const key = `${log.tx}:${log.index}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      chain.logs.push(log);
+  for (const { logs } of results.filter((r) => !r.gap)) {
+    for (const log of logs.map(decode)) {
+      const key = `${log.tx}:${log.index}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        chain.logs.push(log);
+      }
     }
   }
   chain.logs.sort((a, b) => a.block - b.block || a.index - b.index);
+}
+
+async function fillTimes(rpc, chain) {
   const missing = [...new Set(chain.logs.map((log) => log.block))].filter((block) => !chain.times[block]);
   const blocks = await rpc.batch(missing.map((block) => ({ method: "eth_getBlockByNumber", params: [toHex(block), false] })));
   missing.forEach((block, i) => {
     if (blocks[i]?.result) chain.times[block] = hexNum(blocks[i].result.timestamp);
   });
+}
+
+export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
+  const chain = previous && lower(previous.hub) === lower(HUB) ? structuredClone(previous) : emptyChain();
+  const target = Math.min(head, chain.next + limit - 1);
+  const results = await readRanges(rpc, splitRanges(chain.next, target));
+  for (const { range, gap } of results) if (gap) addGap(chain.gaps, range[0], range[1]);
+  chain.next = Math.max(chain.next, target + 1);
+  addLogs(chain, results);
+  await fillTimes(rpc, chain);
+  return chain;
+}
+
+export async function healGaps(rpc, previous, { limit = BLOCKS_PER_STEP, now = Math.floor(Date.now() / 1000) } = {}) {
+  if (!previous?.gaps?.length) return previous;
+  const host = rpc.host?.() ?? null;
+  if (previous.gapsTriedWith === host && now - (previous.gapsTriedAt ?? 0) < GAP_RETRY_SECONDS) return previous;
+  const chain = structuredClone(previous);
+  const [[from, to], ...rest] = chain.gaps;
+  const end = Math.min(to, from + limit - 1);
+  const results = await readRanges(rpc, splitRanges(from, end));
+  const gaps = [];
+  for (const { range, gap } of results) if (gap) addGap(gaps, range[0], range[1]);
+  if (end < to) addGap(gaps, end + 1, to);
+  chain.gaps = [...gaps, ...rest];
+  addLogs(chain, results);
+  await fillTimes(rpc, chain);
+  if (results.some((r) => r.gap)) {
+    chain.gapsTriedWith = host;
+    chain.gapsTriedAt = now;
+  }
   return chain;
 }
 

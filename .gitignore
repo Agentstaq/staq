@@ -62,3 +62,6 @@ contracts/broadcast/
 # Operator wallet metadata and key shares. Secret.
 .dynamic-operator.json
 __pycache__/
+
+.wrangler/
+.dev.vars

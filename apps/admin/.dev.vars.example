@@ -1,0 +1,6 @@
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret
+ADMIN_EMAILS=you@gmail.com, teammate@gmail.com
+SESSION_SECRET=run: openssl rand -base64 48
+RAILWAY_HEALTH_URL=https://api-production-6ba0.up.railway.app/v1/health
+GITHUB_TOKEN=

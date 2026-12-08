@@ -4,74 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
 <title>STAQ Admin</title>
 <link rel="icon" href="/assets/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/admin.css">
+<script src="/js/app.js" type="module"></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><img src="/assets/staq-lockup-ink.svg" alt="STAQ" height="26"><span class="tag">Admin</span></div>
-  <div class="actions">
-    <span class="muted" id="updated">Loading…</span>
-    <button id="refresh" type="button">Refresh</button>
-    <a class="ghost" href="/logout">Lock</a>
+<a class="skip" href="#view">Skip to content</a>
+<div class="shell">
+  <aside class="side" aria-label="Sections">
+    <a class="brand" href="#overview"><img id="lockup" src="/assets/staq-lockup-ink.svg" alt="STAQ" height="24"><span class="tag">Admin</span></a>
+    <nav class="nav">
+      <a data-nav="overview" href="#overview"><span class="nav-icon"></span><span class="nav-label">Overview</span><kbd>1</kbd></a>
+      <a data-nav="savings" href="#savings"><span class="nav-icon"></span><span class="nav-label">Savings</span><kbd>2</kbd></a>
+      <a data-nav="reserves" href="#reserves"><span class="nav-icon"></span><span class="nav-label">Reserves</span><kbd>3</kbd></a>
+      <a data-nav="yield" href="#yield"><span class="nav-icon"></span><span class="nav-label">Yield</span><kbd>4</kbd></a>
+      <a data-nav="system" href="#system"><span class="nav-icon"></span><span class="nav-label">System</span><span class="nav-badge" hidden></span><kbd>5</kbd></a>
+      <a data-nav="stocks" href="#stocks"><span class="nav-icon"></span><span class="nav-label">Stocks</span><kbd>6</kbd></a>
+    </nav>
+    <div class="me">
+      <span class="avatar" id="me-avatar" aria-hidden="true"></span>
+      <div class="me-text"><span class="me-email" id="me-email">Signed in</span><span class="muted small">Google · read-only</span></div>
+      <form method="post" action="/auth/signout"><button class="icon-btn" id="signout-btn" type="submit" title="Sign out" aria-label="Sign out"></button></form>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div class="title-block">
+        <h1 id="page-title">Overview</h1>
+        <p id="page-sub" class="muted"></p>
+      </div>
+      <div class="top-tools">
+        <div class="ranges" id="ranges" role="group" aria-label="Date range"></div>
+        <span class="live" id="live"><i aria-hidden="true"></i><span id="live-text">Loading…</span></span>
+        <button class="btn" id="refresh" type="button" title="Refresh (R)"></button>
+        <button class="icon-btn" id="theme" type="button"></button>
+      </div>
+      <div class="progress" id="progress" role="progressbar" aria-live="polite"><i></i><span id="progress-text"></span></div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+    <footer class="foot muted">Read-only. Every number comes from Base, Morpho or STAQ's public API when the page loads; nothing here can move funds. Saves are cached in this browser and new blocks are read on each refresh. Keys <kbd>1</kbd>–<kbd>6</kbd> switch sections, <kbd>R</kbd> refreshes.</footer>
   </div>
-</header>
-
-<main>
-  <section class="scan" id="scan" hidden>
-    <div class="scan-row"><span id="scan-text">Reading saves from Base…</span><span id="scan-pct" class="mono"></span></div>
-    <div class="bar"><i id="scan-bar"></i></div>
-  </section>
-
-  <section>
-    <h2>Savings activity</h2>
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h3>Saved per day</h3><div class="seg" id="range"><button data-days="30" class="on">30d</button><button data-days="90">90d</button></div></div>
-        <div id="chart" class="chart"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Top savers</h3></div>
-        <div id="top"></div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h3>Latest saves</h3><span class="muted" id="feed-note"></span></div>
-      <div class="table-wrap"><table id="feed"></table></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>Reserves and yield</h2>
-    <div class="kpis" id="yield-kpis"></div>
-    <div class="card">
-      <div class="card-head"><h3>Reserves</h3><span class="muted" id="reserves-note"></span></div>
-      <div class="table-wrap"><table id="reserves"></table></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>System health</h2>
-    <div class="health" id="health"></div>
-    <div class="card">
-      <div class="card-head"><h3>CI on master</h3><a class="muted" href="https://github.com/Agentstaq/staq/actions" target="_blank" rel="noopener">Open Actions</a></div>
-      <div id="ci"></div>
-    </div>
-  </section>
-
-  <section>
-    <h2 class="blue">Stocks Maxxing</h2>
-    <div class="card stocks" id="stocks"></div>
-  </section>
-
-  <p class="foot muted" id="foot"></p>
-</main>
-
-<script src="/admin.js" type="module"></script>
+</div>
 </body>
 </html>

@@ -1,8 +1,8 @@
 # 0015. The admin dashboard is its own locked, read-only site
 
-- **Status:** Accepted
+- **Status:** Accepted; the password lock is superseded by [0016](0016-admin-signs-in-with-google-allowlist.md)
 - **Date:** 2026-12-07
-- **Applies to:** `apps/admin/functions/_middleware.js`, `apps/admin/functions/api/status.js`, `apps/admin/site/admin.js`, `.github/workflows/deploy-admin.yml`
+- **Applies to:** `apps/admin/functions/api/status.js`, `apps/admin/site/js/chain.js`, `.github/workflows/deploy-admin.yml`
 
 ## Context
 

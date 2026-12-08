@@ -1,0 +1,10 @@
+{
+  "name": "staq-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "STAQ admin dashboard. Static site/ plus Pages Functions, deployed as-is with no build step.",
+  "scripts": {
+    "test": "node --test \"lib/*.test.js\" \"site/js/*.test.js\""
+  }
+}

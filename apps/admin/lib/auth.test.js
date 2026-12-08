@@ -139,7 +139,7 @@ describe("the middleware", () => {
     assert.equal(page.response.status, 401);
     assert.match(await page.response.text(), /Continue with Google/);
     assert.equal(page.served, false);
-    const api = await call("/api/status");
+    const api = await call("/api/snapshot");
     assert.equal(api.response.status, 401);
     assert.equal(api.served, false);
   });
@@ -214,7 +214,7 @@ describe("the middleware", () => {
   test("taking an admin off the list locks their live session out", async () => {
     const { callback } = await signIn();
     const session = callback.cookieValue(SESSION_COOKIE);
-    const after = await call("/api/status", { cookies: { [SESSION_COOKIE]: session }, env: { ...ENV, ADMIN_EMAILS: "kabeer@agentstaq.xyz" } });
+    const after = await call("/api/snapshot", { cookies: { [SESSION_COOKIE]: session }, env: { ...ENV, ADMIN_EMAILS: "kabeer@agentstaq.xyz" } });
     assert.equal(after.response.status, 401);
     assert.equal(after.served, false);
   });

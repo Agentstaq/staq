@@ -70,7 +70,7 @@ async function ci(token) {
   return { configured: true, ok: true, runs };
 }
 
-export async function onRequestGet({ env }) {
+export async function readStatus(env) {
   const vault = env.MORPHO_VAULT || DEFAULT_VAULT;
   const [health, stocks, railway, vaultState, actions] = await Promise.all([
     getJson(`${PUBLIC_API}/v1/health`),
@@ -79,7 +79,7 @@ export async function onRequestGet({ env }) {
     morpho(vault),
     ci(env.GITHUB_TOKEN),
   ]);
-  const body = {
+  return {
     checkedAt: new Date().toISOString(),
     api: health,
     stocks,
@@ -87,5 +87,4 @@ export async function onRequestGet({ env }) {
     morpho: { vault, ...vaultState },
     ci: actions,
   };
-  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 }

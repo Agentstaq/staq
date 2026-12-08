@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { CHUNK, HUB_DEPLOY_BLOCK, createRpc, scanLogs } from "./chain.js";
+import { FORCE_FLOOR_SECONDS, FRESH_SECONDS, decide, snapshotStore } from "./snapshot.js";
+
+const ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
+const pad = (hex) => "0x" + hex.replace(/^0x/, "").padStart(64, "0");
+const ARCHIVE_EDGE = HUB_DEPLOY_BLOCK + 2 * CHUNK;
+
+function fakeChain({ saves, rateLimitFirst = 0 }) {
+  const calls = { batches: 0, getLogs: 0 };
+  let limited = rateLimitFirst;
+  const fetchImpl = async (_url, init) => {
+    calls.batches += 1;
+    if (limited-- > 0) return new Response("Too Many Requests", { status: 429 });
+    const out = JSON.parse(init.body).map((request) => {
+      if (request.method === "eth_getLogs") {
+        calls.getLogs += 1;
+        const from = parseInt(request.params[0].fromBlock, 16);
+        const to = parseInt(request.params[0].toBlock, 16);
+        if (from < ARCHIVE_EDGE) return { jsonrpc: "2.0", id: request.id, error: { code: -32602, message: "Archive requests require a personal token" } };
+        const logs = saves
+          .filter((s) => s.block >= from && s.block <= to)
+          .map((s) => ({ blockNumber: "0x" + s.block.toString(16), transactionHash: s.tx, logIndex: "0x0", topics: [ALLOCATED, pad(s.owner), pad("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913")], data: pad(BigInt(s.amount).toString(16)) }));
+        return { jsonrpc: "2.0", id: request.id, result: logs };
+      }
+      if (request.method === "eth_getBlockByNumber") return { jsonrpc: "2.0", id: request.id, result: { number: request.params[0], timestamp: "0x" + (1_790_000_000).toString(16) } };
+      return { jsonrpc: "2.0", id: request.id, result: "0x" };
+    });
+    return Response.json(out);
+  };
+  return { rpc: createRpc("https://rpc.test", fetchImpl), calls };
+}
+
+describe("scanLogs", () => {
+  const head = HUB_DEPLOY_BLOCK + 10 * CHUNK;
+  const saves = [
+    { block: ARCHIVE_EDGE + 10, tx: "0xa1", owner: "0x1111111111111111111111111111111111111111", amount: 2_500_000 },
+    { block: head - 5, tx: "0xa2", owner: "0x2222222222222222222222222222222222222222", amount: 1_000_000 },
+  ];
+
+  test("reads every range, records the pruned window as a gap and keeps going", async () => {
+    const { rpc } = fakeChain({ saves });
+    const chain = await scanLogs(rpc, null, head);
+    assert.deepEqual(chain.gaps, [[HUB_DEPLOY_BLOCK, ARCHIVE_EDGE - 1]]);
+    assert.deepEqual(chain.logs.map((l) => [l.tx, l.amount]), [["0xa1", "2500000"], ["0xa2", "1000000"]]);
+    assert.equal(chain.next, head + 1);
+    assert.ok(chain.times[saves[0].block]);
+  });
+
+  test("waits out a rate limit instead of failing", async () => {
+    const { rpc } = fakeChain({ saves, rateLimitFirst: 2 });
+    const chain = await scanLogs(rpc, null, head);
+    assert.equal(chain.logs.length, 2);
+  });
+
+  test("a refresh reads only blocks after the last one and never duplicates a save", async () => {
+    const first = await scanLogs(fakeChain({ saves }).rpc, null, head);
+    const later = fakeChain({ saves: [...saves, { block: head + 100, tx: "0xa3", owner: saves[0].owner, amount: 7 }] });
+    const chain = await scanLogs(later.rpc, first, head + 200);
+    assert.equal(later.calls.getLogs, 1);
+    assert.deepEqual(chain.logs.map((l) => l.tx), ["0xa1", "0xa2", "0xa3"]);
+    assert.deepEqual(first.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
+  });
+
+  test("history already read survives the RPC pruning it later", async () => {
+    const first = await scanLogs(fakeChain({ saves }).rpc, null, head);
+    const chain = await scanLogs(fakeChain({ saves: [] }).rpc, first, head + 10);
+    assert.deepEqual(chain.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
+  });
+});
+
+describe("snapshot caching", () => {
+  test("serves fresh, serves stale while refreshing, and builds only when it must", () => {
+    const now = 1_800_000_000;
+    assert.equal(decide(null, now, false), "build");
+    assert.equal(decide({ at: now - 5 }, now, false), "serve");
+    assert.equal(decide({ at: now - FRESH_SECONDS - 1 }, now, false), "serve-and-refresh");
+    assert.equal(decide({ at: now - 5 }, now, true), "serve");
+    assert.equal(decide({ at: now - FORCE_FLOOR_SECONDS - 1 }, now, true), "build");
+  });
+
+  test("the durable copy is written when saves change or every ten minutes, not on every refresh", async () => {
+    const writes = [];
+    const env = { ADMIN_STORE: { put: async (key, body) => writes.push(JSON.parse(body).at), get: async () => null } };
+    const store = snapshotStore(env, null);
+    const base = { v: 2, chain: { logs: [1] }, storedAt: 0 };
+    await store.write({ ...base, at: 1000 }, null);
+    await store.write({ ...base, at: 1060, storedAt: 1000 }, { ...base, at: 1000, storedAt: 1000 });
+    await store.write({ ...base, at: 1700, storedAt: 1000 }, { ...base, at: 1060, storedAt: 1000 });
+    await store.write({ ...base, chain: { logs: [1, 2] }, at: 1720, storedAt: 1700 }, { ...base, at: 1700, storedAt: 1700 });
+    assert.deepEqual(writes, [1000, 1700, 1720]);
+  });
+});

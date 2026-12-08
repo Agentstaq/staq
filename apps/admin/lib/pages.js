@@ -24,9 +24,16 @@ body{margin:0;display:grid;place-items:center;background:var(--cream);color:var(
 .mark{width:48px;height:48px;border-radius:14px;display:block}
 h1{font-size:24px;line-height:1.2;letter-spacing:-.02em;margin:20px 0 6px;font-weight:650}
 p{margin:0;color:var(--mute)}
-.google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:24px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:#1F1F1F;font:600 15px/1 inherit;text-decoration:none;transition:transform .15s,box-shadow .2s,border-color .2s}
+.google{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:24px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:#1F1F1F;font:600 15px/1 inherit;text-decoration:none;transition:transform .15s,box-shadow .2s,border-color .2s}
 .google:hover{border-color:#B9B1A0;box-shadow:0 6px 20px -8px rgba(8,9,11,.3);transform:translateY(-1px)}
-.google:active{transform:translateY(0)}
+.google:active{transform:scale(.98)}
+.google::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(164,255,0,.35) 50%,transparent 65%);transform:translateX(-120%);animation:shine 3.2s 1s ease-in-out infinite}
+@keyframes shine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.card::before{content:"";position:absolute;inset:-1px;border-radius:25px;padding:1px;background:conic-gradient(from var(--a,0deg),transparent 0 70%,var(--lime) 85%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:orbit 6s linear infinite;pointer-events:none}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes orbit{to{--a:360deg}}
+.mark{animation:pop .7s .15s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{transform:scale(.6) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
 .google:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
 .notice{margin-top:18px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);font-size:13.5px;animation:enter .5s .1s both}
 .notice b{display:block;font-weight:600;margin-bottom:2px}
@@ -34,8 +41,6 @@ p{margin:0;color:var(--mute)}
 .notice.bad b{color:var(--red)}
 .notice.ok b{color:var(--green)}
 .notice .who{display:inline-block;margin-top:6px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;color:var(--ink)}
-.foot{display:flex;gap:8px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute)}
-.foot svg{flex:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -55,7 +60,7 @@ export function signInPage({ notice, email, status = 401 }) {
   const action = notice === "not_admin" ? "Use another Google account" : "Continue with Google";
   return layout(
     "Sign in",
-    `${MARK}<h1>STAQ Admin</h1><p>Sign in with a Google account on the admin list.</p>${noticeHtml}<a class="google" href="/auth/google">${GOOGLE_MARK}<span>${action}</span></a><div class="foot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Read-only. Google confirms who you are; STAQ never sees a password.</span></div>`,
+    `${MARK}<h1>STAQ Admin</h1><p>Sign in with a Google account on the admin list.</p>${noticeHtml}<a class="google" href="/auth/google">${GOOGLE_MARK}<span>${action}</span></a>`,
     status,
   );
 }

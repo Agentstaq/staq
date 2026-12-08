@@ -2,6 +2,9 @@ export const RPC = "https://base-rpc.publicnode.com";
 export const FALLBACK_RPCS = [RPC];
 const RPC_TIMEOUT_MS = 20000;
 const TRIES_PER_PROVIDER = 3;
+const THROTTLED_BATCH = 5;
+const THROTTLED_PAUSE_MS = 250;
+const MAX_ISSUES = 6;
 export const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
 export const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 export const NATIVE = "0x0000000000000000000000000000000000000000";
@@ -44,6 +47,11 @@ const RETRY_PASSES = 4;
 
 export class RpcError extends Error {}
 
+function refusesEveryLogQuery(requests, body) {
+  if (!body.length || !requests.every((r) => r.method === "eth_getLogs")) return false;
+  return body.every((item) => item.error && !isArchiveRefusal(item.error));
+}
+
 export function rpcList(configured) {
   const own = String(configured || "")
     .split(",")
@@ -58,31 +66,65 @@ export function createRpc(urls = FALLBACK_RPCS, fetchImpl = fetch, { pause = sle
   const providers = Array.isArray(urls) ? urls : [urls];
   let id = 0;
   let current = 0;
+  const issues = [];
+  const note = (index, failure) => {
+    const line = `${hostOf(providers[index])}: ${String(failure).slice(0, 200)}`;
+    if (!issues.includes(line)) issues.push(line);
+    if (issues.length > MAX_ISSUES) issues.shift();
+  };
   async function attempt(url, requests) {
     try {
       const response = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requests), signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
       const body = await response.json().catch(() => null);
+      if (Array.isArray(body) && refusesEveryLogQuery(requests, body)) return { failure: `refused every log query: ${body.find((item) => item.error)?.error?.message}`, final: true, refusedBody: body };
       if (Array.isArray(body)) return { body };
+      if (response.status === 429) return { failure: `HTTP 429${body?.error?.message ? ` ${body.error.message}` : ""}`, throttled: true };
       if (body && body.error && isArchiveRefusal(body.error)) return { body: requests.map((r) => ({ id: r.id, error: body.error })) };
       return { failure: `HTTP ${response.status}${body?.error?.message ? ` ${body.error.message}` : ""}` };
     } catch (error) {
       return { failure: error.name === "TimeoutError" ? "timed out" : String(error.message || error) };
     }
   }
+  async function inSmallBatches(url, requests) {
+    const out = [];
+    for (let start = 0; start < requests.length; start += THROTTLED_BATCH) {
+      if (start) await pause(THROTTLED_PAUSE_MS);
+      const { body } = await attempt(url, requests.slice(start, start + THROTTLED_BATCH));
+      if (!body) return null;
+      out.push(...body);
+    }
+    return out;
+  }
+  async function fromProvider(index, requests) {
+    let failure = "";
+    for (let tryNumber = 0; tryNumber < TRIES_PER_PROVIDER; tryNumber++) {
+      const result = await attempt(providers[index], requests);
+      if (result.body) return { body: result.body };
+      failure = result.failure;
+      if (result.final) return { failure, refusedBody: result.refusedBody };
+      if (result.throttled && requests.length > THROTTLED_BATCH) {
+        const body = await inSmallBatches(providers[index], requests);
+        if (body) return { body };
+      }
+      if (tryNumber < TRIES_PER_PROVIDER - 1) await pause((result.throttled ? 1000 : 300) * 2 ** tryNumber + Math.random() * 200);
+    }
+    return { failure };
+  }
   async function send(requests) {
     const failures = [];
+    let refused = null;
     for (let step = 0; step < providers.length; step++) {
       const index = (current + step) % providers.length;
-      for (let tryNumber = 0; tryNumber < TRIES_PER_PROVIDER; tryNumber++) {
-        const { body, failure } = await attempt(providers[index], requests);
-        if (body) {
-          current = index;
-          return body;
-        }
-        if (tryNumber === TRIES_PER_PROVIDER - 1) failures.push(`${hostOf(providers[index])}: ${failure}`);
-        else await pause(300 * 2 ** tryNumber + Math.random() * 200);
+      const { body, failure, refusedBody } = await fromProvider(index, requests);
+      if (body) {
+        current = index;
+        return body;
       }
+      note(index, failure);
+      failures.push(`${hostOf(providers[index])}: ${failure}`);
+      refused = refusedBody ?? refused;
     }
+    if (refused) return refused;
     throw new RpcError(`Every Base RPC refused (${failures.join("; ")})`);
   }
   async function batch(calls) {
@@ -98,7 +140,7 @@ export function createRpc(urls = FALLBACK_RPCS, fetchImpl = fetch, { pause = sle
     }
     return out;
   }
-  return { batch, values, host: () => hostOf(providers[current]) };
+  return { batch, values, host: () => hostOf(providers[current]), preferred: () => hostOf(providers[0]), issues: () => [...issues] };
 }
 
 function decode(log) {

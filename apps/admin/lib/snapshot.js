@@ -26,7 +26,13 @@ export async function buildSnapshot(env, previous, { rpc = createRpc(rpcList(env
   const [head, headMs] = await timed(() => chainHead(rpc));
   const [scanned, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number, { limit }));
   const complete = scanned.next > head.number;
-  const chain = complete ? await healGaps(rpc, scanned, { limit }).catch(() => scanned) : scanned;
+  let healError = null;
+  const chain = complete
+    ? await healGaps(rpc, scanned, { limit }).catch((error) => {
+        healError = String(error.message || error);
+        return scanned;
+      })
+    : scanned;
   const [reserves, reservesMs] = complete ? await timed(() => loadReserves(rpc, chain.logs)).catch((error) => [{ error: String(error.message || error) }, 0]) : [previous?.reserves ?? null, 0];
   const [statusValue, statusMs] = await statusWork;
   return {
@@ -34,6 +40,9 @@ export async function buildSnapshot(env, previous, { rpc = createRpc(rpcList(env
     at: Math.floor(Date.now() / 1000),
     hub: HUB,
     rpc: rpc.host?.() ?? null,
+    rpcPreferred: rpc.preferred?.() ?? null,
+    rpcIssues: rpc.issues?.() ?? [],
+    healError,
     head,
     complete,
     progress: complete ? 1 : Math.min(1, (chain.next - HUB_DEPLOY_BLOCK) / (head.number + 1 - HUB_DEPLOY_BLOCK)),

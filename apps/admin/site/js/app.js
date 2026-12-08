@@ -73,7 +73,7 @@ function normalize(chain) {
 
 function healthState() {
   const s = state.snapshot;
-  return { status: s?.status ?? null, reserves: s?.reserves ?? null, head: s?.head ?? null, cache: s?.chain ?? null, hub: s?.hub, rpc: s?.rpc };
+  return { status: s?.status ?? null, reserves: s?.reserves ?? null, head: s?.head ?? null, cache: s?.chain ?? null, hub: s?.hub, rpc: s?.rpc, rpcPreferred: s?.rpcPreferred, rpcIssues: s?.rpcIssues };
 }
 
 function context(animate) {
@@ -86,6 +86,7 @@ function context(animate) {
     saves: state.saves,
     reserves: state.snapshot?.reserves ?? null,
     gaps: state.snapshot?.chain?.gaps ?? [],
+    rpcRead: { used: state.snapshot?.rpc, preferred: state.snapshot?.rpcPreferred, issues: state.snapshot?.rpcIssues ?? [], healError: state.snapshot?.healError ?? null },
     head: state.snapshot?.head ?? null,
     times: state.snapshot?.chain?.times ?? {},
     status,

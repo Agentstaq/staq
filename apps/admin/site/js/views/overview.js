@@ -16,12 +16,20 @@ function secondsPerBlock(head, times) {
   return earliest ? (head.ts - earliest[1]) / (head.number - earliest[0]) : FALLBACK_BLOCK_SECONDS;
 }
 
-function missingHistory({ gaps, head, times }) {
+function whyStillMissing(rpcRead) {
+  if (!rpcRead) return "";
+  if (rpcRead.preferred === "base-rpc.publicnode.com") return " No archive RPC reaches the server: BASE_RPC_URL isn't set on this deployment.";
+  const reasons = [rpcRead.healError, ...(rpcRead.issues || [])].filter(Boolean);
+  if (!reasons.length) return rpcRead.preferred && rpcRead.preferred !== "base-rpc.publicnode.com" ? ` Reading it again through ${rpcRead.preferred} on the next refresh.` : "";
+  return ` Last try: ${reasons[0]}`;
+}
+
+function missingHistory({ gaps, head, times, rpcRead }) {
   if (!gaps?.length || !head) return "";
   const rate = secondsPerBlock(head, times);
   const dateOf = (block) => dayLabel(head.ts - (head.number - block) * rate);
   const windows = gaps.map(([from, to]) => (from === HUB_DEPLOY_BLOCK ? `from StaqHub's launch until about ${dateOf(to)}` : `from about ${dateOf(from)} to ${dateOf(to)}`)).join(", and ");
-  return `<section class="banner warn rise" style="--i:0" role="status"><span class="pulse" aria-hidden="true"></span><div><b>Some history couldn't be read</b><span>The public Base RPC no longer serves blocks ${esc(windows)}, so saves made then aren't in these numbers.</span></div></section>`;
+  return `<section class="banner warn rise" style="--i:0" role="status"><span class="pulse" aria-hidden="true"></span><div><b>Some history couldn't be read</b><span>The public Base RPC no longer serves blocks ${esc(windows)}, so saves made then aren't in these numbers.${esc(whyStillMissing(rpcRead))}</span></div></section>`;
 }
 
 export function render(root, ctx) {

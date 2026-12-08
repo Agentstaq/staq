@@ -53,7 +53,12 @@ export function buildHealth(state) {
   }
   if (state.head) {
     const lag = Math.max(0, Math.round(state.head.seenAt - state.head.ts));
-    items.push({ key: "rpc", title: "Base RPC", kind: lag < 60 ? "ok" : "warn", short: lag < 60 ? "Live" : `${lag}s behind`, detail: `Block ${count(state.head.number)} · ${esc(state.rpc || "")}`, metric: "rpc" });
+    const fellBack = state.rpcPreferred && state.rpc && state.rpcPreferred !== state.rpc;
+    const issues = (state.rpcIssues || []).map((line) => `<br><span class="muted small">${esc(line)}</span>`).join("");
+    const kind = lag >= 60 || fellBack ? "warn" : "ok";
+    const short = lag >= 60 ? `${lag}s behind` : fellBack ? "Fallback" : "Live";
+    const detail = `Block ${count(state.head.number)} · read through ${esc(state.rpc || "")}${fellBack ? ` because ${esc(state.rpcPreferred)} refused` : ""}${issues}`;
+    items.push({ key: "rpc", title: "Base RPC", kind, short, detail, metric: "rpc" });
   }
   if (state.cache) {
     const gaps = state.cache.gaps || [];

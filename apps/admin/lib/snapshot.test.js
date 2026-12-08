@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { CHUNK, FALLBACK_RPCS, HUB_DEPLOY_BLOCK, chainHead, createRpc, rpcList, scanLogs } from "../site/js/chain.js";
+import { CHUNK, FALLBACK_RPCS, GAP_RETRY_SECONDS, HUB_DEPLOY_BLOCK, chainHead, createRpc, healGaps, rpcList, scanLogs } from "../site/js/chain.js";
 import { FORCE_FLOOR_SECONDS, FRESH_SECONDS, acceptChain, decide, mergeChains, snapshotStore } from "./snapshot.js";
 
 const ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
 const pad = (hex) => "0x" + hex.replace(/^0x/, "").padStart(64, "0");
 const ARCHIVE_EDGE = HUB_DEPLOY_BLOCK + 2 * CHUNK;
 
-function fakeChain({ saves, rateLimitFirst = 0, maxBatch = Infinity, itemError = null }) {
+function fakeChain({ saves, rateLimitFirst = 0, maxBatch = Infinity, itemError = null, archiveEdge = ARCHIVE_EDGE, url = "https://rpc.test" }) {
   const calls = { batches: 0, getLogs: 0 };
   let limited = rateLimitFirst;
   const fetchImpl = async (_url, init) => {
@@ -21,7 +21,7 @@ function fakeChain({ saves, rateLimitFirst = 0, maxBatch = Infinity, itemError =
         const to = parseInt(request.params[0].toBlock, 16);
         if (itemError) return { jsonrpc: "2.0", id: request.id, error: { code: -32000, message: itemError } };
         if (JSON.parse(init.body).length > maxBatch) return { jsonrpc: "2.0", id: request.id, error: { code: -32005, message: "batch too heavy" } };
-        if (from < ARCHIVE_EDGE) return { jsonrpc: "2.0", id: request.id, error: { code: -32602, message: "Archive requests require a personal token" } };
+        if (from < archiveEdge) return { jsonrpc: "2.0", id: request.id, error: { code: -32602, message: "Archive requests require a personal token" } };
         const logs = saves
           .filter((s) => s.block >= from && s.block <= to)
           .map((s) => ({ blockNumber: "0x" + s.block.toString(16), transactionHash: s.tx, logIndex: "0x0", topics: [ALLOCATED, pad(s.owner), pad("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913")], data: pad(BigInt(s.amount).toString(16)) }));
@@ -32,7 +32,7 @@ function fakeChain({ saves, rateLimitFirst = 0, maxBatch = Infinity, itemError =
     });
     return Response.json(out);
   };
-  return { rpc: createRpc("https://rpc.test", fetchImpl), calls };
+  return { rpc: createRpc(url, fetchImpl), calls };
 }
 
 describe("scanLogs", () => {
@@ -96,6 +96,37 @@ describe("scanLogs", () => {
     const first = await scanLogs(fakeChain({ saves }).rpc, null, head);
     const chain = await scanLogs(fakeChain({ saves: [] }).rpc, first, head + 10);
     assert.deepEqual(chain.logs.map((l) => l.tx), ["0xa1", "0xa2"]);
+  });
+});
+
+describe("healing pruned history", () => {
+  const head = HUB_DEPLOY_BLOCK + 10 * CHUNK;
+  const early = { block: HUB_DEPLOY_BLOCK + 7, tx: "0xa0", owner: "0x3333333333333333333333333333333333333333", amount: 900_000 };
+  const later = { block: ARCHIVE_EDGE + 10, tx: "0xa1", owner: "0x1111111111111111111111111111111111111111", amount: 2_500_000 };
+  const saves = [early, later];
+  const now = 1_800_000_000;
+
+  test("fills the gap once the RPC serves the old blocks", async () => {
+    const pruned = await scanLogs(fakeChain({ saves }).rpc, null, head);
+    assert.deepEqual(pruned.logs.map((l) => l.tx), ["0xa1"]);
+    const healed = await healGaps(fakeChain({ saves, archiveEdge: 0, url: "https://archive.test" }).rpc, pruned, { now });
+    assert.deepEqual(healed.gaps, []);
+    assert.deepEqual(healed.logs.map((l) => l.tx), ["0xa0", "0xa1"]);
+    assert.ok(healed.times[early.block]);
+  });
+
+  test("asks a refusing RPC again only every few hours, but at once when the RPC changes", async () => {
+    const pruned = await scanLogs(fakeChain({ saves }).rpc, null, head);
+    const tried = await healGaps(fakeChain({ saves }).rpc, pruned, { now });
+    assert.deepEqual(tried.gaps, pruned.gaps);
+    const same = fakeChain({ saves });
+    assert.equal(await healGaps(same.rpc, tried, { now: now + 60 }), tried);
+    assert.equal(same.calls.batches, 0);
+    const later6h = fakeChain({ saves });
+    await healGaps(later6h.rpc, tried, { now: now + GAP_RETRY_SECONDS + 1 });
+    assert.ok(later6h.calls.getLogs > 0);
+    const healed = await healGaps(fakeChain({ saves, archiveEdge: 0, url: "https://archive.test" }).rpc, tried, { now: now + 60 });
+    assert.deepEqual(healed.gaps, []);
   });
 });
 

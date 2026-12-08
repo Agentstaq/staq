@@ -50,6 +50,11 @@ subrequest per range would pass Cloudflare's per-request subrequest limit.
 - **Only an explicit archive refusal is a gap.** Any other refusal fails the
   step loudly and keeps the history already read, so a rate limit can never
   show up as "no saves".
+- **Gaps heal.** After a complete scan, the server retries the earliest
+  gap, up to one step of blocks. A provider that serves old blocks (an
+  archive RPC set as `BASE_RPC_URL`) fills it in on the next refresh. A
+  provider that still refuses is asked again only every six hours, or at once
+  when the RPC in use changes.
 - **A rebuild reads only new blocks.** It starts from the last block it read,
   so history the RPC later prunes is kept.
 - **Two stores.** The Cache API, per colo, holds the latest copy. If a KV

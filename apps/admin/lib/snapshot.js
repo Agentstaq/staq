@@ -1,4 +1,4 @@
-import { BLOCKS_PER_STEP, HUB, HUB_DEPLOY_BLOCK, chainHead, createRpc, loadReserves, rpcList, scanLogs } from "../site/js/chain.js";
+import { BLOCKS_PER_STEP, HUB, HUB_DEPLOY_BLOCK, chainHead, createRpc, healGaps, loadReserves, rpcList, scanLogs } from "../site/js/chain.js";
 
 const MAX_SUBMITTED_LOGS = 100000;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -24,8 +24,9 @@ const timed = async (work) => {
 export async function buildSnapshot(env, previous, { rpc = createRpc(rpcList(env.BASE_RPC_URL)), status = readStatus, limit = BLOCKS_PER_STEP } = {}) {
   const statusWork = timed(() => status(env)).catch((error) => [{ error: String(error.message || error) }, 0]);
   const [head, headMs] = await timed(() => chainHead(rpc));
-  const [chain, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number, { limit }));
-  const complete = chain.next > head.number;
+  const [scanned, scanMs] = await timed(() => scanLogs(rpc, previous?.chain, head.number, { limit }));
+  const complete = scanned.next > head.number;
+  const chain = complete ? await healGaps(rpc, scanned, { limit }).catch(() => scanned) : scanned;
   const [reserves, reservesMs] = complete ? await timed(() => loadReserves(rpc, chain.logs)).catch((error) => [{ error: String(error.message || error) }, 0]) : [previous?.reserves ?? null, 0];
   const [statusValue, statusMs] = await statusWork;
   return {

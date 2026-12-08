@@ -104,7 +104,10 @@ optional.
 The chain is read from `base-rpc.publicnode.com`. To use your own provider
 first, set `BASE_RPC_URL` (one URL, or several separated by commas) as a
 Pages secret; publicnode stays as the fallback. The provider must accept
-JSON-RPC batches and `eth_getLogs` over 50,000 blocks.
+JSON-RPC batches and `eth_getLogs` over 50,000 blocks (Alchemy's paid plans do;
+free tiers of Alchemy and QuickNode allow only 10 and 5 blocks). If it also
+serves old blocks, the history publicnode skipped is filled in on the next
+refresh after a deploy.
 
 ## Limits
 

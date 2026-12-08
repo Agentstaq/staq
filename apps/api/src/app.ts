@@ -33,7 +33,22 @@ export interface AppDeps {
   readonly reserveService: ReserveService;
 }
 
-const addressParam = z.string().refine(isAddress, "not an address");
+const isAnyCaseAddress = (value: string) => isAddress(value, { strict: false });
+
+const addressParam = z.string().refine(isAnyCaseAddress, "not a 0x address of 40 hex characters");
+
+const URL_WALLET_PROBLEM = "the wallet in the URL is not a 0x address of 40 hex characters";
+
+function explainInvalid(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      if (issue.code === "unrecognized_keys") return `unknown field ${issue.keys.join(", ")}: send only the fields this call documents`;
+      const field = issue.path.join(".") || "body";
+      if (issue.code === "invalid_type" && issue.received === "undefined") return `${field} is missing`;
+      return `${field}: ${issue.message}`;
+    })
+    .join("; ");
+}
 
 const convertSchema = z.object({ shares: z.string().regex(/^[1-9][0-9]{0,77}$/) }).strict();
 
@@ -193,7 +208,7 @@ export function createApp(deps: AppDeps) {
   app.post("/v1/auth/nonce", async (c) => {
     const body = await c.req.json().catch(() => undefined);
     const parsed = nonceSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(parsed.data.wallet);
     const nonce = await repos.issueNonce(wallet);
@@ -221,7 +236,7 @@ export function createApp(deps: AppDeps) {
   /** The wallet's current rule and reserve. Public: all of it is on-chain anyway. */
   app.get("/v1/wallets/:addr", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const wallet = getAddress(addr);
     const [rule, reserve] = await Promise.all([
@@ -257,11 +272,11 @@ export function createApp(deps: AppDeps) {
    */
   app.put("/v1/wallets/:addr/rule", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const body = await c.req.json().catch(() => undefined);
     const parsed = ruleSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const verified = await verifyRuleUpdate({
@@ -358,7 +373,7 @@ export function createApp(deps: AppDeps) {
   app.post("/v1/quotes", async (c) => {
     const body = await c.req.json().catch(() => undefined);
     const parsed = quoteSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
     if (parsed.data.chainId !== adapter.chainId) {
       return c.json(encode({ decision: "skip", reason: "unsupported_chain" }));
     }
@@ -385,11 +400,11 @@ export function createApp(deps: AppDeps) {
    */
   app.post("/v1/wallets/:addr/saves", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const body = await c.req.json().catch(() => undefined);
     const parsed = saveSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const claim = await verifySaveClaim({
@@ -425,10 +440,10 @@ export function createApp(deps: AppDeps) {
    */
   app.post("/v1/wallets/:addr/saves/confirm", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
     const body = await c.req.json().catch(() => undefined);
     const parsed = confirmSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const sourceTx = parsed.data.sourceTxHash as Hash;
@@ -511,7 +526,7 @@ export function createApp(deps: AppDeps) {
    */
   app.get("/v1/wallets/:addr/pending", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
     const sinceRaw = c.req.query("since") ?? "0";
     if (!/^[0-9]{1,12}$/.test(sinceRaw)) return c.json(errorBody("invalid_request", "since"), 400);
 
@@ -542,7 +557,7 @@ export function createApp(deps: AppDeps) {
   /** Balances, position and history for a wallet's reserve. */
   app.get("/v1/wallets/:addr/summary", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const wallet = getAddress(addr);
     const reserve = await repos.findReserve(wallet);
@@ -639,11 +654,11 @@ export function createApp(deps: AppDeps) {
    */
   app.post("/v1/wallets/:addr/yield", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const body = await c.req.json().catch(() => undefined);
     const parsed = reserveActionSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const authorized = await verifyActionMessage({
@@ -692,11 +707,11 @@ export function createApp(deps: AppDeps) {
    */
   app.post("/v1/wallets/:addr/activate", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const body = await c.req.json().catch(() => undefined);
     const parsed = activateSchema.safeParse(body ?? {});
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const result = await reserveService.prepareActivation({
@@ -736,10 +751,10 @@ export function createApp(deps: AppDeps) {
 
   app.post("/v1/wallets/:addr/stocks/convert", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
     const body = await c.req.json().catch(() => undefined);
     const parsed = convertSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const answer = await planStocksConvert(
       {
@@ -754,11 +769,11 @@ export function createApp(deps: AppDeps) {
 
   app.post("/v1/wallets/:addr/claim", async (c) => {
     const addr = c.req.param("addr");
-    if (!isAddress(addr)) return c.json(errorBody("invalid_request"), 400);
+    if (!isAnyCaseAddress(addr)) return c.json(errorBody("invalid_request", URL_WALLET_PROBLEM), 400);
 
     const body = await c.req.json().catch(() => undefined);
     const parsed = reserveActionSchema.safeParse(body);
-    if (!parsed.success) return c.json(errorBody("invalid_request"), 400);
+    if (!parsed.success) return c.json(errorBody("invalid_request", explainInvalid(parsed.error)), 400);
 
     const wallet = getAddress(addr);
     const authorized = await verifyActionMessage({

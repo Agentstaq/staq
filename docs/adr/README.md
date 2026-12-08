@@ -24,6 +24,7 @@ non-obvious decisions behind it live here instead.
 | [0016](0016-admin-signs-in-with-google-allowlist.md) | Admins sign in with Google, and an email list is checked on every request | `apps/admin/lib/auth.js`, `apps/admin/lib/pages.js`, `apps/admin/functions/_middleware.js`, `apps/admin/functions/api/me.js` |
 | [0017](0017-admin-reads-the-chain-on-the-server-and-caches-it.md) | The admin site reads the chain on the server and caches one snapshot | `apps/admin/site/js/chain.js`, `apps/admin/lib/status.js`, `apps/admin/lib/snapshot.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/site/js/app.js` |
 | [0018](0018-reserve-setup-needs-only-a-little-usdc.md) | Reserve setup needs only a little USDC, and `/activate` says so before it fails | `apps/api/src/reserve/service.ts`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json` |
+| [0019](0019-api-accepts-any-case-and-explains-refusals.md) | The API accepts addresses in any letter case, and every refused request says what to fix | `apps/api/src/app.ts`, `apps/api/src/activate.route.test.ts`, `skill/staq/references/claiming.md` |
 
 ## Writing one
 

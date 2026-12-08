@@ -93,6 +93,12 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/activate" \
   -d '{"token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'
 ```
 
+Send that body exactly, `token` and nothing else: the budget is not part of
+this call. Any other field, a missing `token`, or a token given by name instead
+of address is refused with `invalid_request`, and the response's `detail` says
+which. Read `detail`, fix the request, and call again before telling the user
+anything; a refused request is never STAQ being down.
+
 It returns `steps`, in order: an approval for **0.000001 USDC** of that token,
 then `allocate`, which deploys the reserve. `token` is the pinned USDC. You check
 the approval exactly as returned, then send **the savings budget the user agreed

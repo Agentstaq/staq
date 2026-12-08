@@ -143,6 +143,8 @@ export interface ClaimInstruction {
   readonly description: string;
 }
 
+const ACTIVATION_UNITS = 1n;
+
 export class ReserveService {
   private readonly deps: ReserveServiceDeps;
 
@@ -235,6 +237,15 @@ export class ReserveService {
     const ref = computeActivationRef(this.deps.adapter.chainId, input.wallet);
     const amount = smallestAmount(input.token);
 
+    const held = await this.walletHolds(input.wallet, input.token);
+    if (held < ACTIVATION_UNITS) {
+      return skip(
+        "insufficient_balance",
+        `this wallet holds none of the token. The setup moves ${amount} from the wallet into the ` +
+          `reserve, so it would fail. Add any amount of it, even $0.01, then run the setup again.`
+      );
+    }
+
     return {
       reserve: reserve.reserveAddress,
       steps: [
@@ -243,7 +254,7 @@ export class ReserveService {
           data: encodeFunctionData({
             abi: erc20ApproveAbi,
             functionName: "approve",
-            args: [hub, 1n],
+            args: [hub, ACTIVATION_UNITS],
           }),
           value: "0",
           description: `allow STAQ to move ${amount}, and no more`,
@@ -253,13 +264,21 @@ export class ReserveService {
           data: encodeFunctionData({
             abi: staqHubAbi,
             functionName: "allocate",
-            args: [input.token, 1n, ref],
+            args: [input.token, ACTIVATION_UNITS, ref],
           }),
           value: "0",
           description: `deploy your reserve by saving ${amount} into it`,
         },
       ],
     };
+  }
+
+  private async walletHolds(wallet: Address, token: Address): Promise<bigint> {
+    const balances = await this.deps.adapter.balances(wallet);
+    for (const [address, amount] of balances) {
+      if (address.toLowerCase() === token.toLowerCase()) return amount;
+    }
+    return 0n;
   }
 
   async depositIdle(input: {

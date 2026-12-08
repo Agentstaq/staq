@@ -152,6 +152,36 @@ describe("RPC fallback", () => {
     await assert.rejects(chainHead(rpc), /a\.test: HTTP 429; b\.test: HTTP 429/);
   });
 
+  test("a provider that refuses every log query hands the batch to the next one and says why", async () => {
+    const logsRequest = (id) => ({ method: "eth_getLogs", params: [{ fromBlock: "0x1", toBlock: "0x2" }] });
+    const fetchImpl = async (url, init) => {
+      const requests = JSON.parse(init.body);
+      if (url.includes("tiered")) return Response.json(requests.map((r) => ({ jsonrpc: "2.0", id: r.id, error: { code: -32600, message: "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range" } })));
+      return Response.json(requests.map((r) => ({ jsonrpc: "2.0", id: r.id, result: [] })));
+    };
+    const rpc = createRpc(["https://tiered.test", "https://open.test"], fetchImpl, { pause: async () => {} });
+    const answers = await rpc.batch([logsRequest(1), logsRequest(2)]);
+    assert.ok(answers.every((a) => Array.isArray(a.result)));
+    assert.equal(rpc.host(), "open.test");
+    assert.equal(rpc.preferred(), "tiered.test");
+    assert.match(rpc.issues()[0], /^tiered\.test: refused every log query: Under the Free tier plan/);
+  });
+
+  test("a throttled big batch is sent again in small ones to the same provider", async () => {
+    const sizes = [];
+    const fetchImpl = async (_url, init) => {
+      const requests = JSON.parse(init.body);
+      sizes.push(requests.length);
+      if (requests.length > 5) return new Response(JSON.stringify({ error: { message: "compute units per second exceeded" } }), { status: 429 });
+      return Response.json(requests.map((r) => ({ jsonrpc: "2.0", id: r.id, result: [] })));
+    };
+    const rpc = createRpc(["https://paid.test"], fetchImpl, { pause: async () => {} });
+    const answers = await rpc.batch(Array.from({ length: 12 }, () => ({ method: "eth_getLogs", params: [{}] })));
+    assert.equal(answers.length, 12);
+    assert.ok(answers.every((a) => Array.isArray(a.result)));
+    assert.deepEqual(sizes, [12, 5, 5, 2]);
+  });
+
   test("a configured RPC goes first, ahead of the public ones", () => {
     assert.deepEqual(rpcList("https://mine.test, https://spare.test"), ["https://mine.test", "https://spare.test", ...FALLBACK_RPCS]);
     assert.deepEqual(rpcList(undefined), FALLBACK_RPCS);

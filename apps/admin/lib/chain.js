@@ -9,6 +9,7 @@ export const HUB_DEPLOY_BLOCK = 51522161;
 export const CHUNK = 50000;
 export const RANGES_PER_BATCH = 40;
 export const PARALLEL_BATCHES = 2;
+export const BLOCKS_PER_STEP = CHUNK * RANGES_PER_BATCH * PARALLEL_BATCHES;
 
 const TOPIC_ALLOCATED = "0xc075145fcd4a1c667c24972b4d380e0a8a0a202539e4b0e01f72aa25f670ad25";
 const TOPIC_RESERVE_CREATED = "0x739adf8b125e1cb869504dd0b6ac871e3b32b9e67a21a214aac5f1e5f7c2528e";
@@ -119,10 +120,11 @@ export async function chainHead(rpc) {
   return { number: hexNum(item.result.number), ts: hexNum(item.result.timestamp), seenAt: Math.floor(Date.now() / 1000) };
 }
 
-export async function scanLogs(rpc, previous, head) {
+export async function scanLogs(rpc, previous, head, { limit = Infinity } = {}) {
   const chain = previous && lower(previous.hub) === lower(HUB) ? structuredClone(previous) : emptyChain();
+  const target = Math.min(head, chain.next + limit - 1);
   const ranges = [];
-  for (let from = chain.next; from <= head; from += CHUNK) ranges.push([from, Math.min(head, from + CHUNK - 1)]);
+  for (let from = chain.next; from <= target; from += CHUNK) ranges.push([from, Math.min(target, from + CHUNK - 1)]);
   const batches = [];
   for (let i = 0; i < ranges.length; i += RANGES_PER_BATCH) batches.push(ranges.slice(i, i + RANGES_PER_BATCH));
   const results = new Array(batches.length);
@@ -153,7 +155,7 @@ export async function scanLogs(rpc, previous, head) {
     if (gap) addGap(chain.gaps, range[0], range[1]);
     else fresh.push(...logs.map(decode));
   }
-  chain.next = head + 1;
+  chain.next = Math.max(chain.next, target + 1);
   const seen = new Set(chain.logs.map((log) => `${log.tx}:${log.index}`));
   for (const log of fresh) {
     const key = `${log.tx}:${log.index}`;

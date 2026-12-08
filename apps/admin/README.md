@@ -81,8 +81,22 @@ Google client to sign in locally.
 
 ## Tests
 
-`pnpm --filter staq-admin test` runs the sign-in tests (`lib/auth.test.js`)
-and the dashboard's number tests (`site/js/metrics.test.js`).
+`pnpm --filter staq-admin test` runs the sign-in tests (`lib/auth.test.js`),
+the chain scan and cache tests (`lib/snapshot.test.js`) and the dashboard's
+number tests (`site/js/metrics.test.js`).
+
+## How data loads
+
+`/api/snapshot` reads the chain, reserves and status checks on the server, in
+batched RPC calls, and caches the result at the edge. A copy under a minute old
+is served as it is; an older one is served at once and rebuilt in the
+background. The browser also keeps the last copy, so the page paints before the
+network answers. Only the very first load in a region waits for a build
+(about 20 s). See [ADR 0017](../../docs/adr/0017-admin-reads-the-chain-on-the-server-and-caches-it.md).
+
+To keep history across deploys and regions, bind a KV namespace as
+`ADMIN_STORE` on the `staq-admin` Pages project (Settings, Bindings). It's
+optional.
 
 ## Limits
 

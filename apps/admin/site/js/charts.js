@@ -100,6 +100,30 @@ function xLabels(f, labels, xAt, all = false) {
   return out.map((i) => `<text class="axis" x="${xAt(i)}" y="${f.height - 8}" text-anchor="middle">${esc(labels[i])}</text>`).join("");
 }
 
+let gradientId = 0;
+
+function monotonePath(points) {
+  const n = points.length;
+  if (n < 3) return points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+  const dx = [];
+  const slope = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx.push(points[i + 1][0] - points[i][0]);
+    slope.push((points[i + 1][1] - points[i][1]) / (dx[i] || 1));
+  }
+  const tangent = [slope[0]];
+  for (let i = 1; i < n - 1; i++) tangent.push(slope[i - 1] * slope[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / slope[i - 1] + (dx[i] + 2 * dx[i - 1]) / slope[i]));
+  tangent.push(slope[n - 2]);
+  let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    const h = dx[i] / 3;
+    d += `C${(x0 + h).toFixed(1)},${(y0 + h * tangent[i]).toFixed(1)} ${(x1 - h).toFixed(1)},${(y1 - h * tangent[i + 1]).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function areaChart(el, spec, animate = true) {
   responsive(el, (again) => areaChart(el, spec, again));
   const { points, series, format, axisFormat = format, height = 260 } = spec;
@@ -110,41 +134,48 @@ export function areaChart(el, spec, animate = true) {
   const xAt = (i) => f.pad.left + (points.length < 2 ? f.plotW / 2 : (i / (points.length - 1)) * f.plotW);
   const yAt = (v) => f.pad.top + f.plotH - (v / top) * f.plotH;
   const base = f.pad.top + f.plotH;
+  const motion = animate && !reducedMotion();
+  const defs = [];
   const paths = series
     .map((s, si) => {
       const coords = points.map((p, i) => [xAt(i), yAt(p.values[s.key] ?? 0)]);
       if (!coords.length) return "";
-      const line = coords.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+      const line = monotonePath(coords);
       const area = `${line}L${coords.at(-1)[0].toFixed(1)},${base}L${coords[0][0].toFixed(1)},${base}Z`;
       const [ex, ey] = coords.at(-1);
-      return `<g style="--c:${s.color};--d:${si * 120}ms"><path class="area${animate ? " anim" : ""}" d="${area}"/><path class="line${animate ? " anim" : ""}" d="${line}" pathLength="1"/><circle class="end${animate ? " anim" : ""}" cx="${ex}" cy="${ey}" r="4"/></g>`;
+      const id = `wash-${++gradientId}`;
+      defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style="stop-color:${s.color};stop-opacity:.24"/><stop offset="70%" style="stop-color:${s.color};stop-opacity:.06"/><stop offset="100%" style="stop-color:${s.color};stop-opacity:0"/></linearGradient>`);
+      const delay = si * 0.12;
+      const comet = motion ? `<circle class="comet" r="4.5"><animateMotion dur="1.4s" begin="${delay}s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".22 .8 .25 1" path="${line}"/></circle>` : "";
+      return `<g style="--c:${s.color};--d:${si * 120}ms"><path class="area${animate ? " anim" : ""}" d="${area}" fill="url(#${id})"/><path class="line${animate ? " anim" : ""}" d="${line}" pathLength="1"/>${comet}<circle class="ring" cx="${ex}" cy="${ey}" r="4"/><circle class="end${animate ? " anim" : ""}" cx="${ex}" cy="${ey}" r="4"/></g>`;
     })
     .join("");
   const last = points.at(-1);
   const endLabel =
     series.length === 1 && last
-      ? `<text class="end-label" x="${Math.min(xAt(points.length - 1), f.width - f.pad.right)}" y="${Math.max(12, yAt(last.values[series[0].key] ?? 0) - 12)}" text-anchor="end">${esc(format(last.values[series[0].key] ?? 0))}</text>`
+      ? `<text class="end-label${animate ? " anim" : ""}" x="${Math.min(xAt(points.length - 1), f.width - f.pad.right)}" y="${Math.max(12, yAt(last.values[series[0].key] ?? 0) - 12)}" text-anchor="end">${esc(format(last.values[series[0].key] ?? 0))}</text>`
       : "";
-  el.innerHTML = `<svg viewBox="0 0 ${f.width} ${f.height}" width="${f.width}" height="${f.height}" role="img" aria-label="${esc(spec.label)}" tabindex="0">${yAxis(f, ticks, axisFormat)}${xLabels(f, points.map((p) => p.label), xAt)}${paths}${endLabel}<line class="cross" y1="${f.pad.top}" y2="${base}" x1="0" x2="0"/><g class="hover-dots"></g><rect class="hit" x="${f.pad.left}" y="${f.pad.top}" width="${f.plotW}" height="${f.plotH}"/></svg>`;
+  const hoverDots = series.map((s) => `<circle class="hover-dot" style="--c:${s.color}" cx="0" cy="0" r="5"/>`).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${f.width} ${f.height}" width="${f.width}" height="${f.height}" role="img" aria-label="${esc(spec.label)}" tabindex="0"><defs>${defs.join("")}</defs>${yAxis(f, ticks, axisFormat)}${xLabels(f, points.map((p) => p.label), xAt)}${paths}${endLabel}<line class="cross" y1="${f.pad.top}" y2="${base}" x1="0" x2="0"/><g class="hover-dots">${hoverDots}</g><rect class="hit" x="${f.pad.left}" y="${f.pad.top}" width="${f.plotW}" height="${f.plotH}"/></svg>`;
   const svg = el.querySelector("svg");
   const cross = svg.querySelector(".cross");
-  const dots = svg.querySelector(".hover-dots");
+  const dots = [...svg.querySelectorAll(".hover-dot")];
   let index = -1;
   const show = (i, clientX, clientY) => {
     if (!points.length) return;
+    const fresh = index < 0;
     index = Math.max(0, Math.min(points.length - 1, i));
     const x = xAt(index);
-    cross.setAttribute("x1", x);
-    cross.setAttribute("x2", x);
+    svg.classList.toggle("snap", fresh);
+    cross.style.transform = `translateX(${x}px)`;
+    dots.forEach((dot, si) => (dot.style.transform = `translate(${x}px, ${yAt(points[index].values[series[si].key] ?? 0)}px)`));
     svg.classList.add("hovering");
-    dots.innerHTML = series.map((s) => `<circle style="--c:${s.color}" cx="${x}" cy="${yAt(points[index].values[s.key] ?? 0)}" r="5"/>`).join("");
     const rect = svg.getBoundingClientRect();
     const scale = rect.width / f.width;
     showTip(clientX ?? rect.left + x * scale, clientY ?? rect.top + f.pad.top * scale + 20, points[index].tip || points[index].label, series.map((s) => ({ color: series.length > 1 ? s.color : null, value: format(points[index].values[s.key] ?? 0), label: series.length > 1 ? s.label : "" })));
   };
   const hide = () => {
     svg.classList.remove("hovering");
-    dots.innerHTML = "";
     index = -1;
     hideTip();
   };
@@ -286,22 +317,42 @@ export function heatmap(el, { grid, rows, columns, format, label }) {
 }
 
 const shown = new Map();
+const DIGITS = "0123456789";
+
+function buildTicker(el, chars) {
+  el.innerHTML = chars
+    .map((c) => (DIGITS.includes(c) ? `<span class="dg" aria-hidden="true"><span class="dg-s">${[...DIGITS].map((d) => `<span>${d}</span>`).join("")}</span></span>` : `<span class="ch" aria-hidden="true">${esc(c)}</span>`))
+    .join("");
+  return [...el.querySelectorAll(".dg-s")];
+}
+
+function setDigits(strips, digits, instant) {
+  strips.forEach((strip, k) => {
+    strip.classList.toggle("instant", instant);
+    strip.style.transitionDelay = instant ? "0ms" : `${(strips.length - 1 - k) * 45}ms`;
+    strip.style.transform = `translateY(${-Number(digits[k] ?? 0) * 10}%)`;
+  });
+}
 
 export function countUp(el, value, format) {
-  const from = shown.get(el.id) ?? 0;
-  shown.set(el.id, value);
+  const text = format(value);
+  const before = shown.get(el.id);
+  shown.set(el.id, text);
+  el.setAttribute("aria-label", text);
   el.dataset.value = String(value);
-  if (reducedMotion() || from === value || !Number.isFinite(value)) {
-    el.textContent = format(value);
+  if (reducedMotion() || !Number.isFinite(value)) {
+    el.textContent = text;
     return;
   }
-  const started = performance.now();
-  const duration = 900;
-  const tick = (now) => {
-    const t = Math.min(1, (now - started) / duration);
-    const eased = 1 - (1 - t) ** 4;
-    el.textContent = format(from + (value - from) * eased);
-    if (t < 1 && el.dataset.value === String(value)) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  const chars = [...text];
+  const digits = chars.filter((c) => DIGITS.includes(c));
+  const strips = buildTicker(el, chars);
+  const previous = before && [...before].map((c) => (DIGITS.includes(c) ? "d" : c)).join("") === chars.map((c) => (DIGITS.includes(c) ? "d" : c)).join("") ? [...before].filter((c) => DIGITS.includes(c)) : null;
+  if (before === text) {
+    setDigits(strips, digits, true);
+    return;
+  }
+  setDigits(strips, previous || digits.map(() => "0"), true);
+  el.classList.toggle("bump", !!before);
+  requestAnimationFrame(() => requestAnimationFrame(() => setDigits(strips, digits, false)));
 }

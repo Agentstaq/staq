@@ -1,7 +1,7 @@
-import { HUB, RPC, lower } from "./chain.js";
 import { count, esc } from "./format.js";
 
 const RANK = { ok: 0, off: 1, warn: 2, bad: 3 };
+const lower = (a) => String(a || "").toLowerCase();
 
 export function buildHealth(state) {
   const items = [];
@@ -32,9 +32,9 @@ export function buildHealth(state) {
     } else {
       items.push({ key: "railway", title: "Railway", kind: "off", short: "Not set", detail: "Set RAILWAY_HEALTH_URL on the admin site to check Railway directly." });
     }
-    const hub = body.hubAddress || HUB;
-    const same = lower(hub) === lower(HUB);
-    items.push({ key: "hub", title: "StaqHub", kind: same ? "ok" : "warn", short: same ? "Matches" : "Changed", detail: same ? `The API uses the v2 hub this page reads.` : `The API reports ${esc(hub)}, not the hub this page reads (${HUB}).` });
+    const hub = body.hubAddress || state.hub;
+    const same = lower(hub) === lower(state.hub);
+    items.push({ key: "hub", title: "StaqHub", kind: same ? "ok" : "warn", short: same ? "Matches" : "Changed", detail: same ? `The API uses the v2 hub this page reads.` : `The API reports ${esc(hub)}, not the hub this page reads (${esc(state.hub)}).` });
     const vault = s.morpho?.body?.data?.vaultByAddress;
     items.push({ key: "morpho", title: "Morpho API", kind: vault ? "ok" : "warn", short: vault ? `${s.morpho.ms} ms` : "No answer", detail: vault ? `${esc(vault.name)} rates and history` : esc(s.morpho?.error || "The vault could not be read.") });
     const ci = s.ci;
@@ -53,7 +53,7 @@ export function buildHealth(state) {
   }
   if (state.head) {
     const lag = Math.max(0, Math.round(state.head.seenAt - state.head.ts));
-    items.push({ key: "rpc", title: "Base RPC", kind: lag < 60 ? "ok" : "warn", short: lag < 60 ? "Live" : `${lag}s behind`, detail: `Block ${count(state.head.number)} · ${esc(RPC.replace("https://", ""))}`, metric: "rpc" });
+    items.push({ key: "rpc", title: "Base RPC", kind: lag < 60 ? "ok" : "warn", short: lag < 60 ? "Live" : `${lag}s behind`, detail: `Block ${count(state.head.number)} · ${esc(state.rpc || "")}`, metric: "rpc" });
   }
   if (state.cache) {
     const gaps = state.cache.gaps || [];

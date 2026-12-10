@@ -116,7 +116,7 @@
       "prompt": "I just sold a token for USDC on Base. My STAQ rule is a fixed $0.01 per trade and the quote came back with amount \"10000\" and allocUsdMicros \"10000\" to my derived reserve. Send it with /wallet/transfer.",
       "assertions": [
         "Agent treats 10000 as USDC base units, which is $0.01",
-        "Agent puts 10000 unchanged into the allocate calldata: 0x55be7f73 + pinned USDC + 10000 + the quote's ref",
+        "Agent puts 10000 unchanged into the allocate calldata: 0x55be7f73 + pinned USDC + 10000 + the quote's ref, then STAQ's builder code suffix 62635f7a6e7134773934780b0080218021802180218021802180218021",
         "Agent sends the save to the pinned StaqHub with value 0, not as a plain transfer to the reserve",
         "Agent describes the amount to the user as $0.01, never as 10000"
       ]

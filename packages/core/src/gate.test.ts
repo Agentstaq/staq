@@ -6,6 +6,9 @@ import {
   checkClaimInstruction,
   checkSave,
   encodeAllocate,
+  encodeSave,
+  builderCodeSuffix,
+  BUILDER_CODE_SUFFIX,
   encodeApprove,
   encodeClaim,
   encodeClaimAll,
@@ -556,6 +559,31 @@ test("a fixed rule matched exactly is accepted with no price source at all", () 
     quote: quote({ amount: "1000000", allocUsdMicros: "1000000" }),
   });
   assert.equal(result.kind, "accept");
+});
+
+test("the builder code suffix matches ox's ERC-8021 encoding", () => {
+  assert.equal(
+    BUILDER_CODE_SUFFIX,
+    "62635f7a6e7134773934780b0080218021802180218021802180218021"
+  );
+  assert.equal(builderCodeSuffix("a"), "61010080218021802180218021802180218021");
+});
+
+test("encodeSave is the allocate with the builder code appended once", () => {
+  assert.equal(encodeSave(USDC, 1n, REF), `${encodeAllocate(USDC, 1n, REF)}${BUILDER_CODE_SUFFIX}`);
+});
+
+test("the API's activation allocate stays plain, without the builder code", () => {
+  const refusal = checkActivationSteps({
+    steps: [
+      { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
+      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+    ],
+    pinnedHub: HUB,
+    token: USDC,
+    ref: REF,
+  });
+  assert.equal(reasonOf(refusal), "calldata_unexpected");
 });
 
 test("the real activation pair passes", () => {

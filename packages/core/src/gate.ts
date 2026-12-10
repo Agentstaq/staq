@@ -200,6 +200,23 @@ export function encodeAllocate(token: string, amount: bigint, ref: string): stri
   return `${SELECTORS.allocate}${addressWord(token)}${uintWord(amount)}${word(ref)}`;
 }
 
+export const BUILDER_CODE = "bc_znq4w94x";
+
+const ERC_8021_MARKER = "80218021802180218021802180218021";
+
+export function builderCodeSuffix(code: string): string {
+  const bytes = new TextEncoder().encode(code);
+  if (bytes.length === 0 || bytes.length > 255) throw new Error("builder code must be 1 to 255 bytes");
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex}${bytes.length.toString(16).padStart(2, "0")}00${ERC_8021_MARKER}`;
+}
+
+export const BUILDER_CODE_SUFFIX = builderCodeSuffix(BUILDER_CODE);
+
+export function encodeSave(token: string, amount: bigint, ref: string): string {
+  return `${encodeAllocate(token, amount, ref)}${BUILDER_CODE_SUFFIX}`;
+}
+
 /** `claim(token, amount)` */
 export function encodeClaim(token: string, amount: bigint): string {
   return `${SELECTORS.claim}${addressWord(token)}${uintWord(amount)}`;

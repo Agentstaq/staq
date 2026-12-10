@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { isSkip } from "@staq/core";
+import { encodeAllocate, isSkip } from "@staq/core";
 import { ReserveService, ReadOnlySignerFactory } from "./service.ts";
 
 /**
@@ -114,6 +114,7 @@ test("activation is approve then allocate, whatever ETH the wallet holds", async
     // The allowance is one base unit. An activation has no business holding
     // an allowance larger than it needs, least of all an unlimited one.
     assert.match(result.steps[0]!.data, /0{63}1$/);
+    assert.equal(result.steps[1]!.data.length, encodeAllocate(USDC, 1n, `0x${"0".repeat(64)}`).length);
   }
 });
 

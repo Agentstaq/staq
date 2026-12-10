@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Simulates all 3 cluster nodes (fareed-pc, kabeer-pc, cmg-pc) on this machine
-# using loopback ports to demonstrate live gossip, speed benchmarking,
-# dynamic hierarchy ranking, and automatic failover in real-time.
 
 set -euo pipefail
 
@@ -65,7 +62,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Start Kabeer and CMG in background
 python3 "$SCRIPT_DIR/coordinator.py" run --node kabeer-pc --config "$CONFIG_SIM" --interval 3 &
 PID_KABEER=$!
 
@@ -74,5 +70,4 @@ PID_CMG=$!
 
 sleep 1
 
-# Run Fareed in foreground so user sees live output
 python3 "$SCRIPT_DIR/coordinator.py" run --node fareed-pc --config "$CONFIG_SIM" --interval 3

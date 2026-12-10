@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# One-command bootstrap script for joining a PC to the STAQ Decentralized Cluster
-# Usage: ./setup-node.sh [fareed-pc|kabeer-pc|cmg-pc]
 
 set -euo pipefail
 
@@ -15,7 +13,6 @@ echo "=========================================================="
 echo " Bootstrapping STAQ Cluster Node: $NODE_NAME"
 echo "=========================================================="
 
-# Check requirements
 for cmd in docker python3; do
   if ! command -v "$cmd" &> /dev/null; then
     echo "ERROR: Required tool '$cmd' is not installed."
@@ -23,7 +20,6 @@ for cmd in docker python3; do
   fi
 done
 
-# Ensure cluster config exists
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -f "$SCRIPT_DIR/cluster_config.json" ]]; then
   echo "Creating cluster_config.json from template..."

@@ -135,7 +135,7 @@ and you can rebuild both because you know every argument of both:
 | Step | `to` | Calldata, rebuilt and compared byte for byte |
 |---|---|---|
 | 1 | the pinned USDC | API's step: `0x095ea7b3` + pinned hub + `1`. What you send: `0x095ea7b3` + pinned hub + the budget in base units ($10 = `10000000`), each left-padded to 32 bytes |
-| 2 | the pinned `StaqHub` | `0x55be7f73` + token + `1` + the `ref` from the response |
+| 2 | the pinned `StaqHub` | `0x55be7f73` + token + `1` + the `ref` from the response, then the builder code `62635f7a6e7134773934780b0080218021802180218021802180218021` |
 
 - **Compare the whole calldata, not just `to`.** This is the step where a
   destination check fails hardest: `to` = USDC with `value` = `0` is what a real

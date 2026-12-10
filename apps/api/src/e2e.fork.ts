@@ -33,7 +33,7 @@ import {
   buildSaveTransfer,
   checkSave,
   DEFAULT_YIELD_TRIGGER,
-  encodeAllocate,
+  encodeSave,
   encodeApprove,
   type UsdMicros,
 } from "@staq/core";
@@ -229,9 +229,9 @@ async function main() {
     steps?.[0]
   );
   check(
-    "step 2 is allocate(USDC, 1, ref), byte for byte",
+    "step 2 is allocate(USDC, 1, ref) plus the builder code, byte for byte",
     steps?.[1]?.data.toLowerCase() ===
-      encodeAllocate(USDC, 1n, computeActivationRef(8453, ACCOUNT.address)).toLowerCase(),
+      encodeSave(USDC, 1n, computeActivationRef(8453, ACCOUNT.address)).toLowerCase(),
     steps?.[1]
   );
   for (const step of steps ?? []) {

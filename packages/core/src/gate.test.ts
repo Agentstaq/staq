@@ -194,7 +194,7 @@ test("counterexample: transfer substituted for approve is refused", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: poisoned, value: "0" },
-      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,
@@ -569,24 +569,15 @@ test("the builder code suffix matches ox's ERC-8021 encoding", () => {
   assert.equal(builderCodeSuffix("a"), "61010080218021802180218021802180218021");
 });
 
-test("an activation allocate without the builder code is refused", () => {
-  const refusal = checkActivationSteps({
-    steps: [
-      { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
-      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
-    ],
-    pinnedHub: HUB,
-    token: USDC,
-    ref: REF,
-  });
-  assert.equal(reasonOf(refusal), "calldata_unexpected");
+test("encodeSave is the allocate with the builder code appended once", () => {
+  assert.equal(encodeSave(USDC, 1n, REF), `${encodeAllocate(USDC, 1n, REF)}${BUILDER_CODE_SUFFIX}`);
 });
 
-test("an activation allocate with extra bytes after the builder code is refused", () => {
+test("the API's activation allocate stays plain, without the builder code", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
-      { to: HUB, data: `${encodeSave(USDC, 1n, REF)}00`, value: "0" },
+      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,
@@ -599,7 +590,7 @@ test("the real activation pair passes", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
-      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,
@@ -612,7 +603,7 @@ test("an approval for more than one base unit is refused", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 2n), value: "0" },
-      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,
@@ -625,7 +616,7 @@ test("an extra activation step is refused rather than ignored", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
-      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
       { to: USDC, data: encodeApprove(ATTACKER, 10n ** 12n), value: "0" },
     ],
     pinnedHub: HUB,
@@ -639,7 +630,7 @@ test("a step carrying native value is refused in any flow", () => {
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 1n), value: "1" },
-      { to: HUB, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: HUB, data: encodeAllocate(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,
@@ -652,7 +643,7 @@ test("an allocation pointed at a hub that is not the pinned one is refused", () 
   const refusal = checkActivationSteps({
     steps: [
       { to: USDC, data: encodeApprove(HUB, 1n), value: "0" },
-      { to: ATTACKER, data: encodeSave(USDC, 1n, REF), value: "0" },
+      { to: ATTACKER, data: encodeAllocate(USDC, 1n, REF), value: "0" },
     ],
     pinnedHub: HUB,
     token: USDC,

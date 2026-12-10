@@ -748,9 +748,9 @@ export function checkActivationSteps(input: CheckActivationInput): Refusal | und
     return refuse("calldata_unexpected", "the allocation is not addressed to the pinned hub");
   }
   if (
-    normalizeHex(allocateStep.data) !== normalizeHex(encodeSave(input.token, 1n, input.ref))
+    normalizeHex(allocateStep.data) !== normalizeHex(encodeAllocate(input.token, 1n, input.ref))
   ) {
-    return refuse("calldata_unexpected", "step 2 is not allocate(token, 1, ref) with the builder code");
+    return refuse("calldata_unexpected", "step 2 is not allocate(token, 1, ref)");
   }
 
   return undefined;

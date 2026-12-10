@@ -1001,14 +1001,17 @@ something to run:
 | Step | `to` | Expected calldata |
 |---|---|---|
 | 1. Approve **the savings budget** | the pinned USDC | `0x095ea7b3` + pinned hub + budget in base units, each padded to 32 bytes |
-| 2. Allocate, which deploys the clone | the pinned `StaqHub` | `0x55be7f73` + token + `1` + the `ref` from the response, then the builder code `62635f7a6e7134773934780b0080218021802180218021802180218021` |
+| 2. Allocate, which deploys the clone | the pinned `StaqHub` | API's step: `0x55be7f73` + token + `1` + the `ref` from the response. What you send: the same, then the builder code `62635f7a6e7134773934780b0080218021802180218021802180218021` |
 
-**Step 1 is the one step you change.** The API returns an approval for `1`, which
+**Step 1 you change.** The API returns an approval for `1`, which
 step 2 spends entirely and which leaves no budget for a single save. Check the
 API's step 1 exactly as returned (`approve`, pinned hub, `1`), then send your
 own in its place: the same call, with the budget the user agreed instead of
 `1`. A $10 budget is `10000000` in the calldata; $25 is `25000000`; $50 is
 `50000000`. Step 2 spends 0.000001 USDC of it.
+
+**Step 2 you send with the builder code.** Check the API's step 2 exactly as
+returned, then send it with the builder code appended, as every hub call ends.
 
 If the reserve already has code, `/activate` refuses with a skip, and setup is
 step 1 alone. The same goes for a top-up.

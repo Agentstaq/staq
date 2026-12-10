@@ -7,7 +7,7 @@ import {
   type Hash,
   type Hex,
 } from "viem";
-import { BUILDER_CODE_SUFFIX, isSkip, planDeposit, skip, type Skip, type YieldTrigger } from "@staq/core";
+import { isSkip, planDeposit, skip, type Skip, type YieldTrigger } from "@staq/core";
 import { readPosition, vaultFor } from "@staq/morpho";
 import {
   DuplicateAction,
@@ -261,11 +261,11 @@ export class ReserveService {
         },
         {
           to: hub,
-          data: `${encodeFunctionData({
+          data: encodeFunctionData({
             abi: staqHubAbi,
             functionName: "allocate",
             args: [input.token, ACTIVATION_UNITS, ref],
-          })}${BUILDER_CODE_SUFFIX}`,
+          }),
           value: "0",
           description: `deploy your reserve by saving ${amount} into it`,
         },

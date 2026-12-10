@@ -65,3 +65,6 @@ __pycache__/
 
 .wrangler/
 .dev.vars
+
+infra/cluster/cluster_config.json
+infra/cluster/cluster_config.sim.json

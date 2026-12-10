@@ -22,7 +22,6 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
 
-# West Africa Time (WAT) is UTC+1 (Lagos & Ilorin)
 WAT = timezone(timedelta(hours=1))
 
 

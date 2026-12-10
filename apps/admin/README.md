@@ -24,8 +24,9 @@ The page also refreshes itself every two minutes.
 ## How sign-in works
 
 `functions/_middleware.js` runs on Cloudflare before anything is served.
-Without a valid session, every path returns the sign-in page (or 401 on
-`/api/*`), so no dashboard code or data reaches a stranger.
+Without a valid session, every path returns the sign-in page with status 401
+(JSON on `/api/*`), so no dashboard code or data reaches a stranger. A 401 from
+`curl` is the site working, not a fault.
 
 1. `/auth/google` sends the browser to Google with PKCE, a `state` and a
    `nonce`, sealed in a ten-minute cookie.
@@ -49,14 +50,15 @@ choice are in [ADR 0016](../../docs/adr/0016-admin-signs-in-with-google-allowlis
 2. **Cloudflare**, Pages project `staq-admin`, Settings, Variables and secrets
    (Production). Add these as **secrets**:
 
-   | Name | Required | Value |
-   |---|---|---|
-   | `GOOGLE_CLIENT_ID` | yes | from step 1 |
-   | `GOOGLE_CLIENT_SECRET` | yes | from step 1 |
-   | `ADMIN_EMAILS` | yes | comma-separated Google emails, e.g. `a@gmail.com, b@gmail.com` |
-   | `SESSION_SECRET` | yes | 32+ random characters (`openssl rand -base64 48`) |
-   | `RAILWAY_HEALTH_URL` | no | Railway's `/v1/health` URL, to check Railway directly |
-   | `GITHUB_TOKEN` | no | fine-grained, repo `Agentstaq/staq`, Actions: read only. Shows CI |
+   | Name | Required | Value | Without it |
+   |---|---|---|---|
+   | `GOOGLE_CLIENT_ID` | yes | from step 1 | the site serves a 503 |
+   | `GOOGLE_CLIENT_SECRET` | yes | from step 1 | the site serves a 503 |
+   | `ADMIN_EMAILS` | yes | comma-separated Google emails, e.g. `a@gmail.com, b@gmail.com` | the site serves a 503 |
+   | `SESSION_SECRET` | yes | 32+ random characters (`openssl rand -base64 48`) | the site serves a 503 |
+   | `RAILWAY_HEALTH_URL` | no | Railway's `/v1/health` URL, to check Railway directly | the Railway card says "Not set" |
+   | `GITHUB_TOKEN` | no | fine-grained, repo `Agentstaq/staq`, Actions: read only | the CI card says "Not set" and the CI list is empty |
+   | `BASE_RPC_URL` | no | your own Base RPC, see "How data loads" | publicnode alone, so older history stays missing |
 
    Remove the old `ADMIN_PASSWORD`; nothing reads it now.
 3. Merge to master. `.github/workflows/deploy-admin.yml` deploys it.
@@ -109,10 +111,25 @@ free tiers of Alchemy and QuickNode allow only 10 and 5 blocks). If it also
 serves old blocks, the history publicnode skipped is filled in on the next
 refresh after a deploy.
 
+To see what the deployment is set to, open the project in Cloudflare
+(Settings, Variables and secrets); the names are listed there even though the
+values are hidden.
+
 ## Limits
 
-- History comes from the free Base RPC, which does not serve blocks before
-  about 1 Oct 2026. Saves between StaqHub going live (19 Sep 2026, block
-  51,522,161) and then are not counted. The System section says so.
-- Only saves that go through StaqHub `allocate` are counted. A plain USDC
-  transfer straight into a reserve does not emit `Allocated`.
+- **Old history needs an archive RPC.** publicnode only serves logs from block
+  55,000,000 (9 Nov 2026) onwards, and answers older ranges with "Archive
+  requests require a personal token". StaqHub went live on 19 Sep 2026 at
+  block 51,522,161, so without an archive provider in `BASE_RPC_URL` the saves
+  between those two blocks are not counted. The Overview says which dates are
+  missing and the RPC's last refusal. The oldest block publicnode serves has
+  moved forward before, and history already read is kept only while a stored
+  snapshot survives, so binding `ADMIN_STORE` keeps the gap from growing.
+- **Only `allocate` counts as a save, and that is every save.** The skill makes
+  each save one `StaqHub.allocate` call and never a plain transfer (see
+  `skill/staq/SKILL.md`), and `allocate` emits `Allocated`, which is what the
+  dashboard reads. USDC sent straight to a reserve is not a save and is not
+  counted. From 9 Nov to 10 Dec 2026 every USDC transfer into a StaqHub v2
+  reserve came from an `allocate`.
+- Reserves of the v1 hub (`0x8532…b55C`) are not shown; the dashboard reads
+  the v2 hub only.

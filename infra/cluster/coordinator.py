@@ -60,7 +60,6 @@ EXAMPLE_CONFIG_PATH = HERE / "cluster_config.example.json"
 LOCAL_ENV_PATH = REPO / "infra/selfhost/.env.selfhost.local"
 
 
-# --- Data Structures ---
 
 @dataclass
 class NodeBenchmark:
@@ -90,7 +89,6 @@ class NodeState:
     role: str = "standby"  # "primary" | "standby" | "down"
 
 
-# --- Config Loader ---
 
 def load_config(config_path: Optional[Path] = None) -> dict:
     target = config_path or (DEFAULT_CONFIG_PATH if DEFAULT_CONFIG_PATH.exists() else EXAMPLE_CONFIG_PATH)
@@ -123,7 +121,6 @@ def get_local_node_name(config: dict, explicit_name: Optional[str] = None) -> st
     for n in config["nodes"]:
         if n["name"].lower() in hostname or hostname in n["name"].lower():
             return n["name"]
-    # Fallback to first node
     return config["nodes"][0]["name"]
 
 
@@ -139,7 +136,6 @@ def read_env(path: Path) -> dict:
     return values
 
 
-# --- Cryptographic Security (HMAC-SHA256) ---
 
 def sign_payload(secret: str, payload_bytes: bytes) -> str:
     return hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
@@ -150,7 +146,6 @@ def verify_signature(secret: str, payload_bytes: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
-# --- Benchmarking Engine ---
 
 class BenchmarkEngine:
     """Measures performance metrics on the local machine to determine speed ranking."""
@@ -178,7 +173,6 @@ class BenchmarkEngine:
                 is_ok = resp.status == 200 and body.get("status") == "ok"
                 return round(elapsed_ms, 2), is_ok
         except Exception:
-            # If local API isn't running or times out
             return 999.0, False
 
     def measure_rpc_latency(self) -> Tuple[float, int, bool]:
@@ -243,7 +237,6 @@ class BenchmarkEngine:
         db_ms, db_ok = self.measure_db_latency()
         cpu_load = self.measure_cpu_load()
 
-        # If key critical services fail, assign high penalty score
         healthy = rpc_ok  # RPC is mandatory
         if not api_ok:
             api_ms = max(api_ms, 500.0)
@@ -266,7 +259,6 @@ class BenchmarkEngine:
         )
 
 
-# --- Speed Hierarchy & Consensus Engine ---
 
 class HierarchyEngine:
     """Evaluates peer performance reports, computes the cluster hierarchy, and elects the primary leader."""
@@ -286,7 +278,6 @@ class HierarchyEngine:
         """
         now = now or time.time()
 
-        # 1. Determine liveness
         alive_nodes: List[NodeState] = []
         for name, node in nodes.items():
             time_since_hb = now - node.last_heartbeat
@@ -306,7 +297,6 @@ class HierarchyEngine:
             self.current_leader = None
             return [], None
 
-        # 2. Sort alive nodes by composite_score ascending (lowest score = fastest)
         sorted_nodes = sorted(
             alive_nodes,
             key=lambda n: (
@@ -319,7 +309,6 @@ class HierarchyEngine:
         for rank_idx, node in enumerate(sorted_nodes, start=1):
             node.rank = rank_idx
 
-        # A node is eligible to be PRIMARY LEADER only if its local Docker stack (API and DB) is running!
         def is_docker_ready(n: NodeState) -> bool:
             bm = n.latest_benchmark
             if not bm:
@@ -337,14 +326,10 @@ class HierarchyEngine:
 
         fastest_node = eligible_for_leadership[0]
 
-        # 3. Apply Hysteresis for Leader Election
-        # If no current leader or current leader is dead, fastest takes over immediately
         if self.current_leader is None or self.current_leader not in [n.name for n in alive_nodes]:
             self.current_leader = fastest_node.name
             self.challenger_win_counts.clear()
         elif fastest_node.name != self.current_leader:
-            # A challenger is faster than the current leader.
-            # Must exceed threshold by hysteresis_threshold_pct for N cycles.
             leader_node = nodes[self.current_leader]
             leader_score = leader_node.latest_benchmark.composite_score if leader_node.latest_benchmark else 9999.0
             challenger_score = fastest_node.latest_benchmark.composite_score if fastest_node.latest_benchmark else 9999.0
@@ -358,16 +343,13 @@ class HierarchyEngine:
                 count = self.challenger_win_counts.get(fastest_node.name, 0) + 1
                 self.challenger_win_counts[fastest_node.name] = count
                 if count >= self.hysteresis_min_cycles:
-                    # Challenger has consistently beaten leader
                     self.current_leader = fastest_node.name
                     self.challenger_win_counts.clear()
             else:
                 self.challenger_win_counts[fastest_node.name] = 0
         else:
-            # Current leader is still the fastest
             self.challenger_win_counts.clear()
 
-        # Update roles
         for node in alive_nodes:
             has_docker = is_docker_ready(node)
             if not has_docker:
@@ -380,7 +362,6 @@ class HierarchyEngine:
         return ranked_names, self.current_leader
 
 
-# --- Ingress & Failover Actions ---
 
 class IngressManager:
     """Manages Cloudflare routing and PostgreSQL promotion during failovers."""
@@ -397,7 +378,6 @@ class IngressManager:
 
         print(f"\n[LEADER PROMOTION] *** Promoting {self.node_name} to PRIMARY LEADER ***", flush=True)
 
-        # 1. Promote Postgres DB if running in standby
         try:
             subprocess.run(
                 ["docker", "exec", "staq-prod-db", "pg_ctl", "promote"],
@@ -408,7 +388,6 @@ class IngressManager:
         except Exception as e:
             print(f"  -> DB promotion notice: {e}", flush=True)
 
-        # 2. Update Cloudflare DNS / Tunnel route
         try:
             node_cfg = next((n for n in self.config["nodes"] if n["name"] == self.node_name), None)
             tunnel_id = node_cfg.get("cloudflare_tunnel_id", "") if node_cfg else ""
@@ -435,7 +414,6 @@ class IngressManager:
         print(f"\n[STANDBY DEMOTION] Node {self.node_name} operating as STANDBY (Primary: {current_leader})", flush=True)
 
 
-# --- Cluster Daemon ---
 
 class ClusterDaemon:
     """The main background daemon running on each cluster node."""
@@ -448,7 +426,6 @@ class ClusterDaemon:
         self.hierarchy_engine = HierarchyEngine(self.config)
         self.ingress_manager = IngressManager(self.node_name, self.config)
 
-        # Initialize node states
         self.nodes: Dict[str, NodeState] = {}
         for n in self.config["nodes"]:
             self.nodes[n["name"]] = NodeState(
@@ -485,8 +462,6 @@ class ClusterDaemon:
                     data = daemon_self.get_cluster_status_dict()
                     self.wfile.write(json.dumps(data, indent=2).encode())
                 elif self.path.startswith("/cluster/proxy/"):
-                    # Transparent mesh proxy: if request arrives at a standby node,
-                    # forward to the elected primary leader!
                     leader_name = daemon_self.hierarchy_engine.current_leader
                     if leader_name and leader_name != daemon_self.node_name:
                         leader_node = daemon_self.nodes[leader_name]
@@ -598,7 +573,6 @@ class ClusterDaemon:
                         self.hierarchy_engine.current_leader = active_leader
                         self.last_known_leader = active_leader
         except Exception:
-            # Expected if peer is down
             pass
 
     def get_cluster_status_dict(self) -> dict:
@@ -669,15 +643,12 @@ class ClusterDaemon:
             print("=" * 95 + "\n")
 
     def run_cycle(self) -> None:
-        # 1. Benchmark self
         bm = self.benchmark_engine.run_benchmark()
         now = time.time()
         self.local_node.last_heartbeat = now
         self.local_node.latest_benchmark = bm
         self.local_node.is_alive = True
 
-        # 2. Gossip heartbeat to peers asynchronously in background threads
-        # so DNS timeouts on offline peers NEVER block the local cycle!
         for peer in self.nodes.values():
             if peer.name != self.node_name:
                 threading.Thread(
@@ -686,10 +657,8 @@ class ClusterDaemon:
                     daemon=True
                 ).start()
 
-        # 3. Evaluate speed hierarchy and leadership
         ranked, leader = self.hierarchy_engine.evaluate(self.nodes, now=now)
 
-        # 4. Check node state transitions (ALIVE <-> DOWN)
         for name, node in self.nodes.items():
             prev_alive = self.node_liveness_cache.get(name)
             if prev_alive is not None and prev_alive != node.is_alive:
@@ -700,7 +669,6 @@ class ClusterDaemon:
                     self.notifier.notify_node_recovered(name, score)
             self.node_liveness_cache[name] = node.is_alive
 
-        # 5. Detect leader transition
         if leader != self.last_known_leader:
             reason = "Cluster initialization" if self.last_known_leader is None else (
                 f"Previous leader '{self.last_known_leader}' is unreachable"
@@ -728,7 +696,6 @@ class ClusterDaemon:
                 self.ingress_manager.demote_local_node_to_standby(leader or "unknown")
             self.last_known_leader = leader
 
-        # 6. Check 6-hour periodic summary
         self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
 
     def discover_peers_at_boot(self, timeout_sec: float = 3.0) -> None:
@@ -782,7 +749,6 @@ class ClusterDaemon:
         self.running = True
         self.start_http_server()
 
-        # Proactively discover and sync existing cluster peers before starting loop
         print("[CLUSTER SYNC] Querying active cluster peers...")
         self.discover_peers_at_boot()
 
@@ -799,7 +765,6 @@ class ClusterDaemon:
                 self.server.server_close()
 
 
-# --- CLI Commands ---
 
 def main():
     parser = argparse.ArgumentParser(description="STAQ Decentralized Cluster Coordinator")

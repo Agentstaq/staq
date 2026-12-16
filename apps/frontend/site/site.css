@@ -296,6 +296,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .dots{margin-top:18px;font:900 clamp(56px,10vw,132px)/.9 "Doto",monospace;color:var(--sblue);letter-spacing:.02em}
 .maxx{display:inline-block;margin-top:14px;background:var(--sblue);color:#fff;font:900 italic clamp(52px,9.4vw,126px)/.86 "Inter Tight";letter-spacing:-.04em;padding:.06em .14em .1em;transform:rotate(-1.6deg)}
 .sm-hero p{max-width:34em;margin:34px auto 0;font-size:clamp(16px,1.6vw,19px);color:var(--stx2)}
+.sm-hero p.smnote{margin-top:14px;font-size:13.5px}
 .sm-hero .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:30px}
 .btn.base{background:var(--sblue);color:#fff}
 .btn.base:hover{box-shadow:0 12px 30px -10px rgba(0,0,255,.6)}

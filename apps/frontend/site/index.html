@@ -299,13 +299,31 @@
   <canvas id="bars" aria-hidden="true"></canvas>
   <div class="w">
     <div class="sm-hero">
-      <span class="tagb rv"><img src="/assets/logo-base.svg" alt="Base"> Stocks Maxxing · launching on Base</span>
+      <span class="tagb rv"><span class="livedot" aria-hidden="true"></span><img src="/assets/logo-base.svg" alt="Base"> Stocks Maxxing · live on Base</span>
       <div class="lead rv">You buy the meme. Your agent buys Nvidia.</div>
       <div class="dots rv">$DOZEN</div>
       <div class="rv"><span class="maxx">MAXXING</span></div>
       <p class="rv">The Dozen is twelve tokenized stocks in one token. Turn it on and half of every save goes into stocks, straight into your reserve. The other half keeps earning on Morpho.</p>
       <p class="smnote rv">Tokenized stocks can fall as well as rise. Not available in the US, the UK or restricted regions.</p>
-      <div class="cta rv"><a class="btn base" href="/stocks-maxxing" data-scroll="stocks-how">See the split <span class="ar">→</span></a><a class="btn bout" href="https://x.com/agentSTAQ" target="_blank" rel="noopener">Follow for launch</a></div>
+      <div class="cta rv"><a class="btn base" href="/stocks-maxxing" data-scroll="dozen-live">See it live <span class="ar">→</span></a><a class="btn bout" href="/stocks-maxxing" data-scroll="stocks-how">See the split</a></div>
+    </div>
+
+    <div class="dz-live rv" id="dozen-live">
+      <div class="dz-top">
+        <div class="dz-name"><span class="livedot" aria-hidden="true"></span><b>$DOZEN</b><span>The Dozen · live and trading on Base</span></div>
+        <div class="dz-stats">
+          <div><span class="k">Price</span><b id="dz-price">…</b></div>
+          <div><span class="k">24h</span><b id="dz-chg">…</b></div>
+          <div><span class="k">24h volume</span><b id="dz-vol">…</b></div>
+          <div><span class="k">Stocks</span><b>12</b></div>
+        </div>
+      </div>
+      <div class="dz-chart"><iframe title="$DOZEN price chart" loading="lazy" src="https://www.geckoterminal.com/base/pools/0xd17613a66eb9b70a3424b364b866819d16a67418a335728d7f4c42170766290c?embed=1&amp;info=0&amp;swaps=0&amp;light_chart=1&amp;chart_type=price&amp;resolution=15m" referrerpolicy="no-referrer"></iframe></div>
+      <div class="dz-foot">
+        <div class="dz-cmd"><span class="k">Buy it</span><code>bankr, buy $5 of DOZEN</code><button type="button" class="dz-copy" data-copy="bankr, buy $5 of DOZEN">Copy</button></div>
+        <div class="dz-cmd"><span class="k">Contract</span><code class="dz-ca">0x4d96130C590aE8e40fFA863b5e10AD8e198a7342</code><button type="button" class="dz-copy" data-copy="0x4d96130C590aE8e40fFA863b5e10AD8e198a7342">Copy</button><a class="dz-link" href="https://basescan.org/token/0x4d96130C590aE8e40fFA863b5e10AD8e198a7342" target="_blank" rel="noopener">Basescan ↗</a></div>
+      </div>
+      <p class="dz-note">Chart and price from GeckoTerminal. Stocks can fall as well as rise. Not advice.</p>
     </div>
 
     <div class="sm-body" id="stocks-how">
@@ -347,6 +365,26 @@
   </div>
 </section>
 
+<script>
+(function(){
+  var POOL='0xd17613a66eb9b70a3424b364b866819d16a67418a335728d7f4c42170766290c';
+  function usd(n,d){n=Number(n);return n==null||isNaN(n)?'–':'$'+n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
+  function load(){
+    fetch('https://api.geckoterminal.com/api/v2/networks/base/pools/'+POOL).then(function(r){return r.json()}).then(function(j){
+      var a=j&&j.data&&j.data.attributes; if(!a) return;
+      document.getElementById('dz-price').textContent=usd(a.base_token_price_usd,2);
+      var c=Number(a.price_change_percentage&&a.price_change_percentage.h24);
+      var el=document.getElementById('dz-chg'); el.textContent=isNaN(c)?'–':(c>0?'+':'')+c.toFixed(2)+'%'; el.className=c>0?'up':c<0?'dn':'';
+      document.getElementById('dz-vol').textContent=usd(a.volume_usd&&a.volume_usd.h24,0);
+    }).catch(function(){});
+  }
+  load(); setInterval(load,60000);
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.dz-copy'); if(!b||!navigator.clipboard) return;
+    navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function(){var t=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=t},1400)});
+  });
+})();
+</script>
 </main>
 
 <!-- ================= PAGE: SECURITY ================= -->

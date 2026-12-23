@@ -9,6 +9,7 @@ const envSchema = z.object({
   BASE_RPC_FALLBACK: z.preprocess(blankIsMissing, z.url().default("https://base-rpc.publicnode.com")),
   STAQ_API_URL: z.preprocess(blankIsMissing, z.url().default("https://api.agentstaq.xyz")),
   RATE_LIMIT_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(600),
+  SWAPS: z.preprocess(blankIsMissing, z.enum(["on", "off"]).default("on")),
 });
 
 export interface Config {
@@ -16,6 +17,7 @@ export interface Config {
   readonly rpcUrls: readonly string[];
   readonly apiUrl: string;
   readonly rateLimitPerIpPerMinute: number;
+  readonly swaps: boolean;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -29,5 +31,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     rpcUrls: [env.BASE_RPC_PRIMARY, env.BASE_RPC_FALLBACK],
     apiUrl: env.STAQ_API_URL.replace(/\/+$/, ""),
     rateLimitPerIpPerMinute: env.RATE_LIMIT_PER_IP_PER_MINUTE,
+    swaps: env.SWAPS === "on",
   };
 }

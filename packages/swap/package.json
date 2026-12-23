@@ -1,0 +1,19 @@
+{
+  "name": "@staq/swap",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "node --test --experimental-strip-types src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@staq/chains": "workspace:*",
+    "@staq/core": "workspace:*",
+    "viem": "^2.57.13"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "type": "module"
+}

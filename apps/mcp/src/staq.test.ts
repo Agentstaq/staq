@@ -6,6 +6,7 @@ import { parseRuleMessage } from "../../api/src/auth/message.ts";
 import { ApiRefusal, type Quote, type StaqApi, type StoredRule } from "./api.ts";
 import { reserveAbi, type Call } from "./calls.ts";
 import { tradeRef, type Account, type Chain, type Simulation, type Trade, type TxOutcome } from "./chain.ts";
+import { ROUTER, type SwapPlan, type SwapRefusal } from "@staq/swap";
 import { HUB, USDC, VAULT } from "./pins.ts";
 import type { NextStep, Reply } from "./reply.ts";
 import { Staq } from "./staq.ts";
@@ -48,6 +49,18 @@ function quoteOf(changes: Partial<UntrustedQuote> = {}): UntrustedQuote {
   };
 }
 
+const NOTHING_HAPPENED = {
+  status: "success",
+  saves: [],
+  withdrawnUsdc: 0n,
+  withdrewOther: false,
+  invested: 0n,
+  savedBySwap: 0n,
+  stocksSaved: 0n,
+  swapFee: 0n,
+  received: {},
+} as const satisfies TxOutcome;
+
 interface World {
   account?: Account;
   stored?: StoredRule | undefined;
@@ -57,18 +70,46 @@ interface World {
   saved?: readonly Hash[];
   simulate?: (calls: readonly Call[]) => Simulation;
   outcome?: TxOutcome;
+  swap?: (request: SwapAsk) => SwapPlan | SwapRefusal;
+}
+
+type SwapAsk = Parameters<Chain["planSwap"]>[0];
+
+function swapPlan(changes: Partial<SwapPlan> = {}): SwapPlan {
+  return {
+    kind: "swap",
+    from: "USDC",
+    to: "ETH",
+    amountIn: dollars(100),
+    expectedOut: 59_000_000_000_000_000n,
+    minimumOut: 58_410_000_000_000_000n,
+    fee: dollars(0.5),
+    saved: dollars(10),
+    priceGapBps: 0n,
+    keptInSavings: false,
+    opensSavings: false,
+    reserve: RESERVE,
+    calls: [{ to: ROUTER, data: "0x3593564c", value: 7n, purpose: "swap" }],
+    ...changes,
+  };
 }
 
 function build(world: World = {}) {
   const confirmed: Hash[] = [];
+  const asked: SwapAsk[] = [];
   const stored = "stored" in world ? world.stored : { rule: tenPercent, version: 3 };
   const chain: Chain = {
     account: async () => world.account ?? account(),
     trade: async () => world.trade ?? { type: "buy", usdMicros: dollars(100), pricedByFeed: false },
     alreadySaved: async (_, ref) => (world.saved ?? []).some((tx) => tradeRef(tx) === ref),
     simulate: async (_, calls) => world.simulate?.(calls) ?? { ok: true, gasUsed: calls.map(() => 100_000n) },
-    outcome: async () => world.outcome ?? { status: "success", saves: [], withdrawnUsdc: 0n, withdrewOther: false, invested: 0n },
+    outcome: async () => world.outcome ?? NOTHING_HAPPENED,
     sharesToWithdraw: async (assets) => assets,
+    planSwap: async (request) => {
+      asked.push(request);
+      return world.swap?.(request) ?? swapPlan();
+    },
+    stocks: async () => skip("unpriceable"),
   };
   const quote = world.quote ?? quoteOf();
   const api: StaqApi = {
@@ -85,7 +126,7 @@ function build(world: World = {}) {
     },
   };
   const now = new Date("2026-12-23T00:00:00Z");
-  return { staq: new Staq(chain, api, () => now, () => `0x${"7".repeat(64)}`), api, confirmed };
+  return { staq: new Staq(chain, api, () => now, () => `0x${"7".repeat(64)}`), api, confirmed, asked };
 }
 
 function callsOf(reply: Reply) {
@@ -283,7 +324,7 @@ test("stopping zeroes the budget first, then pauses the rule", async () => {
 
 test("a finished save is confirmed with STAQ, and only for the trade it names", async () => {
   const saves = [{ ref: tradeRef(TRADE), amount: dollars(10) }];
-  const outcome: TxOutcome = { status: "success", saves, withdrawnUsdc: 0n, withdrewOther: false, invested: 0n };
+  const outcome: TxOutcome = { ...NOTHING_HAPPENED, saves };
   const { staq, confirmed } = build({ outcome });
   const reply = await staq.submit({ wallet: WALLET, txHashes: [SENT], tradeTxHashes: [TRADE, OTHER_TRADE] });
   assert.match(reply.say, /Saved \$10\.00/);
@@ -301,4 +342,75 @@ test("a rejected signature is explained, and an outage is not blamed on it", asy
   assert.match((await staq.submit(input)).say, /didn't accept/);
   api.setRule = async () => Promise.reject(new ApiRefusal(503, "down"));
   await assert.rejects(staq.submit(input));
+});
+
+const buyEth = { wallet: WALLET, from: "USDC", to: "ETH", amountUsd: 100 } as const;
+
+test("a swap is quoted first, and sent only with the user's yes and the quoted minimum", async () => {
+  const { staq, asked } = build();
+  const quote = await staq.swap({ ...buyEth, userAgreed: true });
+  assert.equal(quote.next.do, "ask_user");
+  assert.match(quote.say, /\$0\.50 is STAQ's 0\.5% swap fee and \$10\.00 goes into the user's savings/);
+  const agreed = (quote.next as Extract<NextStep, { do: "ask_user" }>).then!.arguments;
+  assert.deepEqual([agreed.amount, agreed.atLeast, agreed.savePercent], ["100", "0.05841", 10]);
+
+  const [call] = callsOf(await staq.swap(agreed as never));
+  assert.deepEqual([call!.to, call!.value], [ROUTER, "0x7"]);
+  assert.equal(asked[0]!.atLeast, undefined);
+  assert.equal(asked[1]!.atLeast, 58_410_000_000_000_000n);
+  assert.deepEqual(asked[1]!.amount, { units: dollars(100) });
+});
+
+test("a price that moved after the yes is asked about again, never sent", async () => {
+  const { staq } = build({ swap: (request) => (request.atLeast === undefined ? swapPlan() : { kind: "refused", reason: "price_moved" }) });
+  const reply = await staq.swap({ ...buyEth, atLeast: "0.06", userAgreed: true });
+  assert.equal(reply.next.do, "ask_user");
+  assert.match(reply.say, /price moved/);
+});
+
+test("a swap saves by the user's rule unless they choose otherwise for it", async () => {
+  const savingFor = async (world: World, input: object) => {
+    const { staq, asked } = build(world);
+    await staq.swap({ ...buyEth, ...input });
+    return asked[0]?.saving;
+  };
+  const rule = (changes: Partial<Rule>) => ({ stored: { rule: { ...tenPercent, ...changes } as Rule, version: 3 } });
+  assert.deepEqual(await savingFor({}, {}), { bps: 1_000n });
+  assert.deepEqual(await savingFor({}, { savePercent: 25 }), { bps: 2_500n });
+  assert.equal(await savingFor({}, { savePercent: 0 }), undefined);
+  assert.equal(await savingFor(rule({ enabled: false }), {}), undefined);
+  assert.equal(await savingFor(rule({ types: ["sell"] }), {}), undefined);
+  assert.deepEqual(await savingFor(rule({ mode: "fixed", fixedUsdMicros: dollars(3) } as Partial<Rule>), {}), { usdc: dollars(3) });
+  assert.equal(await savingFor({ stored: undefined }, {}), undefined);
+});
+
+test("swaps that can't be made are explained in plain words", async () => {
+  const refusedAs = async (reason: SwapRefusal["reason"]) => (await build({ swap: () => ({ kind: "refused", reason }) }).staq.swap(buyEth)).say;
+  assert.match(await refusedAs("stocks_price_stale"), /no fresh price/);
+  assert.match(await refusedAs("bad_price"), /3% worse/);
+  assert.match((await build().staq.swap({ ...buyEth, amount: "5" })).say, /either amount/);
+  assert.match((await build().staq.swap({ ...buyEth, amountUsd: undefined, amount: "1e3" })).say, /plain number/);
+});
+
+test("a swap that would fail when tested is never returned", async () => {
+  const { staq } = build({ simulate: () => ({ ok: false, failedAt: 0, reason: "V3TooLittleReceived" }) });
+  nothingToSend(await staq.swap({ ...buyEth, atLeast: "0.05", userAgreed: true }));
+});
+
+test("a finished swap reports what arrived, the fee and the slice saved", async () => {
+  const outcome: TxOutcome = {
+    ...NOTHING_HAPPENED,
+    savedBySwap: dollars(10),
+    swapFee: dollars(0.5),
+    received: { ETH: 59_012_345_678_901_234n },
+  };
+  const { say } = await build({ outcome }).staq.submit({ wallet: WALLET, txHashes: [SENT] });
+  assert.match(say, /0\.0590123 ETH arrived in the wallet\. STAQ's fee was \$0\.50\. Saved \$10\.00\./);
+});
+
+test("the view-only answer holds no step, call or message", async () => {
+  const reply = await build().staq.viewOnlyStatus({ wallet: WALLET });
+  assert.deepEqual(reply.next, { do: "done" });
+  assert.match(reply.say, /\$0\.00 in USDC savings.*save 10%/);
+  assert.doesNotMatch(reply.say, /staq_|setup|approve/);
 });

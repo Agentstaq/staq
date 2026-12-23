@@ -80,6 +80,9 @@ importers:
       '@staq/morpho':
         specifier: workspace:*
         version: link:../../packages/morpho
+      '@staq/swap':
+        specifier: workspace:*
+        version: link:../../packages/swap
       hono:
         specifier: ^4.13.14
         version: 4.13.14
@@ -174,6 +177,22 @@ importers:
       viem:
         specifier: ^2.57.13
         version: 2.57.13(typescript@5.9.3)(zod@3.25.76)
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/swap:
+    dependencies:
+      '@staq/chains':
+        specifier: workspace:*
+        version: link:../chains
+      '@staq/core':
+        specifier: workspace:*
+        version: link:../core
+      viem:
+        specifier: ^2.57.13
+        version: 2.57.13(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       typescript:
         specifier: ^5.9.3
@@ -3349,7 +3368,7 @@ snapshots:
       '@dynamic-labs-wallet/primitives': 1.1.55
       '@evervault/wasm-attestation-bindings': 0.3.1
       '@noble/hashes': 2.4.0
-      eventemitter3: 5.0.1
+      eventemitter3: 5.0.4
       fp-ts: 2.16.11
       isows: 1.0.7(ws@8.22.0)
       ws: 8.22.0

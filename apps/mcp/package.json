@@ -15,6 +15,7 @@
     "@staq/chains": "workspace:*",
     "@staq/core": "workspace:*",
     "@staq/morpho": "workspace:*",
+    "@staq/swap": "workspace:*",
     "hono": "^4.13.14",
     "viem": "^2.57.13",
     "zod": "^4.6.7"

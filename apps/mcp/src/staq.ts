@@ -15,6 +15,7 @@ import {
   type UsdMicros,
   formatTokenAmount,
 } from "@staq/core";
+import type { TokenSymbol } from "@staq/swap";
 import { ApiRefusal, type MissedSave, type StaqApi, type StoredRule } from "./api.ts";
 import {
   OPENING_UNITS,
@@ -29,11 +30,13 @@ import {
   withdrawUsdc,
   type Call,
 } from "./calls.ts";
-import { tradeRef, type Account, type Chain, type Trade } from "./chain.ts";
+import { NO_GAS, sendChecked } from "./checkedSend.ts";
+import { tradeRef, type Account, type Chain, type Received, type Trade } from "./chain.ts";
 import { dollarsToMicros, percentText, percentToBps, roundedUsd, usd } from "./money.ts";
 import { HUB, USDC, VAULT_NAME } from "./pins.ts";
-import { ask, done, refused, send, type FollowUp, type Reply } from "./reply.ts";
+import { ask, done, refused, type FollowUp, type Reply } from "./reply.ts";
 import { formatRuleMessage } from "./ruleMessage.ts";
+import { amountText, receivedText, stocksReply, swapReply, type SwapInput } from "./swaps.ts";
 import { availableNow, earningNet, feeOnAll, grossFor, totalUsdc } from "./withdrawal.ts";
 
 export interface RuleChoice {
@@ -115,6 +118,33 @@ export class Staq {
     this.salt = salt;
   }
 
+  swap(input: SwapInput): Promise<Reply> {
+    return swapReply(this.chain, (wallet) => this.storedRule(wallet), input);
+  }
+
+  stocks(input: { wallet?: Address | undefined }): Promise<Reply> {
+    return stocksReply(this.chain, input);
+  }
+
+  async viewOnlyStatus(input: { wallet?: Address | undefined }): Promise<Reply> {
+    if (input.wallet === undefined) return ask(ABOUT, "Which wallet address on Base should I look up?");
+    const [account, stored] = await Promise.all([this.chain.account(input.wallet), this.storedRule(input.wallet)]);
+    const { savings } = account;
+    const others = otherSavings(account);
+    const rule =
+      stored === undefined
+        ? "No automatic saving rule is stored for it."
+        : `Its rule is to ${describeRule(stored.rule)}${stored.rule.enabled ? "" : ", and it is paused"}.`;
+    return done(
+      [
+        `This wallet has ${roundedUsd(totalUsdc(savings))} in USDC savings${savings.shares > 0n ? `, ${roundedUsd(earningNet(savings))} of it earning interest` : ""}.`,
+        ...(others.length === 0 ? [] : [`Also saved: ${others.join(", ")}.`]),
+        rule,
+      ].join(" "),
+      { savedUsdc: units(totalUsdc(savings)), earningUsdc: units(earningNet(savings)), otherSavings: others }
+    );
+  }
+
   async status(input: { wallet?: Address | undefined }): Promise<Reply> {
     if (input.wallet === undefined) {
       return ask(
@@ -128,7 +158,7 @@ export class Staq {
     const on = stored?.rule.enabled === true;
     const missed = on && account.open ? await this.missedCount(wallet) : undefined;
     const { savings } = account;
-    const others = savings.others.map((token) => `${formatTokenAmount(token.amount, token.decimals)} ${token.symbol}`);
+    const others = otherSavings(account);
 
     const lines = [
       `Savings: ${roundedUsd(totalUsdc(savings))} in USDC${savings.shares > 0n ? `, ${roundedUsd(earningNet(savings))} of it earning interest` : ""}.`,
@@ -427,7 +457,8 @@ export class Staq {
     }
 
     const tradeOf = new Map(tradeTxHashes.map((trade) => [tradeRef(trade).toLowerCase(), trade]));
-    const totals = { saved: 0n, withdrawn: 0n, invested: 0n, other: false, failed: 0 };
+    const totals = { saved: 0n, withdrawn: 0n, invested: 0n, stocks: 0n, fee: 0n, other: false, failed: 0 };
+    const received: Received = {};
     let unrecorded = 0;
     for (const { hash, outcome } of outcomes) {
       if (outcome.status !== "success") {
@@ -437,6 +468,12 @@ export class Staq {
       totals.withdrawn += outcome.withdrawnUsdc;
       totals.invested += outcome.invested;
       totals.other ||= outcome.withdrewOther;
+      totals.saved += outcome.savedBySwap;
+      totals.stocks += outcome.stocksSaved;
+      totals.fee += outcome.swapFee;
+      for (const [symbol, amount] of Object.entries(outcome.received) as [TokenSymbol, bigint][]) {
+        received[symbol] = (received[symbol] ?? 0n) + amount;
+      }
       for (const { ref, amount } of outcome.saves) {
         totals.saved += amount;
         const trade = tradeOf.get(ref.toLowerCase());
@@ -447,14 +484,18 @@ export class Staq {
     }
 
     const { savings } = await this.chain.account(wallet);
+    const arrived = receivedText(received);
     const happened = [
+      ...(arrived.length > 0 ? [`The swap is done: ${arrived.join(" and ")} arrived in the wallet.`] : []),
+      ...(totals.stocks > 0n ? [`${amountText("DOZEN", totals.stocks)} went into the user's savings.`] : []),
+      ...(totals.fee > 0n ? [`STAQ's fee was ${usd(totals.fee)}.`] : []),
       ...(totals.saved > 0n ? [`Saved ${usd(totals.saved)}.`] : []),
       ...(totals.withdrawn > 0n ? [`Withdrew ${usd(totals.withdrawn)} to the wallet.`] : []),
       ...(totals.other ? ["Withdrew the other tokens too."] : []),
       ...(totals.invested > 0n ? [`${usd(totals.invested)} started earning interest.`] : []),
       ...(totals.failed > 0 ? [`${totals.failed} transaction${totals.failed === 1 ? "" : "s"} failed and did nothing.`] : []),
     ];
-    if (happened.length === 0) return refused("Those transactions contain no STAQ save or withdrawal for this wallet.");
+    if (happened.length === 0) return refused("Those transactions contain no STAQ swap, save or withdrawal for this wallet.");
     return done(`${happened.join(" ")} Savings now: ${roundedUsd(totalUsdc(savings))} in USDC.`, {
       savedUsdc: units(totals.saved),
       withdrawnUsdc: units(totals.withdrawn),
@@ -543,25 +584,14 @@ export class Staq {
     return typeof amount === "string" ? undefined : { amount, tradeTx: entry.tradeTx };
   }
 
-  private async sendChecked(
+  private sendChecked(
     say: string,
     account: Account,
     calls: readonly Call[],
     then: FollowUp,
     canBatch = true
   ): Promise<Reply> {
-    const { wallet } = account;
-    const simulated = await this.chain.simulate(wallet, calls);
-    if (simulated.ok) {
-      const priced = calls.map((call, index) => ({ ...call, gasUsed: simulated.gasUsed[index] ?? 0n }));
-      return send(account.walletEth === 0n ? `${say} ${NO_GAS}` : say, wallet, priced, then, { canBatch });
-    }
-    const failed = calls[simulated.failedAt];
-    const optional = failed?.optional === true;
-    if (optional && calls.length > 1) return this.sendChecked(say, account, calls.filter((call) => call !== failed), then, canBatch);
-    return refused(
-      `I tested this first and it would fail, so there is nothing to send. The step "${failed?.what ?? "unknown"}" said: ${simulated.reason}.`
-    );
+    return sendChecked(this.chain, say, account, calls, then, canBatch);
   }
 
   private async settle(
@@ -660,8 +690,9 @@ export class Staq {
 }
 
 const AFTER_EVERY_TRADE = "After every buy, sell or send, call staq_report_trade with its transaction hash before replying to the user.";
-const NO_GAS = "The wallet has no ETH on Base to pay for gas. Unless it covers gas another way, add a few cents of ETH.";
 
+const otherSavings = (account: Account): string[] =>
+  account.savings.others.map((token) => `${formatTokenAmount(token.amount, token.decimals)} ${token.symbol}`);
 const units = (amount: bigint): string => formatTokenAmount(amount, 6);
 const atMost = (value: bigint, limit: bigint): bigint => (value < limit ? value : limit);
 const feeNote = (fee: bigint): string => (fee > 0n ? ` STAQ's 10% of the interest comes to about ${usd(fee)}.` : "");

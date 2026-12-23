@@ -60,6 +60,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       STAQ_API_URL: http://api:3000
+      SWAPS: ${MCP_SWAPS:-on}
       BASE_RPC_PRIMARY: ${BASE_RPC_PRIMARY:-}
       BASE_RPC_FALLBACK: ${BASE_RPC_FALLBACK:-}
     ports:

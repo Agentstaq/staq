@@ -9,7 +9,7 @@ export interface FollowUp {
 
 export interface SendableCall {
   readonly to: Address;
-  readonly value: "0x0";
+  readonly value: Hex;
   readonly data: Hex;
   readonly gas: Hex;
   readonly what: string;
@@ -62,7 +62,7 @@ export const send = (
     chainId: 8453,
     from,
     canBatch: options.canBatch ?? true,
-    calls: calls.map((call) => ({ to: call.to, value: "0x0", data: call.data, gas: gasLimit(call.gasUsed), what: call.what })),
+    calls: calls.map((call) => ({ to: call.to, value: numberToHex(call.value ?? 0n), data: call.data, gas: gasLimit(call.gasUsed), what: call.what })),
     then,
   },
   ...(options.details === undefined ? {} : { details: options.details }),

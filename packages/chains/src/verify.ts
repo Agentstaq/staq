@@ -8,7 +8,7 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { isSkip, skip, type Skip, type TxType } from "@staq/core";
-import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, TOKENS } from "./addresses.ts";
+import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, TOKENS, UNISWAP_V4 } from "./addresses.ts";
 import type { BaseClient } from "./client.ts";
 
 const transferEvent = parseAbiItem(
@@ -93,7 +93,7 @@ export async function verifySourceTx(
   const touched = collectTouchedAddresses(receipt, wallet);
   const isStaqTx =
     touched.some((address) => options.staqAddresses.some((staq) => isAddressEqual(address, staq))) ||
-    deliversIndexToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
+    deliversToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
     paysOutIndex(receipt, wallet, options.indexTokens ?? []);
   // The recursion guard: STAQ's own saves and claims must never themselves be
   // treated as qualifying trades, or a save triggers a save.
@@ -353,16 +353,17 @@ function paysOutIndex(receipt: TransactionReceipt, wallet: Address, indexTokens:
   });
 }
 
-function deliversIndexToStaq(
+function deliversToStaq(
   receipt: TransactionReceipt,
   staqAddresses: readonly Address[],
   indexTokens: readonly Address[]
 ): boolean {
   return receipt.logs.some((log) => {
-    if (!indexTokens.some((token) => isAddressEqual(log.address, token))) return false;
     try {
-      const { to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
-      return staqAddresses.some((staq) => isAddressEqual(to, staq));
+      const { from, to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      const isOurDelivery =
+        isAddressEqual(from, UNISWAP_V4.universalRouter) || indexTokens.some((token) => isAddressEqual(log.address, token));
+      return isOurDelivery && staqAddresses.some((staq) => isAddressEqual(to, staq));
     } catch {
       return false;
     }

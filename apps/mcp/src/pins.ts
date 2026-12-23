@@ -1,9 +1,7 @@
-import { getAddress } from "viem";
 import { TOKENS } from "@staq/chains";
 import { vaultForAsset } from "@staq/morpho";
 
-export const HUB = getAddress("0xBAd52264820F196258728ddBd2B6eE9076042b5A");
-export const STOCKS_INDEX = getAddress("0x4d96130C590aE8e40fFA863b5e10AD8e198a7342");
+export { HUB, STOCKS_INDEX } from "@staq/swap";
 export const USDC = TOKENS.USDC.address;
 
 const earnVault = vaultForAsset(USDC);

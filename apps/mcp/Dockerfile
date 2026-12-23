@@ -10,6 +10,7 @@ COPY apps/mcp/package.json ./apps/mcp/
 COPY packages/core/package.json ./packages/core/
 COPY packages/chains/package.json ./packages/chains/
 COPY packages/morpho/package.json ./packages/morpho/
+COPY packages/swap/package.json ./packages/swap/
 
 RUN pnpm install --frozen-lockfile --prod --filter @staq/mcp...
 

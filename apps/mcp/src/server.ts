@@ -10,6 +10,7 @@ const chain = new BaseChain(config.rpcUrls);
 const app = createApp({
   staqFor: (callerIp) => new Staq(chain, new HttpStaqApi(config.apiUrl, callerIp)),
   rateLimitPerIpPerMinute: config.rateLimitPerIpPerMinute,
+  swaps: config.swaps,
 });
 
 serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {

@@ -126,6 +126,19 @@ test("an index buy paid into the reserve is recognised as STAQ's own move", asyn
   assert.equal((result as Skip).reason, "staq_tx");
 });
 
+test("a swap that saved a slice of its own proceeds never triggers a second save", async () => {
+  const sale = receipt(
+    [
+      transferLog(USDC, POOL_MANAGER, ROUTER, 100_000_000n),
+      transferLog(USDC, ROUTER, RESERVE, 10_000_000n),
+      transferLog(USDC, ROUTER, WALLET, 90_000_000n),
+    ],
+    ROUTER
+  );
+  const result = await verifySourceTx(client(sale), WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+  assert.equal((result as Skip).reason, "staq_tx");
+});
+
 test("buying the index into the wallet itself is still the user's own trade", async () => {
   const result = await verifySourceTx(client(indexBuy(WALLET)), WALLET, TX, 8453, {
     staqAddresses: [RESERVE],

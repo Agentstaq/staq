@@ -8,6 +8,7 @@ export interface Call {
   readonly to: Address;
   readonly data: Hex;
   readonly what: string;
+  readonly value?: bigint;
   readonly optional?: true;
 }
 

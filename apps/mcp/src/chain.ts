@@ -3,23 +3,36 @@ import {
   erc20Abi,
   isAddressEqual,
   parseAbi,
-
   type Address,
   type Hash,
   type Hex,
 } from "viem";
-import { BaseAdapter, classify, computeRef, BASE_CHAIN_ID, TOKENS } from "@staq/chains";
+import { BaseAdapter, classify, computeRef, BASE_CHAIN_ID, TOKENS, UNISWAP_V4, type IndexComposition } from "@staq/chains";
 import { isSkip, type Skip, type TxType } from "@staq/core";
 import { erc4626Abi } from "@staq/morpho";
+import {
+  FEE_RECIPIENT,
+  SWAP_TOKENS,
+  WETH,
+  bestQuote,
+  planSwap,
+  type SwapPlan,
+  type SwapRefusal,
+  type SwapRequest,
+  type TokenSymbol,
+} from "@staq/swap";
 import { reserveAbi, type Call } from "./calls.ts";
 import { HUB, STOCKS_INDEX, USDC, VAULT } from "./pins.ts";
 
 const hubEvents = parseAbi([
   "event Allocated(address indexed owner, address indexed token, uint256 amount, bytes32 indexed ref)",
 ]);
+const transferEvents = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
+const wethEvents = parseAbi(["event Withdrawal(address indexed src, uint256 wad)"]);
 const feeAbi = parseAbi(["function feeBps() view returns (uint256)"]);
 
 const RECEIPT_WAIT_MS = 20_000;
+const SAMPLE_STOCKS_BUY = 20_000_000n;
 
 export interface OtherToken {
   readonly address: Address;
@@ -63,6 +76,14 @@ export interface SavedInTx {
   readonly amount: bigint;
 }
 
+export type Received = Partial<Record<TokenSymbol, bigint>>;
+
+export interface Stocks {
+  readonly composition: IndexComposition;
+  readonly inWallet: bigint;
+  readonly canBuyNow: boolean;
+}
+
 export type TxOutcome =
   | { readonly status: "pending" }
   | { readonly status: "failed" }
@@ -72,6 +93,10 @@ export type TxOutcome =
       readonly withdrawnUsdc: bigint;
       readonly withdrewOther: boolean;
       readonly invested: bigint;
+      readonly savedBySwap: bigint;
+      readonly stocksSaved: bigint;
+      readonly swapFee: bigint;
+      readonly received: Received;
     };
 
 export interface Chain {
@@ -81,6 +106,8 @@ export interface Chain {
   simulate(wallet: Address, calls: readonly Call[]): Promise<Simulation>;
   outcome(wallet: Address, reserve: Address, tx: Hash): Promise<TxOutcome>;
   sharesToWithdraw(assets: bigint): Promise<bigint>;
+  planSwap(request: Omit<SwapRequest, "nowSeconds">): Promise<SwapPlan | SwapRefusal>;
+  stocks(wallet: Address | undefined): Promise<Stocks | Skip>;
 }
 
 export const tradeRef = (tx: Hash): Hash => computeRef(BASE_CHAIN_ID, tx);
@@ -141,7 +168,7 @@ export class BaseChain implements Chain {
   async simulate(wallet: Address, calls: readonly Call[]): Promise<Simulation> {
     const { results } = await this.adapter.client.simulateCalls({
       account: wallet,
-      calls: calls.map((call) => ({ to: call.to, data: call.data })),
+      calls: calls.map((call) => ({ to: call.to, data: call.data, value: call.value ?? 0n })),
     });
     const failedAt = results.findIndex((result) => result.status !== "success");
     if (failedAt === -1) return { ok: true, gasUsed: results.map((result) => result.gasUsed) };
@@ -164,6 +191,28 @@ export class BaseChain implements Chain {
       functionName: "previewWithdraw",
       args: [assets],
     });
+  }
+
+  async planSwap(request: Omit<SwapRequest, "nowSeconds">): Promise<SwapPlan | SwapRefusal> {
+    const { timestamp } = await this.adapter.client.getBlock();
+    return planSwap(this.adapter.client, { ...request, nowSeconds: timestamp });
+  }
+
+  async stocks(wallet: Address | undefined): Promise<Stocks | Skip> {
+    const [composition, inWallet, sample] = await Promise.all([
+      this.adapter.indexComposition(STOCKS_INDEX),
+      wallet === undefined
+        ? 0n
+        : this.adapter.client.readContract({
+            address: STOCKS_INDEX,
+            abi: erc20Abi,
+            functionName: "balanceOf",
+            args: [wallet],
+          }),
+      bestQuote(this.adapter.client, "DOZEN", "buy", SAMPLE_STOCKS_BUY),
+    ]);
+    if (isSkip(composition)) return composition;
+    return { composition, inWallet, canBuyNow: typeof sample !== "string" };
   }
 
   private async requireOwner(reserve: Address, wallet: Address): Promise<void> {
@@ -213,11 +262,20 @@ interface Log {
   readonly data: Hex;
 }
 
+const SYMBOL_OF = new Map(Object.values(SWAP_TOKENS).map((token) => [token.address.toLowerCase(), token.symbol]));
+const { universalRouter } = UNISWAP_V4;
+
 export function readOutcome(logs: readonly Log[], wallet: Address, reserve: Address) {
   const saves: SavedInTx[] = [];
   let withdrawnUsdc = 0n;
   let withdrewOther = false;
   let invested = 0n;
+  let paidIntoSavings = 0n;
+  let stocksSaved = 0n;
+  let swapFee = 0n;
+  const received: Received = {};
+  const receive = (symbol: TokenSymbol, amount: bigint) => (received[symbol] = (received[symbol] ?? 0n) + amount);
+
   for (const log of logs) {
     const topics = log.topics as [Hex, ...Hex[]];
     if (isAddressEqual(log.address, HUB)) {
@@ -225,16 +283,36 @@ export function readOutcome(logs: readonly Log[], wallet: Address, reserve: Addr
       if (event && isAddressEqual(event.args.owner, wallet) && isAddressEqual(event.args.token, USDC)) {
         saves.push({ ref: event.args.ref, amount: event.args.amount });
       }
-    } else if (isAddressEqual(log.address, reserve)) {
+      continue;
+    }
+    if (isAddressEqual(log.address, reserve)) {
       const event = attempt(() => decodeEventLog({ abi: reserveAbi, data: log.data, topics }));
       if (event?.eventName === "Claimed") {
         if (isAddressEqual(event.args.token, USDC)) withdrawnUsdc += event.args.amount;
         else withdrewOther = true;
       }
       if (event?.eventName === "Invested") invested += event.args.assets;
+      continue;
     }
+    if (isAddressEqual(log.address, WETH)) {
+      const event = attempt(() => decodeEventLog({ abi: wethEvents, data: log.data, topics }));
+      if (event && isAddressEqual(event.args.src, universalRouter)) receive("ETH", event.args.wad);
+    }
+    const symbol = SYMBOL_OF.get(log.address.toLowerCase());
+    if (symbol === undefined) continue;
+    const moved = attempt(() => decodeEventLog({ abi: transferEvents, data: log.data, topics }));
+    if (moved === undefined) continue;
+    const { from, to, value } = moved.args;
+    const oursToGive = isAddressEqual(from, wallet) || isAddressEqual(from, universalRouter);
+    if (isAddressEqual(to, wallet) && !isAddressEqual(from, reserve)) receive(symbol, value);
+    if (isAddressEqual(to, reserve) && symbol === "DOZEN") stocksSaved += value;
+    if (isAddressEqual(to, reserve) && symbol === "USDC" && oursToGive) paidIntoSavings += value;
+    if (isAddressEqual(to, FEE_RECIPIENT) && symbol === "USDC" && oursToGive) swapFee += value;
   }
-  return { saves, withdrawnUsdc, withdrewOther, invested };
+
+  const savedByHub = saves.reduce((sum, save) => sum + save.amount, 0n);
+  const savedBySwap = paidIntoSavings > savedByHub ? paidIntoSavings - savedByHub : 0n;
+  return { saves, withdrawnUsdc, withdrewOther, invested, savedBySwap, stocksSaved, swapFee, received };
 }
 
 function attempt<T>(read: () => T): T | undefined {

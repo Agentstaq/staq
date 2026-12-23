@@ -181,6 +181,7 @@ MAX_PER_TX_USD=1000
 MAX_PER_DAY_USD=5000
 MIN_GAS_BUFFER_WEI=2000000000000000
 RATE_LIMIT_PER_MINUTE=60
+RATE_LIMIT_PER_IP_PER_MINUTE=600
 ```
 
 Leave `PORT` alone: Railway sets it and the service reads it.
@@ -217,6 +218,12 @@ Railway service → Settings → Networking → Custom Domain → `api.agentstaq
 It gives you a CNAME target; add it in Cloudflare DNS with the proxy **off**
 (grey cloud) for the first request, so a TLS problem is not hidden behind
 Cloudflare's own certificate.
+
+### MCP
+
+A second Railway service from the same repository, with its config file path set to
+`/apps/mcp/railway.json`. Without that it builds the API. The steps and checks are in
+[docs/launch-guide.md](docs/launch-guide.md).
 
 ---
 

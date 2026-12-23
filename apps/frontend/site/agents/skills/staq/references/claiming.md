@@ -113,8 +113,9 @@ none it would revert. Send nothing, and tell the user in plain words, close to:
 > To start saving, your wallet needs a little USDC first, even $0.01. Add some,
 > then ask me to set up STAQ again.
 
-Don't suggest adding ETH, topping up gas, or contacting STAQ: none of those
-fix it.
+Don't suggest adding ETH or contacting STAQ for this skip: neither fixes it. A
+wallet with no ETH at all is a separate problem (`setup.md`, "Check the wallet
+first"): its calls cannot pay for gas.
 
 What the setup needs, so you never tell a user otherwise:
 
@@ -214,7 +215,7 @@ shares)`, an amount of one token, with the shares the reserve holds; read
 `balanceOf(reserve)` on the index to know the figure you expect. What arrives in
 the wallet is the index token itself, not USDC: say so before they confirm.
 If they want the stocks themselves, the index's own `redeem` turns the claimed
-shares into them; see `SKILL.md`, "Turning stocks into the stocks themselves".
+shares into them; see `stocks.md`, "Turning the index into its stocks".
 
 **A selector of `0x355ad3af` is `investInVault`.** It is addressed to the right
 reserve, carries zero value, and `onlyOwnerOrOperator` accepts the owner's

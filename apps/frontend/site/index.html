@@ -254,7 +254,7 @@
     <div class="promises">
       <span class="rv"><i><svg class="ph" aria-hidden="true"><use href="#ph-key"/></svg></i> Your key never leaves you</span>
       <span class="rv"><i><svg class="ph" aria-hidden="true"><use href="#ph-coins"/></svg></i> Capped budget, never unlimited</span>
-      <span class="rv"><i><svg class="ph" aria-hidden="true"><use href="#ph-prohibit"/></svg></i> Fails closed. No catch-up.</span>
+      <span class="rv"><i><svg class="ph" aria-hidden="true"><use href="#ph-prohibit"/></svg></i> Fails closed. One save per trade.</span>
     </div>
   </div>
 </section>
@@ -559,7 +559,7 @@
             <div><span>Counts</span><b>Every buy, sell and send.</b></div>
             <div><span>Budget</span><b>One approval to the STAQ Hub. $10 default, or any amount you choose. Never unlimited.</b></div>
             <div><span>Budget runs low</span><b>Saves what's left and tells you. Asks once to top up.</b></div>
-            <div><span>Missed save</span><b>Never collected later. No catch-up.</b></div>
+            <div><span>Missed save</span><b>Your agent looks for trades it missed in the last 24 hours and saves those too. Older ones are never collected.</b></div>
             <div><span>Yield</span><b>One attempt to deposit into Morpho after each save. If it fails, savings stay safe in the reserve.</b></div>
             <div><span>Duplicates</span><b>Each save carries a unique reference. A repeat is rejected onchain.</b></div>
           </div>
@@ -571,7 +571,7 @@
           <p>One trade, start to finish. Say your rule is 10% and your agent buys $500 of a token.</p>
           <ol class="dsteps">
             <li><b>The trade settles in full.</b> STAQ never touches the trade or the token you bought.</li>
-            <li><b>Your agent asks for a quote.</b> It sends the transaction hash to <code>POST /v1/quotes</code>.</li>
+            <li><b>Your agent asks for the save.</b> It sends the transaction hash to <code>POST /v1/wallets/:addr/saves</code>.</li>
             <li><b>STAQ reads the chain, not the agent.</b> It loads the receipt from Base, works out the trade type from what actually moved, and finds the real sender. Bankr wallets are smart accounts, so the sender comes from the ERC-4337 <code>UserOperationEvent</code>, not from the bundler.</li>
             <li><b>It values the trade.</b> Prices come from Chainlink, with the Base sequencer feed checked first. $500 × 10% = <b>$50</b>.</li>
             <li><b>Your agent claims the save.</b> It signs a <code>STAQ save v1</code> message and sends it to <code>POST /v1/wallets/:addr/saves</code>. If two runs handle the same trade, only one gets the claim. The other stops.</li>

@@ -11,7 +11,7 @@ import {
 } from "viem";
 import { isSkip, type Skip } from "@staq/core";
 import { classify, verifySourceTx, type VerifiedTx } from "./verify.ts";
-import { TOKENS } from "./addresses.ts";
+import { STAQ_FEE_SAFE, TOKENS, UNISWAP_V4 } from "./addresses.ts";
 
 const WALLET: Address = "0x2222222222222222222222222222222222222222";
 const RESERVE: Address = "0x1111111111111111111111111111111111111111";
@@ -123,6 +123,19 @@ test("an index buy paid into the reserve is recognised as STAQ's own move", asyn
   });
 
   assert.equal(isSkip(result), true);
+  assert.equal((result as Skip).reason, "staq_tx");
+});
+
+test("a swap that saved a slice of its own proceeds never triggers a second save", async () => {
+  const sale = receipt(
+    [
+      transferLog(USDC, POOL_MANAGER, ROUTER, 100_000_000n),
+      transferLog(USDC, ROUTER, RESERVE, 10_000_000n),
+      transferLog(USDC, ROUTER, WALLET, 90_000_000n),
+    ],
+    ROUTER
+  );
+  const result = await verifySourceTx(client(sale), WALLET, TX, 8453, { staqAddresses: [RESERVE] });
   assert.equal((result as Skip).reason, "staq_tx");
 });
 
@@ -418,4 +431,157 @@ test("turning STAQ's index into its stocks is STAQ's own move, never a trade to 
 test("with no index configured, a redeem is judged like any other transaction", async () => {
   const result = await verifySourceTx(forkRedeemClient(), REDEEM_WALLET, TX, 8453, { staqAddresses: [RESERVE] });
   assert.equal(isSkip(result), false);
+});
+
+const GAS_COST = 1_000n;
+const ENTRY_POINT_V7: Address = "0x0000000071727De22E5E9d8BAf0edAc6f37da032";
+const ENTRY_POINT_V8: Address = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108";
+const PAYMASTER: Address = "0x4444444444444444444444444444444444444444";
+const NO_PAYMASTER: Address = "0x0000000000000000000000000000000000000000";
+const PLAIN_TOKEN: Address = "0x6666666666666666666666666666666666666666";
+const userOperationEvent = parseAbiItem(
+  "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)"
+);
+
+function operationLog(sender: Address, options: { entryPoint?: Address; success?: boolean; paymaster?: Address } = {}) {
+  return {
+    address: options.entryPoint ?? ENTRY_POINT_V7,
+    topics: encodeEventTopics({
+      abi: [userOperationEvent],
+      eventName: "UserOperationEvent",
+      args: { userOpHash: TX, sender, paymaster: options.paymaster ?? PAYMASTER },
+    }),
+    data: encodeAbiParameters(
+      [{ type: "uint256" }, { type: "bool" }, { type: "uint256" }, { type: "uint256" }],
+      [1n, options.success ?? true, GAS_COST, 1n]
+    ),
+  };
+}
+
+function bundledClient(logs: ReturnType<typeof transferLog>[], ethChange: bigint | "unreadable" = 0n, depositChange = 0n) {
+  return {
+    ...client(receipt(logs, ENTRY_POINT_V7)),
+    getTransaction: async () => ({ from: STRANGER, value: 0n }),
+    getBalance: async ({ blockNumber }: { blockNumber: bigint }) => {
+      if (ethChange === "unreadable") throw new Error("state pruned");
+      return blockNumber === 1n ? 10n ** 18n + ethChange : 10n ** 18n;
+    },
+    readContract: async ({ functionName, args, blockNumber }: { functionName: string; args: unknown[]; blockNumber: bigint }) => {
+      assert.deepEqual([functionName, args], ["balanceOf", [WALLET]]);
+      return blockNumber === 1n ? 10n ** 15n + depositChange : 10n ** 15n;
+    },
+  } as never;
+}
+
+const verifyBundled = (logs: ReturnType<typeof transferLog>[], ethChange?: bigint | "unreadable", depositChange?: bigint) =>
+  verifySourceTx(bundledClient(logs, ethChange, depositChange), WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+
+const typeOf = (tx: VerifiedTx | Skip) => (isSkip(tx) ? tx : classify(tx, [USDC]));
+
+test("the wallet's own operation is found wherever it sits in a bundle, and only its logs count", async () => {
+  const bundle = [
+    transferLog(USDC, STRANGER, RESERVE, 9n),
+    operationLog(STRANGER),
+    transferLog(USDC, WALLET, ROUTER, 5_000_000n),
+    transferLog(PLAIN_TOKEN, ROUTER, WALLET, 7n),
+    operationLog(WALLET),
+    transferLog(USDC, ROUTER, WALLET, 1_000_000n),
+    operationLog(STRANGER),
+  ];
+  const tx = (await verifyBundled(bundle)) as VerifiedTx;
+  assert.equal(tx.deltas.find((delta) => delta.token === USDC.toLowerCase())?.delta, -5_000_000n);
+  assert.equal(typeOf(tx), "buy");
+});
+
+test("a bundle without the wallet's operation, or with a reverted one, is refused", async () => {
+  const trade = transferLog(USDC, WALLET, ROUTER, 5n);
+  assert.equal(((await verifyBundled([trade, operationLog(STRANGER)])) as Skip).reason, "not_wallet_tx");
+  const reverted = [trade, operationLog(WALLET, { success: false }), operationLog(STRANGER)];
+  assert.equal(((await verifyBundled(reverted)) as Skip).reason, "tx_failed");
+});
+
+test("an operation through the v0.8 EntryPoint belongs to the wallet that sent it", async () => {
+  const logs = [transferLog(USDC, WALLET, STRANGER, 5n), operationLog(WALLET, { entryPoint: ENTRY_POINT_V8 })];
+  assert.equal(typeOf(await verifyBundled(logs)), "send");
+});
+
+test("trades whose ETH leg never touched WETH are typed by the wallet's ETH balance", async () => {
+  const usdcOut = [transferLog(USDC, WALLET, POOL_MANAGER, 5n), operationLog(WALLET)];
+  assert.equal(typeOf(await verifyBundled(usdcOut, 100n)), "buy");
+  assert.equal(typeOf(await verifyBundled(usdcOut, 0n)), "send");
+
+  const tokenIn = [transferLog(PLAIN_TOKEN, POOL_MANAGER, WALLET, 5n), operationLog(WALLET)];
+  const bought = (await verifyBundled(tokenIn, -100n)) as VerifiedTx;
+  assert.equal(typeOf(bought), "buy");
+  assert.equal(bought.deltas.at(-1)?.delta, -100n);
+});
+
+test("sending ETH is a send of what left, without the gas the wallet paid", async () => {
+  const selfPaid = [operationLog(WALLET, { paymaster: NO_PAYMASTER })];
+  const tx = (await verifyBundled(selfPaid, -500n - GAS_COST)) as VerifiedTx;
+  assert.equal(typeOf(tx), "send");
+  assert.equal(tx.deltas[0]?.delta, -500n);
+});
+
+test("receiving a token while only paying gas is not a trade", async () => {
+  const claimed = [transferLog(PLAIN_TOKEN, STRANGER, WALLET, 5n), operationLog(WALLET, { paymaster: NO_PAYMASTER })];
+  assert.equal(((await typeOf(await verifyBundled(claimed, -GAS_COST))) as Skip).reason, "ineligible_type");
+});
+
+test("an ETH leg that cannot be read is retried later, not written off", async () => {
+  const tokenIn = [transferLog(PLAIN_TOKEN, POOL_MANAGER, WALLET, 5n), operationLog(WALLET)];
+  assert.equal(((await verifyBundled(tokenIn, "unreadable")) as Skip).reason, "unpriceable");
+});
+
+test("an ordinary wallet's ETH send is known from the transaction even without its balance", async () => {
+  const plain = {
+    ...(bundledClient([], "unreadable") as object),
+    getTransaction: async () => ({ from: WALLET, value: 42n }),
+  } as never;
+  const tx = await verifySourceTx(plain, WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+  assert.equal((tx as VerifiedTx).deltas[0]?.delta, -42n);
+});
+
+test("wrapping the wallet's own ETH is not a send", async () => {
+  const deposit = {
+    address: WETH,
+    topics: encodeEventTopics({
+      abi: [parseAbiItem("event Deposit(address indexed dst, uint256 wad)")],
+      args: { dst: WALLET },
+    }),
+    data: encodeAbiParameters([{ type: "uint256" }], [100n]),
+  };
+  const tx = await verifyBundled([deposit, operationLog(WALLET)] as ReturnType<typeof transferLog>[], -100n);
+  assert.equal((typeOf(tx) as Skip).reason, "ineligible_type");
+});
+
+test("gas paid from, or left over in, the wallet's EntryPoint deposit is never a leg of a trade", async () => {
+  const selfPaid = operationLog(WALLET, { paymaster: NO_PAYMASTER });
+  const sent = [transferLog(USDC, WALLET, STRANGER, 5n), selfPaid];
+  const received = [transferLog(USDC, STRANGER, WALLET, 5n), selfPaid];
+  const leftover = 777n;
+  for (const [ethChange, depositChange] of [
+    [0n, -GAS_COST],
+    [-GAS_COST - leftover, leftover],
+    [-GAS_COST, 0n],
+  ] as const) {
+    assert.equal(typeOf(await verifyBundled(sent, ethChange, depositChange)), "send");
+    assert.equal((typeOf(await verifyBundled(received, ethChange, depositChange)) as Skip).reason, "ineligible_type");
+  }
+  assert.equal(typeOf(await verifyBundled(sent, 900n - GAS_COST - leftover, leftover)), "buy");
+});
+
+test("a STAQ swap is never saved from again, whether it paid the fee or only reported to STAQ", async () => {
+  const reasonFor = async (logs: ReturnType<typeof transferLog>[]) => {
+    const tx = await verifySourceTx(client(receipt(logs, ROUTER)), WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+    return isSkip(tx) ? tx.reason : typeOf(tx);
+  };
+  const buy = [transferLog(USDC, WALLET, POOL_MANAGER, 100n), transferLog(PLAIN_TOKEN, POOL_MANAGER, WALLET, 7n)];
+  const sell = [transferLog(PLAIN_TOKEN, WALLET, POOL_MANAGER, 7n), transferLog(USDC, UNISWAP_V4.universalRouter, WALLET, 100n)];
+  assert.equal(await reasonFor(buy), "buy");
+  for (const fee of [1n, 0n]) {
+    assert.equal(await reasonFor([transferLog(USDC, WALLET, STAQ_FEE_SAFE, fee), ...buy]), "staq_tx");
+    assert.equal(await reasonFor([...sell, transferLog(USDC, UNISWAP_V4.universalRouter, STAQ_FEE_SAFE, fee)]), "staq_tx");
+  }
+  assert.equal(await reasonFor([transferLog(USDC, STRANGER, STAQ_FEE_SAFE, 1n), ...buy]), "buy");
 });

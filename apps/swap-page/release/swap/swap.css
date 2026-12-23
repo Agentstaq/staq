@@ -1,0 +1,47 @@
+.swp{display:block;width:min(560px,100% - 32px);margin:0 auto;padding:clamp(40px,7vw,84px) 0 90px}
+.swp h1{font-weight:600;font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-.045em;text-align:center}
+.swp .swp-sub{margin:14px auto 30px;max-width:27em;text-align:center;color:var(--tx2);font-size:17px;text-wrap:balance}
+.swp [hidden]{display:none!important}
+.swp-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.swp-box{background:var(--card);border:1px solid var(--bd);border-radius:28px;padding:22px;box-shadow:var(--shadow);display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.swp-box .swp-row{display:flex;justify-content:space-between;align-items:center}
+.swp-box label{font-size:14px;color:var(--tx2)}
+.swp-box label b{color:var(--tx);font-variant-numeric:tabular-nums}
+.swp-seg{display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--card2);border:1px solid var(--bd)}
+.swp-seg button{border:0;background:none;color:var(--tx2);font:600 14px/1 "Inter Tight",sans-serif;padding:10px 20px;border-radius:999px;cursor:pointer}
+.swp-seg button[aria-pressed=true]{background:var(--raise);color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.swp-addr{font:500 12px/1 var(--mono);color:var(--tx3)}
+.swp-token{display:grid;gap:8px}
+.swp select,.swp-amt{width:100%;border:1px solid var(--bd2);border-radius:16px;background:var(--bg2);color:var(--tx);font:500 16px/1.2 "Inter Tight",sans-serif}
+.swp select{padding:15px 14px}
+.swp-amt{display:flex;align-items:center;gap:10px;padding:0 14px}
+.swp-amt:focus-within,.swp select:focus-visible{outline:2px solid var(--accTx);outline-offset:1px}
+.swp-amt input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:600 30px/1 "Inter Tight",sans-serif;padding:15px 0;font-variant-numeric:tabular-nums}
+.swp-amt span{font-weight:600}
+.swp-amt button{border:1px solid var(--bd2);background:var(--card);color:var(--tx);border-radius:999px;padding:8px 12px;font:600 12px/1 "Inter Tight",sans-serif;cursor:pointer}
+.swp input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;padding:0;border:0;background:linear-gradient(var(--bd2),var(--bd2)) center/100% 6px no-repeat;cursor:pointer}
+.swp input[type=range]::-webkit-slider-runnable-track{height:28px;background:none}
+.swp input[type=range]::-moz-range-track{background:none}
+.swp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:1px;border-radius:50%;border:5px solid var(--acc);background:var(--raise);box-shadow:0 0 0 1px var(--accTx)}
+.swp input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:5px solid var(--acc);background:var(--raise);box-shadow:0 0 0 1px var(--accTx)}
+.swp-check{display:flex;align-items:center;gap:10px}
+.swp-check input{width:20px;height:20px;accent-color:var(--accTx)}
+.swp-box dl{display:grid;gap:9px;padding:14px 0;border-top:1px dashed var(--bd2);border-bottom:1px dashed var(--bd2);font-size:14.5px}
+.swp-box dl div{display:flex;justify-content:space-between;gap:14px}
+.swp-box dt{color:var(--tx2)}
+.swp-box dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.swp-box .btn{width:100%;padding:18px;justify-content:center}
+.swp-box .btn:disabled{opacity:.5;cursor:default;transform:none;box-shadow:none}
+#say:empty,#s-stocks:empty{display:none}
+#say{font-size:14.5px;color:var(--tx2);overflow-wrap:anywhere}
+#say[data-tone=bad]{color:var(--red)}
+#say[data-tone=good]{color:var(--accTx);font-weight:500}
+#say a{text-decoration:underline}
+.swp-note{font-size:12.5px;color:var(--tx2)}
+.swp-foot{margin-top:20px;text-align:center}
+.swp-big{font:600 44px/1 "Inter Tight",sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#wallets{margin:auto;width:min(340px,calc(100vw - 32px));border:1px solid var(--bd);border-radius:24px;background:var(--card);color:var(--tx);padding:20px}
+#wallets::backdrop{background:rgba(8,9,11,.5)}
+#wallet-list{display:grid;gap:8px;margin:14px 0}
+#wallet-list button{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg2);color:inherit;font:600 15px/1 "Inter Tight",sans-serif;cursor:pointer;text-align:left}
+#wallet-list img{width:26px;height:26px;border-radius:7px}

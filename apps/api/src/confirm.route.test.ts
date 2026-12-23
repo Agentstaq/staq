@@ -83,9 +83,14 @@ function quoteRow(stocks?: StocksPlan): QuoteRow {
   };
 }
 
-function appWith(quoted: QuoteRow) {
+function appWith(quoted: QuoteRow, hubRecordedTheSave = false) {
   const recorded: Parameters<Repos["confirmSave"]>[0][] = [];
+  const claimed: string[] = [];
   const repos = {
+    claimSave: async (input: Parameters<Repos["claimSave"]>[0]) => {
+      claimed.push(input.sourceTx);
+      return "won";
+    },
     findQuote: async () => quoted,
     findReserve: async () => ({ reserveAddress: RESERVE }),
     confirmSave: async (input: Parameters<Repos["confirmSave"]>[0]) => {
@@ -96,6 +101,7 @@ function appWith(quoted: QuoteRow) {
   const adapter = {
     chainId: 8453,
     ref: (txHash: Hash) => txHash,
+    refUsed: async () => hubRecordedTheSave,
     client: {
       getTransactionReceipt: async ({ hash: wanted }: { hash: Hash }) => {
         const receipt = receipts.get(wanted);
@@ -119,7 +125,7 @@ function appWith(quoted: QuoteRow) {
     });
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
-  return { confirm, recorded };
+  return { confirm, recorded, claimed };
 }
 
 test("a save with a buy is confirmed by both transactions, and records what was bought", async () => {
@@ -173,4 +179,23 @@ test("a buy that reverted, reported with the whole save, confirms the save and r
   assert.deepEqual(response.body, { saved: true, usdMicros: SAVE.toString(), indexBought: "0" });
   assert.equal(recorded[0]?.indexBought, 0n);
   assert.equal(recorded[0]?.buyTx, undefined);
+});
+
+test("a save the hub recorded is confirmed without a signed claim", async () => {
+  const { confirm, claimed } = appWith(quoteRow(), true);
+  const response = await confirm({ saveTxHash: WHOLE_SAVE_TX });
+  assert.equal(response.status, 200);
+  assert.deepEqual(claimed, [SOURCE_TX]);
+});
+
+test("a transfer the hub did not record still needs its claim", async () => {
+  const { confirm, claimed } = appWith(quoteRow());
+  await confirm({ saveTxHash: WHOLE_SAVE_TX });
+  assert.deepEqual(claimed, []);
+});
+
+test("a transaction that is not the save opens no claim, whatever the hub says", async () => {
+  const { confirm, claimed } = appWith(quoteRow(), true);
+  assert.equal((await confirm({ saveTxHash: SAVE_TX })).status, 409);
+  assert.deepEqual(claimed, []);
 });

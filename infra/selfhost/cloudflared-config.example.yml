@@ -6,4 +6,6 @@ credentials-file: /etc/cloudflared/TUNNEL_ID.json
 ingress:
   - hostname: api.agentstaq.xyz
     service: http://api:3000
+  - hostname: mcp.agentstaq.xyz
+    service: http://mcp:3000
   - service: http_status:404

@@ -1,20 +1,34 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 
-/**
- * A small fixed-window rate limiter for the unauthenticated routes.
- *
- * In-process on purpose: it is a guard against an agent in a retry loop and
- * casual abuse, not against a distributed attacker. Behind more than one
- * instance this needs to move to Redis, and the comment should move with it.
- */
-export function rateLimit(perMinute: number): MiddlewareHandler {
+export type RateLimitKey = (c: Context) => string | Promise<string>;
+
+export const callerIp =
+  (header: string): RateLimitKey =>
+  (c) =>
+    c.req.header(header)?.trim() || "unknown";
+
+const WALLET_IN_PATH = /^\/v1\/wallets\/(0x[a-fA-F0-9]{40})(?:\/|$)/;
+const PATHS_NAMING_THE_WALLET_IN_THE_BODY = new Set(["/v1/quotes", "/v1/auth/nonce"]);
+
+async function requestedWallet(c: Context): Promise<string> {
+  const inPath = WALLET_IN_PATH.exec(c.req.path)?.[1];
+  if (inPath !== undefined) return inPath.toLowerCase();
+  if (c.req.method !== "POST" || !PATHS_NAMING_THE_WALLET_IN_THE_BODY.has(c.req.path)) return "";
+  const body: unknown = await c.req.json().catch(() => undefined);
+  const wallet = (body as { wallet?: unknown } | null | undefined)?.wallet;
+  return typeof wallet === "string" && /^0x[a-fA-F0-9]{40}$/.test(wallet) ? wallet.toLowerCase() : "";
+}
+
+export const callerIpAndWallet =
+  (header: string): RateLimitKey =>
+  async (c) =>
+    `${await callerIp(header)(c)}|${await requestedWallet(c)}`;
+
+export function rateLimit(perMinute: number, keyOf: RateLimitKey): MiddlewareHandler {
   const windows = new Map<string, { count: number; resetAt: number }>();
 
   return async (c, next) => {
-    const key =
-      c.req.header("cf-connecting-ip") ??
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "unknown";
+    const key = await keyOf(c);
 
     const now = Date.now();
     const window = windows.get(key);
@@ -28,7 +42,6 @@ export function rateLimit(perMinute: number): MiddlewareHandler {
       }
     }
 
-    // Keep the map from growing without bound under many distinct callers.
     if (windows.size > 10_000) {
       for (const [entry, value] of windows) {
         if (now > value.resetAt) windows.delete(entry);

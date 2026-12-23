@@ -108,7 +108,11 @@ export const UNISWAP_V4 = {
 export const ENTRY_POINTS = [
   getAddress("0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789"), // v0.6
   getAddress("0x0000000071727De22E5E9d8BAf0edAc6f37da032"), // v0.7
+  getAddress("0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"),
+  getAddress("0x433709009B8330FDa32311DF1C2AFA402eD8D009"),
 ] as const;
+
+export const STAQ_FEE_SAFE = getAddress("0xF709F05f17729e170628C6c57cC19b3D68d8a9De");
 
 export const NATIVE_TOKEN: Address = TOKENS.ETH.address;
 

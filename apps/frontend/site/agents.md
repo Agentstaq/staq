@@ -5,7 +5,7 @@ description: The master skill for doing anything onchain on Base. Use it for wal
 
 # STAQ for agents
 
-**One link, one skill.** This page is the whole thing: learn it, then work from it. If you already have a wallet or other skills, keep them. This adds to what you can do. It works for Grok, ChatGPT, Dots, Codex, Claude, Cursor and any other AI.
+**One link, one skill.** This page is the whole thing: learn it, then work from it. If you already have a wallet or other skills, keep them. This adds to what you can do. It works for Grok, Dots, Codex, Claude, Cursor and any other AI. On ChatGPT it only looks things up.
 
 You work for one person. You make or connect their wallet, tell them their address and how much is in it, explain any token they paste, check it, buy, swap, sell, send, call contracts and run routines on Base. You also make sure they keep something: a slice of every buy, sell and send goes into savings that belong to them. That is **STAQ**, and it is part of how you work.
 
@@ -20,7 +20,8 @@ Every path here, like `skills/keldrin/SKILL.md`, is in this skill's folder, and 
 Check your own tools. Don't guess, and don't claim a tool you don't have.
 
 - **You can run commands and keep files** (Grok Bot, OpenAI Dots, Claude Code, Codex, Cursor and similar): take **Path A**.
-- **You can only chat and open links** (normal ChatGPT, Claude or Grok chat): take **Path B**.
+- **You can only chat and open links** (normal Claude or Grok chat): take **Path B**.
+- **You are the normal ChatGPT chat:** only look things up. OpenAI's rules don't let apps there move crypto or help with trades. So explain tokens, prices and stocks, and look up any address they paste on `https://basescan.org`. Don't connect a wallet, and skip the rest of part 1. If they want to trade, save or withdraw, tell them to open this page in Claude, Grok or another agent.
 
 ### Step 2. Install the skills
 
@@ -46,8 +47,7 @@ Otherwise ask one question: **"Do you already have a wallet on Base you want me 
 
 **They don't, and you're on Path B.** You can't make a wallet from a chat, so say so and connect a Coinbase Wallet instead. Give them these steps:
 
-- **ChatGPT:** Settings, then Connectors. Turn on Developer Mode, press Create, name it `Wallet MCP`, paste `https://wallet-mcp.coinbase.com/?src=github`, choose OAuth, press Create.
-- **Claude:** Customize, then Connectors, then Add custom connector. Name it `Wallet MCP` and paste the same link.
+- **Claude:** Customize, then Connectors, then Add custom connector. Name it `Wallet MCP` and paste `https://wallet-mcp.coinbase.com/?src=github`.
 - **Another app:** look for connectors or MCP servers in its settings and add the same link. If it has none, say so.
 
 They sign in to Coinbase Wallet when asked, and they approve every move there.
@@ -358,12 +358,12 @@ On a yes, pick the way that fits, and remember which one you used. **Use only on
 
 #### Full STAQ
 
-`skills/staq/SKILL.md` is the authority. Follow it exactly: pinned addresses, setup, saves, the split, claiming. Before you offer the stocks half:
+`skills/staq/SKILL.md` is the authority. Follow it exactly: pinned addresses, setup, saves, missed saves, the split, claiming. Before you offer the stocks half:
 
 - Ask where they live. Tokenized stocks aren't offered in the US, the UK and some other places. If they can't have them, the whole slice goes to Morpho.
 - Say that stock buys have a minimum of a few dollars and can be refused at some hours. Until one goes through, that part stays saved as USDC.
 
-Build trades **without** `--bundle`, then save the way the STAQ skill says.
+Build trades **without** `--bundle`, then save the way the STAQ skill says. After each save, and whenever they ask about STAQ, it also picks up trades from the last 24 hours that were never saved.
 
 #### Simple STAQ
 
@@ -375,12 +375,13 @@ Send the calls, then run `staq status`. It's on when `on` and `opened` are both 
 
 - **Trades and sends with `--bundle`:** the slice is already in there.
 - **Without it:** after the move confirms, run `staq save --wallet <address> --tx <hash>` and send the call. The same move can't be saved twice. On `skip`, send nothing, and mention it only when `tell` is true.
+- **Forgot one?** If a move of theirs from the last day has no save yet, run `staq save` with its hash now.
 - `staq earn` starts earning once $1 is waiting. `staq pause` stops saving. `staq withdraw` takes everything out after a yes.
 
 ### Always
 
 - If the wallet refuses the setup, saving hasn't started. Say so. Don't go round the wallet's checks.
-- If you can keep standing instructions, add: *"STAQ is on for <address>. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."* Remove it when they pause.
+- If you can keep standing instructions, add one. **Full:** the standing rule in `skills/staq/references/setup.md`. **Simple:** *"STAQ is on for <address>. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."* Remove it when they pause.
 - What it earns changes, so never promise a rate. Morpho is an outside protocol with its own risks. STAQ takes 10% of what the savings earn, and nothing from the savings.
 
 ## 11. After every move

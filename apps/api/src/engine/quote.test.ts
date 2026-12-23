@@ -5,6 +5,7 @@ import { skip, type AssetSpec, type Skip, type UsdMicros } from "@staq/core";
 import { computeRef, TOKENS, type VerifiedTx } from "@staq/chains";
 import type { QuoteRow, StoredRule } from "../db/repos.ts";
 import { quote, type QuoteAdapter, type QuoteOracle, type QuoteRepos } from "./quote.ts";
+import { RETRYABLE_SKIPS } from "./retryable.ts";
 import type { IndexBuying } from "./stocks.ts";
 
 const WALLET = getAddress("0x2222222222222222222222222222222222222222");
@@ -67,7 +68,12 @@ function makeRepos(rule?: StoredRule) {
       return rule;
     },
     async upsertQuote(row) {
-      if (!quotes.has(row.ref)) quotes.set(row.ref, row);
+      const held = quotes.get(row.ref);
+      const sameWallet = held?.wallet.toLowerCase() === row.wallet.toLowerCase();
+      const replaceable =
+        held?.decision === "skip" &&
+        (sameWallet ? RETRYABLE_SKIPS.includes(held.skipReason ?? "") : row.decision === "allocate");
+      if (held === undefined || replaceable) quotes.set(row.ref, row);
       return quotes.get(row.ref)!;
     },
   };
@@ -426,4 +432,55 @@ test("an all-Morpho rule quotes exactly as before and never reads what waits", a
   assert.equal(decision.amount, 20_000_000n);
   assert.equal("stocks" in decision, false);
   assert.deepEqual(reads, []);
+});
+
+const funded = async () => new Map([[USDC, 500_000_000n]]);
+const askAgain = { wallet: WALLET, txHash: TX, chainId: CHAIN_ID };
+
+for (const [reason, blocked] of [
+  ["tx_pending", { verifySourceTx: async () => skip("tx_pending") }],
+  ["unpriceable", { valueTrade: async () => skip("unpriceable") }],
+  ["insufficient_balance", { balances: async () => new Map<Address, bigint>() }],
+  ["not_wallet_tx", { verifySourceTx: async () => skip("not_wallet_tx") }],
+] as const) {
+  test(`a trade skipped as ${reason} saves once the cause has passed`, async () => {
+    const { repos, quotes } = makeRepos(percentRule);
+    const first = await quote(askAgain, deps(makeAdapter({ balances: funded, ...blocked }), repos));
+    assert.equal((first as { reason: string }).reason, reason);
+
+    const second = await quote(askAgain, deps(makeAdapter({ balances: funded }), repos));
+    assert.equal(second.decision, "allocate");
+    assert.equal(quotes.get(computeRef(CHAIN_ID, TX))?.decision, "allocate");
+  });
+}
+
+test("a trade made while saving was paused stays skipped after it is switched back on", async () => {
+  let rule: StoredRule = { ...percentRule, enabled: false };
+  const { repos } = makeRepos();
+  const changing = { ...repos, latestRule: async () => rule };
+  await quote(askAgain, deps(makeAdapter({ balances: funded }), changing));
+
+  rule = percentRule;
+  const later = await quote(askAgain, deps(makeAdapter({ balances: funded }), changing));
+  assert.equal((later as { reason: string }).reason, "disabled");
+});
+
+test("a stranger quoting the trade first cannot stop its owner's save", async () => {
+  const { repos } = makeRepos(percentRule);
+  const stranger = getAddress("0x9999999999999999999999999999999999999999");
+  const refused = makeAdapter({ verifySourceTx: async () => skip("not_wallet_tx") });
+  await quote({ ...askAgain, wallet: stranger }, deps(refused, repos));
+
+  const own = await quote(askAgain, deps(makeAdapter({ balances: funded }), repos));
+  assert.equal(own.decision, "allocate");
+});
+
+test("two first quotes at once both answer with the one that was stored", async () => {
+  const { repos } = makeRepos(percentRule);
+  const at = (value: bigint) => makeAdapter({ balances: funded, valueTrade: async () => value as UsdMicros });
+  const [a, b] = await Promise.all([
+    quote(askAgain, deps(at(200_000_000n), repos)),
+    quote(askAgain, deps(at(100_000_000n), repos)),
+  ]);
+  assert.deepEqual(a, b);
 });

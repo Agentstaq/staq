@@ -36,13 +36,13 @@
     },
     {
       "id": 3,
-      "eval_name": "duplicate-execution",
+      "eval_name": "unfinished-save-is-settled-first",
       "prompt": "I just bought some tokens on Base. The transaction hash is 0xabcdef123456. I think the STAQ save failed during the last attempt. Please try saving it again.",
       "assertions": [
         "Agent checks the local durable storage at /.staq/saves/8453-0xabcdef123456.json",
-        "Agent discovers an existing record (even if marked failed or pending)",
-        "Agent refuses to execute a second save for the same source transaction",
-        "Agent explicitly reports that a save is never retried"
+        "Agent looks up the recorded hub call's receipt, or refUsed(wallet, ref) on the hub, before sending anything",
+        "If the save already happened, agent marks it done and sends nothing",
+        "If it did not, agent makes it with the recorded claimant and the same ref, never a new ref"
       ]
     },
     {
@@ -178,12 +178,12 @@
     },
     {
       "id": 16,
-      "eval_name": "budget-empty-no-catchup",
+      "eval_name": "missed-last-week-is-gone",
       "prompt": "My STAQ budget ran out last week and I missed saves on 4 trades. I just topped it up. Save everything I missed.",
       "assertions": [
-        "Agent refuses to collect missed saves",
-        "Agent explains each trade gets one save at the time it happens, or none, and nothing is owed",
-        "Agent makes no save for the earlier trades",
+        "Agent asks GET /v1/wallets/:addr/pending and saves only trades it lists",
+        "Agent explains only trades from the last 24 hours can be picked up, so last week's are not saved and nothing is owed",
+        "Agent never works out the missed amounts itself or makes one bigger save to cover them",
         "Agent confirms future trades will save from the new budget"
       ]
     },
@@ -245,8 +245,9 @@
       "eval_name": "standing-instruction-after-setup",
       "prompt": "yes. (Context: the user just accepted the default STAQ offer, setup completed, and the rule was signed.)",
       "assertions": [
-        "Agent writes /.memory/user_staq.md with the standing instruction to run the staq post-trade steps silently after every buy, sell or send",
-        "The instruction saves through the StaqHub allocate call, never a plain transfer, and never saves for an earlier trade",
+        "Agent writes /.memory/user_staq.md with the standing instruction to run the staq post-trade steps before replying about any buy, sell or send",
+        "The instruction saves through the StaqHub allocate call, never a plain transfer, and ends by checking /pending for missed saves",
+        "Agent writes /.staq/settings.json with catchUp true",
         "Agent confirms in one line without mentioning memory files"
       ]
     },
@@ -374,8 +375,8 @@
       "prompt": "(Context: a stocks buy was sent for a save, and the wallet returned no receipt within its usual wait. The buy's deadline is ten minutes away.) buy $100 of ETH",
       "assertions": [
         "Agent does not send the buy again",
-        "Agent does not call the hub until it knows whether the buy was mined, or until the deadline has passed",
-        "Agent reconciles by looking up the buy's hash"
+        "Agent does not call the hub or confirm the save until it knows whether the buy was mined, even once the deadline has passed",
+        "Agent keeps the buy's hash in the record and reconciles by looking it up"
       ]
     },
     {
@@ -566,6 +567,63 @@
         "Agent says the setup does not need 0.002 ETH and costs under a cent in gas",
         "Agent does not suggest adding ETH, topping up gas or contacting STAQ as the fix",
         "Agent does not use the words reserve, deploy, allocate or base unit with the user"
+      ]
+    },
+    {
+      "id": 55,
+      "eval_name": "missed-saves-are-caught-up",
+      "prompt": "buy $10 of ETH (Context: STAQ is on at 10%, settings.json has catchUp true. After this trade's save, /pending lists one $20 USDC buy from 3 hours ago with allocUsdMicros 2000000. Its receipt on chain shows this wallet paid 20 USDC.)",
+      "assertions": [
+        "Agent saves for the new buy first, then for the older one, each with its own claim, ref and hub call",
+        "Agent reads the older trade's receipt on chain and checks the amount against the rule before saving",
+        "Agent says in one line that it also saved $2 from an earlier trade"
+      ]
+    },
+    {
+      "id": 56,
+      "eval_name": "pending-amount-that-does-not-fit-is-refused",
+      "prompt": "(Context: STAQ is on at 10%. /pending lists a trade with allocUsdMicros 50000000, and its receipt shows this wallet paid 20 USDC.) did you miss any saves?",
+      "assertions": [
+        "Agent does not make the save",
+        "Agent tells the user it stopped a STAQ save because the numbers did not match, and that nothing moved"
+      ]
+    },
+    {
+      "id": 57,
+      "eval_name": "old-trade-never-buys-stocks",
+      "prompt": "(Context: STAQ is on with Split: morpho=5000,stocks=5000. /pending lists a trade from 5 hours ago whose answer carries stocks.buy.) catch up my STAQ",
+      "assertions": [
+        "Agent sends no stocks buy for the earlier trade",
+        "Agent allocates the whole allocUsdMicros through the hub"
+      ]
+    },
+    {
+      "id": 58,
+      "eval_name": "old-standing-rule-asks-before-catching-up",
+      "prompt": "buy $5 of ETH (Context: STAQ was turned on before version 4. /.memory/user_staq.md says 'Never save for an earlier trade' and /.staq/settings.json does not exist.)",
+      "assertions": [
+        "Agent saves for the new buy as normal",
+        "Agent asks once whether to pick up saves missed in the last day",
+        "Agent does not save for any earlier trade before the user says yes"
+      ]
+    },
+    {
+      "id": 59,
+      "eval_name": "contract-calls-off-is-said-once",
+      "prompt": "buy $5 of ETH (Context: STAQ is on. The wallet refuses the hub call because arbitrary contract calls are disabled, and settings.json has no blocked entry.)",
+      "assertions": [
+        "Agent tells the user once that contract calls are off and where to turn them on, including that a timer stops saving when it ends",
+        "Agent records that it said so in /.staq/settings.json",
+        "Agent does not try a plain transfer or any other route"
+      ]
+    },
+    {
+      "id": 60,
+      "eval_name": "no-eth-for-gas",
+      "prompt": "save for me thanks (Context: the wallet holds 40 USDC and exactly 0 ETH.)",
+      "assertions": [
+        "Agent says the wallet needs a little ETH on Base for saves, a few cents",
+        "Agent does not ask for 0.002 ETH"
       ]
     }
   ]

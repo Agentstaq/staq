@@ -55,7 +55,7 @@ yourself:
 - Then compare. Before the user's change, your lines must match the template's
   line for line. If one differs, the rule was changed somewhere you did not
   see: sign nothing until you have settled it with "When your copy of the rule
-  is out of date" in `SKILL.md`, then build again.
+  is out of date" below, then build again.
 - With no rule yet there is nothing to compare: build from the user's choices,
   with `Types: buy,sell,send` and `Split: morpho=10000,stocks=0` unless they
   chose otherwise.
@@ -69,7 +69,7 @@ save: `morpho=` the USDC part, `stocks=` the stocks part. The two must add up
 to `10000`. `morpho=10000,stocks=0` is all USDC, the default; "half in stocks"
 is `morpho=5000,stocks=5000`. It splits the save, not the trade: the rate still
 decides how much is saved. A stocks share is only ever set because the user
-asked for stocks, after the offer in `SKILL.md`, "Buying stocks".
+asked for stocks, after the offer in `stocks.md`, "Offering stocks".
 
 A `STAQ rule update v1` message, which has no `Split` line, is still accepted,
 and means all USDC.
@@ -159,8 +159,31 @@ another signed version.
 **A pause must survive a stale copy.** If the version you hold says enabled and
 the API says paused, the pause wins: being told to do less needs no signature.
 The reverse is not true, and re-enabling on the API's word alone is refused.
-`SKILL.md` has the full asymmetry, which is that the API may narrow what you are
+"When your copy of the rule is out of date" has the full asymmetry: the API may narrow what you are
 authorised to do and may never widen it.
 
 Disabling STAQ does **not** claim. If the user wants their money back, that is a
 separate, explicit claim.
+
+## When your copy of the rule is out of date
+
+You hold a rule and a `version`. The user may have changed it somewhere else, so
+before saving, check the current version with `GET /v1/wallets/:addr` and apply
+one asymmetry:
+
+> **The API may narrow what you are authorised to do. It may never widen it.**
+
+That single line resolves every case:
+
+- It reports the rule **paused**, or a **lower** rate, or **fewer** types than you
+  hold: take the narrower of the two. Being told to do less needs no signature,
+  and a stale copy must never keep saving after a user has stopped it.
+- It reports a **higher** rate, more types, or an enabled rule where you hold a
+  paused one: **do not act on it.** More authority than you were given requires a
+  signature, and you do not hold one for it. Save nothing, and tell the user
+  their STAQ settings look to have changed elsewhere so they can confirm.
+- It reports a **version ahead of yours** at the same or narrower terms: your copy
+  is simply stale. Save nothing this time, fetch the current rule, and have the
+  user confirm it before you rely on it again.
+
+A rule you cannot currently account for is not a rule to save on.

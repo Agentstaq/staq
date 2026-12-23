@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { getAddress, type Address, type Hash } from "viem";
 import { TOKENS } from "@staq/chains";
 import type { StocksPlan } from "../engine/stocks.ts";
-import { createDb, migrate, type Db } from "./client.ts";
+import { createDb, type Db } from "./client.ts";
+import { migrateOnce } from "./migrateOnce.ts";
 import { Repos } from "./repos.ts";
 
 const url = process.env.STAQ_TEST_DATABASE_URL;
@@ -20,7 +21,7 @@ const freshTx = (): Hash => `0x${randomHex(32).toUpperCase()}` as Hash;
 async function withRepos(run: (repos: Repos, db: Db) => Promise<void>) {
   const db = createDb(url!);
   try {
-    await migrate(db);
+    await migrateOnce(db);
     await run(new Repos(db), db);
   } finally {
     await db.end();

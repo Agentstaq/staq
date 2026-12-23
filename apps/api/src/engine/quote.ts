@@ -13,6 +13,7 @@ import {
 import { classify, TOKENS, type VerifiedTx } from "@staq/chains";
 import type { AssetSpec } from "@staq/core";
 import type { QuoteRow, StoredRule } from "../db/repos.ts";
+import { RETRYABLE_SKIPS } from "./retryable.ts";
 import { planSave, type IndexBuying, type StocksPlan } from "./stocks.ts";
 
 /**
@@ -110,22 +111,23 @@ export async function quote(
 ): Promise<QuoteDecision> {
   const ref = deps.adapter.ref(request.txHash);
 
-  // Step 0: the same source transaction always returns the same decision.
-  // Recomputing could produce a different answer at a different price, which
-  // would mean two different "truths" for one trade.
   const existing = await deps.repos.findQuote(ref);
   if (existing) {
-    // The cache is keyed by transaction, not by wallet, so it must not answer
-    // a different wallet asking about someone else's trade.
-    if (existing.wallet.toLowerCase() !== request.wallet.toLowerCase()) {
+    const ownQuote = existing.wallet.toLowerCase() === request.wallet.toLowerCase();
+    if (!ownQuote && existing.decision === "allocate") {
       return asSkip(ref, skip("not_wallet_tx", "quoted for another wallet"));
     }
-    return fromRow(existing);
+    if (ownQuote && !isRetryable(existing)) return fromRow(existing);
   }
 
   const decision = await compute(request, deps, ref);
-  await persist(decision, request, deps, ref);
-  return decision;
+  const stored = await persist(decision, request, deps, ref);
+  const storedForCaller = stored.wallet.toLowerCase() === request.wallet.toLowerCase();
+  return storedForCaller && stored.decision === "allocate" ? fromRow(stored) : decision;
+}
+
+function isRetryable(row: QuoteRow): boolean {
+  return row.decision === "skip" && row.skipReason !== undefined && RETRYABLE_SKIPS.includes(row.skipReason);
 }
 
 async function compute(
@@ -244,7 +246,7 @@ async function persist(
   request: QuoteRequest,
   deps: QuoteDeps,
   ref: Hash
-): Promise<void> {
+): Promise<QuoteRow> {
   const base = {
     ref,
     wallet: request.wallet,
@@ -268,7 +270,7 @@ async function persist(
         }
       : { ...base, decision: "skip", skipReason: decision.reason };
 
-  await deps.repos.upsertQuote(row);
+  return deps.repos.upsertQuote(row);
 }
 
 function asSkip(ref: Hash, value: Skip): SkipDecision {

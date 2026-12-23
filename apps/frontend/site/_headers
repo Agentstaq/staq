@@ -32,6 +32,13 @@
 /skill/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/agents/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/agents.md
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Type: text/plain; charset=utf-8
+
 /site.css
   Cache-Control: public, max-age=0, must-revalidate
 

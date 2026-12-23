@@ -159,4 +159,6 @@ tell me.
 | **Stop the MCP completely** | Remove the `mcp` service's domain in Railway |
 
 **None of these lock anyone out of their money.** Savings sit in the user's own
-contract, and their wallet can always withdraw, even with every STAQ server off.
+contract, which only their wallet can withdraw from, and that works even with every STAQ
+server off. Savings earning interest also depend on the lending vault having cash
+available at that moment.

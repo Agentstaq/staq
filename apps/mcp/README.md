@@ -9,7 +9,12 @@ https://mcp.agentstaq.xyz/mcp
 **Not deployed yet.** The address above works once the steps under
 [Deploying](#deploying) are done.
 
-The agent also needs a wallet connected that can send transactions on Base. STAQ
+**ChatGPT and Codex are view only,** because OpenAI's
+[developer terms](https://openai.com/policies/developer-apps-terms/) don't allow
+connectors that help move crypto. They can look up savings and stocks. Every
+other AI gets everything.
+
+Outside ChatGPT, the agent also needs a wallet connected that can send transactions on Base. STAQ
 returns transactions and messages; the user's own wallet sends or signs them.
 
 ## Connecting an agent
@@ -24,9 +29,10 @@ moved. Choose no authentication wherever it asks.
 | **xAI API** | Add a tool with `"type": "mcp"`, `"server_label": "staq"` and `"server_url"` set to the address |
 | **Claude** | Settings, **Connectors**, **Add custom connector**, paste the address |
 | **Claude Code** | `claude mcp add --transport http staq https://mcp.agentstaq.xyz/mcp` |
-| **ChatGPT** | Turn on developer mode in the connector settings, then create a connector with the address |
+| **ChatGPT** (view only) | Turn on developer mode in the connector settings, then create a connector with `https://mcp.agentstaq.xyz/chatgpt/mcp` |
 | **Cursor** | In `.cursor/mcp.json`: `{"mcpServers": {"staq": {"url": "https://mcp.agentstaq.xyz/mcp"}}}` |
-| **Codex** | In `~/.codex/config.toml`: `[mcp_servers.staq]` then `url = "https://mcp.agentstaq.xyz/mcp"` |
+| **Codex** (view only) | In `~/.codex/config.toml`: `[mcp_servers.staq]` then `url = "https://mcp.agentstaq.xyz/chatgpt/mcp"` |
+| **Your own agent** | `https://mcp.agentstaq.xyz/agent/mcp`. It may act on a standing instruction from you, such as "buy $20 of ETH every Monday" |
 | **Anything else** | Streamable HTTP, protocol 2024-11-05 or later, no session and no sign-in |
 
 Grok Bot sources: [xAI connectors](https://docs.x.ai/grok/connectors),
@@ -45,6 +51,8 @@ up by the next `staq_status` within 24 hours, for wallets that can sign.
 | `staq_plan` | One sentence into a plan to show the user |
 | `staq_setup` | Switches saving on, or changes the rule or budget |
 | `staq_report_trade` | Saves after a trade, or finds missed ones |
+| `staq_swap` | Swaps and saves a slice in one transaction, for a 0.5% fee |
+| `staq_stocks` | $DOZEN's price, stocks and fees, and whether it can be traded now |
 | `staq_now` | "Staq $100 for me right now" |
 | `staq_claim` | Withdraws to the user's own wallet |
 | `staq_stop` | Stops all saving |
@@ -73,6 +81,7 @@ pnpm --filter @staq/mcp start
 | `PORT` | 3000 |
 | `STAQ_API_URL` | `https://api.agentstaq.xyz` |
 | `BASE_RPC_PRIMARY`, `BASE_RPC_FALLBACK` | Free public nodes, which refuse requests under load. Use a paid one in production. It must support `eth_simulateV1` |
+| `SWAPS` | `on`. `off` removes `staq_swap` and leaves saving alone |
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | 600. Hosted agents share addresses, so many users can count as one |
 
 ## Testing
@@ -89,6 +98,9 @@ fork, then:
 FORK_RPC=http://127.0.0.1:8545 MCP_URL=http://127.0.0.1:3300/mcp STAQ_API_URL=http://127.0.0.1:3200 node --experimental-strip-types apps/mcp/src/e2e.fork.ts
 ```
 
+`src/swaps.fork.ts` does the same for swaps and the ChatGPT view. Use a fork less
+than half an hour old: swaps refuse a price feed that has gone stale.
+
 ## Deploying
 
 1. Deploy the API from this branch first. Without it, saves still land on chain,
@@ -96,5 +108,5 @@ FORK_RPC=http://127.0.0.1:8545 MCP_URL=http://127.0.0.1:3300/mcp STAQ_API_URL=ht
 2. Start the `mcp` service in `infra/selfhost/docker-compose.yml` and set the
    `BASE_RPC_*` variables.
 3. Add the `mcp.agentstaq.xyz` rule to the tunnel config and its DNS record.
-4. Connect Grok Bot, Claude and ChatGPT, each with a real wallet, and make one
-   small trade on each.
+4. Connect Grok Bot and Claude, each with a real wallet, and make one small swap
+   on each. Connect ChatGPT and check that it can only look things up.

@@ -1,21 +1,6 @@
 import { bytesToHex, type Address, type Hash, type Hex } from "viem";
-import {
-  ALL_MORPHO,
-  checkSave,
-  evaluateRule,
-  isRefusal,
-  isSkip,
-  requiresSecondConfirmation,
-  splitOf,
-  validateRule,
-  type Rule,
-  type Skip,
-  type TxType,
-  type UntrustedQuote,
-  type UsdMicros,
-  formatTokenAmount,
-} from "@staq/core";
-import type { TokenSymbol } from "@staq/swap";
+import { ALL_MORPHO, checkSave, evaluateRule, isRefusal, isSkip, requiresSecondConfirmation, splitOf, validateRule, type Rule, type Skip, type TxType, type UntrustedQuote, type UsdMicros, formatTokenAmount, roundedUsd, usd } from "@staq/core";
+import { amountText, type TokenSymbol } from "@staq/swap";
 import { ApiRefusal, type MissedSave, type StaqApi, type StoredRule } from "./api.ts";
 import {
   OPENING_UNITS,
@@ -32,11 +17,11 @@ import {
 } from "./calls.ts";
 import { NO_GAS, sendChecked } from "./checkedSend.ts";
 import { tradeRef, type Account, type Chain, type Received, type Trade } from "./chain.ts";
-import { dollarsToMicros, percentText, percentToBps, roundedUsd, usd } from "./money.ts";
+import { dollarsToMicros, percentText, percentToBps } from "./money.ts";
 import { HUB, USDC, VAULT_NAME } from "./pins.ts";
 import { ask, done, refused, type FollowUp, type Reply } from "./reply.ts";
 import { formatRuleMessage } from "./ruleMessage.ts";
-import { amountText, receivedText, stocksReply, swapReply, type SwapInput } from "./swaps.ts";
+import { receivedText, stocksReply, swapReply, type SwapInput } from "./swaps.ts";
 import { availableNow, earningNet, feeOnAll, grossFor, totalUsdc } from "./withdrawal.ts";
 
 export interface RuleChoice {

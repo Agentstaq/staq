@@ -30,7 +30,9 @@
   `staq_stop` work out what is left from the chain and the stored rule, so
   calling them again is safe.
 - **It returns only calls to the pinned hub, USDC `approve` for that hub, and the
-  user's own reserve,** never the user's trade.
+  user's own reserve,** never the user's trade. The one exception is a STAQ swap
+  ([0024](0024-swaps-carry-the-fee-and-the-save.md)), which adds Permit2 and
+  Uniswap's router.
 - **It doesn't trust the API.** The reserve comes from the hub on chain, the
   trade is read and valued from its receipt, and `checkSave` compares the two. A
   trade priced from the ETH feed may differ by 5%, because the quote can be older.
@@ -46,7 +48,8 @@
   confirm only one save.
 - **The API confirms an unclaimed save when the hub has recorded its `ref`.** Only
   the wallet itself can use its `ref`, and the hub accepts each one once.
-- **It is built for every agent.** Bankr stays on the skill.
+- **It is built for every agent** ([0025](0025-each-ai-gets-the-tools-its-platform-allows.md)).
+  Bankr stays on the skill.
 
 ## Consequences
 
@@ -56,5 +59,5 @@
 - `staq_now` makes a new save each time it is called.
 - The RPC must support `eth_simulateV1`.
 - `staq.test.ts` pins the checks, `app.test.ts` pins the protocols, and
-  `confirm.route.test.ts` pins confirming without a claim. `e2e.fork.ts` needs a
-  fork, so CI doesn't run it.
+  `confirm.route.test.ts` pins confirming without a claim. `e2e.fork.ts` and
+  `swaps.fork.ts` need a fork, so CI doesn't run them.

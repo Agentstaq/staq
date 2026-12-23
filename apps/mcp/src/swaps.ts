@@ -1,13 +1,15 @@
 import type { Address } from "viem";
-import { formatTokenAmount, isSkip, parseTokenAmount, type Rule } from "@staq/core";
+import { formatTokenAmount, isSkip, parseTokenAmount, type Rule, roundedUsd, usd } from "@staq/core";
 import {
-  MAX_SWAP_USDC,
-  MIN_SWAP_USDC,
+  PURPOSES,
+  REFUSALS,
+  STOCKS_FEES,
+  STOCKS_RISK,
   SWAP_TOKENS,
+  amountText,
+  exact,
   type Amount,
-  type RefusalReason,
   type SaveChoice,
-  type SwapCall,
   type SwapPlan,
   type SwapRefusal,
   type TokenSymbol,
@@ -16,7 +18,7 @@ import type { StoredRule } from "./api.ts";
 import type { Call } from "./calls.ts";
 import type { Chain, Received } from "./chain.ts";
 import { sendChecked } from "./checkedSend.ts";
-import { dollarsToMicros, percentText, percentToBps, roundedUsd, usd } from "./money.ts";
+import { dollarsToMicros, percentText, percentToBps } from "./money.ts";
 import { ask, done, refused, type Reply } from "./reply.ts";
 
 export interface SwapInput {
@@ -30,34 +32,6 @@ export interface SwapInput {
   readonly atLeast?: string | undefined;
   readonly userAgreed?: boolean | undefined;
 }
-
-export const STOCKS_FEES =
-  "The index charges 1% each time it is bought or sold: 0.4% to Bankr, 0.3% to STAQ and 0.3% to the index's holders.";
-const STOCKS_RISK =
-  "Stocks can fall. The stock tokens' issuers can restrict or pause transfers, and it can only be traded while fresh stock prices are available.";
-
-const REFUSALS: Readonly<Record<RefusalReason, string>> = {
-  needs_usdc_side: "One side of the swap has to be USDC. To go from one token to another, sell to USDC first, then buy.",
-  too_small: `That is too small. The smallest swap is ${usd(MIN_SWAP_USDC)}, and about $3 for DOZEN.`,
-  too_big: `That is over the limit of ${roundedUsd(MAX_SWAP_USDC)} per swap.`,
-  low_balance: "The wallet doesn't hold enough for that swap.",
-  saving_too_big: "The saved slice can be at most half of the swap.",
-  only_stocks_in_savings: "Only DOZEN can be bought straight into savings.",
-  no_reference_price: "There is no fresh independent price to check this swap against, so STAQ won't build it. Try again in a few minutes.",
-  stocks_price_stale:
-    "DOZEN can't be traded right now, because at least one of its stocks has no fresh price. This is common, even while the US market is open. Try again later.",
-  no_route: "No pool can fill that swap right now.",
-  bad_price: "The best price available is more than 3% worse than the independent price, so STAQ won't build this swap. Try a smaller amount.",
-  price_moved: "The price moved.",
-};
-
-const PURPOSES: Readonly<Record<SwapCall["purpose"], (plan: SwapPlan) => string>> = {
-  allow_exchange: (plan) => `let the exchange take ${amountText(plan.from, plan.amountIn)} for this swap`,
-  allow_router: () => "limit that permission to Uniswap's router",
-  allow_opening: () => "allow $0.000001 to open the savings account",
-  open_savings: () => "open the savings account (moves $0.000001 into it)",
-  swap: (plan) => `swap ${amountText(plan.from, plan.amountIn)} for ${plan.to}${plan.saved > 0n ? " and save the slice" : ""}`,
-};
 
 export async function swapReply(
   chain: Chain,
@@ -182,19 +156,6 @@ function chosenSaving(input: SwapInput, rule: Rule | undefined): SaveChoice | un
 const percentOf = (saving: SaveChoice | undefined): number | undefined =>
   saving !== undefined && "bps" in saving ? Number(formatTokenAmount(saving.bps, 2)) : undefined;
 
-const exact = (symbol: TokenSymbol, amount: bigint): string => formatTokenAmount(amount, SWAP_TOKENS[symbol].decimals);
-
-const SHOWN_DIGITS = 6;
-
-export function amountText(symbol: TokenSymbol, amount: bigint): string {
-  if (symbol === "USDC") return `${usd(amount)} of USDC`;
-  const text = exact(symbol, amount);
-  const [whole = "0", fraction = ""] = text.split(".");
-  if (whole.length >= SHOWN_DIGITS || fraction === "") return `${whole} ${symbol}`;
-  const leadingZeros = whole === "0" ? (/^0*/.exec(fraction)?.[0].length ?? 0) : 0;
-  const kept = fraction.slice(0, leadingZeros + SHOWN_DIGITS - (whole === "0" ? 0 : whole.length)).replace(/0+$/, "");
-  return `${kept === "" ? whole : `${whole}.${kept}`} ${symbol}`;
-}
 
 export const receivedText = (received: Received): string[] =>
   (Object.entries(received) as [TokenSymbol, bigint][])

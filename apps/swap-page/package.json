@@ -1,0 +1,21 @@
+{
+  "name": "@staq/swap-page",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --experimental-strip-types build.ts",
+    "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@staq/core": "workspace:*",
+    "@staq/swap": "workspace:*",
+    "viem": "^2.57.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

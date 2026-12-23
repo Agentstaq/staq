@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-20
 - **Applies to:**
-  - `packages/chains/src/verify.ts` (`deliversIndexToStaq`, `VerifyOptions.indexTokens`)
+  - `packages/chains/src/verify.ts` (`deliversToStaq`, `VerifyOptions.indexTokens`)
   - `packages/chains/src/index.ts` (`BaseAdapterConfig.indexTokens`)
   - `apps/api/src/config.ts` (`STAQ_INDEX_ADDRESS`)
   - `apps/api/src/server.ts` (the adapter's `indexTokens`)
@@ -30,10 +30,15 @@ another save.
 ## Decision
 
 - A transaction is STAQ's own if one of STAQ's index tokens is transferred to a
-  STAQ address (`deliversIndexToStaq`), in addition to the existing checks.
+  STAQ address (`deliversToStaq`), in addition to the existing checks.
 - **Only the index tokens count.** Any other token a third party pays into the
   reserve in the same transaction is still not this wallet saving. That keeps
   the existing rule that a stranger's transfer doesn't implicate the wallet.
+- **So does anything the Universal Router pays into a STAQ address** (added with
+  [0024](0024-swaps-carry-the-fee-and-the-save.md)). A STAQ sell saves its slice
+  that way, and without this rule the slice would be saved a second time. The
+  router pays only what its caller told it to, so a stranger's own transfer in
+  the same transaction still doesn't count.
 - **The index is configured once,** as `STAQ_INDEX_ADDRESS`, and the adapter
   hands it to the guard. The buy will read the same value, so the token STAQ
   buys and the token the guard recognises can't drift apart.

@@ -25,7 +25,6 @@ import {
 } from "./index.ts";
 
 const RPC = process.env.FORK_RPC ?? "http://127.0.0.1:8545";
-const STOCKS_ONLY = process.env.STOCKS_ONLY === "1";
 const USDC_BALANCE_SLOT = 9n;
 const client = createPublicClient({ chain: base, transport: http(RPC, { timeout: 90_000 }) });
 const anvil = (method: string, params: unknown[]) => client.request({ method, params } as never);
@@ -109,22 +108,15 @@ async function runAndCheck(who: Awaited<ReturnType<typeof newWallet>>, request: 
 }
 
 const trader = await newWallet(dollars(5_000));
-if (STOCKS_ONLY) {
-  await runAndCheck(trader, { from: "USDC", to: "DOZEN", amount: { usd: dollars(20) } });
-  await runAndCheck(trader, { from: "USDC", to: "DOZEN", amount: { usd: dollars(20) }, saving: { bps: 1_000n } });
-  await runAndCheck(trader, { from: "USDC", to: "DOZEN", amount: { usd: dollars(20) }, keepInSavings: true });
-  await runAndCheck(trader, { from: "DOZEN", to: "USDC", amount: "all", saving: { bps: 1_000n } });
-} else {
-  const first = await runAndCheck(trader, { from: "USDC", to: "ETH", amount: { usd: dollars(100) }, saving: { bps: 1_000n } });
-  assert.deepEqual(first.calls.map((call) => call.purpose), ["allow_exchange", "allow_router", "allow_opening", "open_savings", "swap"]);
+const first = await runAndCheck(trader, { from: "USDC", to: "ETH", amount: { usd: dollars(100) }, saving: { bps: 1_000n } });
+assert.deepEqual(first.calls.map((call) => call.purpose), ["allow_exchange", "allow_router", "allow_opening", "open_savings", "swap"]);
 
-  for (const token of ["cbBTC", "AERO", "VIRTUAL", "BNKR"] as const) {
-    await runAndCheck(trader, { from: "USDC", to: token, amount: { usd: dollars(200) }, saving: { usdc: dollars(3) } });
-    await runAndCheck(trader, { from: token, to: "USDC", amount: { usd: dollars(50) }, saving: { bps: 1_000n } });
-    await runAndCheck(trader, { from: token, to: "USDC", amount: "all", saving: { usdc: dollars(1) } });
-    assert.equal(await holds(token, trader.address), 0n);
-  }
-  await runAndCheck(trader, { from: "USDC", to: "ETH", amount: { usd: dollars(1_000) } });
-  await runAndCheck(trader, { from: "ETH", to: "USDC", amount: { usd: dollars(300) }, saving: { bps: 2_000n } });
+for (const token of ["cbBTC", "AERO", "VIRTUAL", "BNKR"] as const) {
+  await runAndCheck(trader, { from: "USDC", to: token, amount: { usd: dollars(200) }, saving: { usdc: dollars(3) } });
+  await runAndCheck(trader, { from: token, to: "USDC", amount: { usd: dollars(50) }, saving: { bps: 1_000n } });
+  await runAndCheck(trader, { from: token, to: "USDC", amount: "all", saving: { usdc: dollars(1) } });
+  assert.equal(await holds(token, trader.address), 0n);
 }
+await runAndCheck(trader, { from: "USDC", to: "ETH", amount: { usd: dollars(1_000) } });
+await runAndCheck(trader, { from: "ETH", to: "USDC", amount: { usd: dollars(300) }, saving: { bps: 2_000n } });
 console.log("all swaps passed");

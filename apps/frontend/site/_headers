@@ -35,6 +35,13 @@
 /agents/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/swap/*
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://base-rpc.publicnode.com https://mainnet.base.org; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
 /agents.md
   Cache-Control: public, max-age=0, must-revalidate
   Content-Type: text/plain; charset=utf-8

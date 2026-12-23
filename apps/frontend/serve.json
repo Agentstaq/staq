@@ -38,6 +38,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/swap",
+      "destination": "/swap/index.html"
+    },
+    {
       "source": "/skill",
       "destination": "/skill/index.html"
     }

@@ -10,6 +10,7 @@
   "dependencies": {
     "@staq/chains": "workspace:*",
     "@staq/core": "workspace:*",
+    "@staq/morpho": "workspace:*",
     "viem": "^2.57.13"
   },
   "devDependencies": {

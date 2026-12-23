@@ -15,6 +15,7 @@ pnpm deploy     # wrangler pages deploy site --project-name=agentstaq
 site/
 ├── index.html      the whole page
 ├── support.js      design-canvas runtime (see the note below)
+├── swap/           swap and save. swap.js is built from apps/swap-page, never edited here
 ├── assets/         logos and chain marks
 ├── favicon.*       icons
 └── og-image.png    social preview

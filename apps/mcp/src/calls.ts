@@ -1,7 +1,6 @@
 import { encodeFunctionData, encodeAbiParameters, keccak256, parseAbi, type Address, type Hash, type Hex } from "viem";
 import { computeActivationRef, BASE_CHAIN_ID } from "@staq/chains";
-import { encodeApprove, encodeClaim, encodeClaimAll, encodeRedeemAndClaim, encodeSave } from "@staq/core";
-import { usd } from "./money.ts";
+import { encodeApprove, encodeClaim, encodeClaimAll, encodeRedeemAndClaim, encodeSave, usd } from "@staq/core";
 import { HUB, USDC, VAULT, VAULT_NAME } from "./pins.ts";
 
 export interface Call {

@@ -8,3 +8,4 @@ export * from "./indexBuy.ts";
 export * from "./saveSplit.ts";
 export * from "./buyGate.ts";
 export * from "./redeemGate.ts";
+export * from "./dollars.ts";

@@ -137,6 +137,7 @@ Some details that matter more than they look:
 |---|---|
 | `contracts/` | Solidity. `StaqHub`, `StaqReserve`, `StaqVaultRegistry`, and the v2 set with the fee. Foundry tests |
 | `apps/api/` | The quote pipeline, signed-message auth, reserve service, HTTP layer |
+| `apps/mcp/` | The MCP server: STAQ as tools for any AI agent |
 | `apps/frontend/` | The static site at agentstaq.xyz |
 | `packages/core/` | Rules, money types, skip reasons, asset selection. No I/O |
 | `packages/chains/` | Base adapter: receipt verification, pricing, pinned addresses |

@@ -66,6 +66,8 @@ const quoteSchema = z
 const nonceSchema = z.object({ wallet: addressParam }).strict();
 
 const txHashParam = z.string().regex(/^0x[a-fA-F0-9]{64}$/);
+const SAVED_ON_CHAIN = "saved-on-chain";
+
 const confirmSchema = z
   .object({ sourceTxHash: txHashParam, saveTxHash: txHashParam.optional(), buyTxHash: txHashParam.optional() })
   .strict()
@@ -499,6 +501,9 @@ export function createApp(deps: AppDeps) {
     );
     if (!check.confirmed) return c.json(errorBody(check.error), 409);
 
+    if (await adapter.refUsed(wallet, quoted.ref)) {
+      await repos.claimSave({ chainId: adapter.chainId, sourceTx, wallet, claimant: SAVED_ON_CHAIN });
+    }
     const recorded = await repos.confirmSave({
       chainId: adapter.chainId,
       sourceTx,

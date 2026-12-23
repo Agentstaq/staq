@@ -28,6 +28,7 @@ non-obvious decisions behind it live here instead.
 | [0020](0020-saves-carry-the-base-builder-code.md) | Every hub call the wallet sends carries STAQ's Base Builder Code; the API's setup step stays plain so older skills still match it | `packages/core/src/gate.ts`, `skill/staq/SKILL.md`, `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`, `apps/frontend/site/skill/` |
 | [0021](0021-a-skip-that-can-pass-is-asked-again.md) | A skip that can pass is asked again, and a trade's ETH leg is read from the wallet's balance | `apps/api/src/engine/retryable.ts`, `apps/api/src/engine/quote.ts`, `apps/api/src/db/repos.ts`, `packages/chains/src/verify.ts`, `packages/chains/src/addresses.ts` |
 | [0022](0022-missed-saves-are-caught-up-within-a-day.md) | Missed saves are caught up within a day, and the skill's everyday file stays short | `skill/staq/`, `apps/frontend/site/skill/`, `apps/api/src/engine/history.ts`, `apps/api/src/engine/pending.ts`, `apps/api/src/db/repos.ts`, `apps/api/src/auth/verify.ts`, `apps/api/src/auth/saveMessage.ts`, `apps/api/src/http/rateLimit.ts`, `apps/api/src/config.ts` |
+| [0023](0023-the-mcp-returns-one-checked-next-step.md) | The MCP returns one checked next step and holds nothing | `apps/mcp/`, `apps/api/src/app.ts`, `infra/selfhost/docker-compose.yml` |
 
 ## Writing one
 

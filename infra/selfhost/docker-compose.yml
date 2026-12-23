@@ -50,6 +50,28 @@ services:
       timeout: 10s
       retries: 3
 
+  mcp:
+    build:
+      context: ../..
+      dockerfile: apps/mcp/Dockerfile
+    container_name: staq-prod-mcp
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      STAQ_API_URL: http://api:3000
+      BASE_RPC_PRIMARY: ${BASE_RPC_PRIMARY:-}
+      BASE_RPC_FALLBACK: ${BASE_RPC_FALLBACK:-}
+    ports:
+      - "127.0.0.1:3101:3000"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   tunnel:
     image: cloudflare/cloudflared:2025.9.1
     container_name: staq-prod-tunnel

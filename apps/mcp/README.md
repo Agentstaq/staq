@@ -103,10 +103,9 @@ than half an hour old: swaps refuse a price feed that has gone stale.
 
 ## Deploying
 
-1. Deploy the API from this branch first. Without it, saves still land on chain,
-   but STAQ's history doesn't count them.
-2. Start the `mcp` service in `infra/selfhost/docker-compose.yml` and set the
-   `BASE_RPC_*` variables.
-3. Add the `mcp.agentstaq.xyz` rule to the tunnel config and its DNS record.
-4. Connect Grok Bot and Claude, each with a real wallet, and make one small swap
-   on each. Connect ChatGPT and check that it can only look things up.
+The API runs on Railway, so the MCP does too: follow the
+[launch guide](../../docs/launch-guide.md). `railway.json` here is its config.
+
+To run it on your own machine instead, start the `mcp` service in
+`infra/selfhost/docker-compose.yml`, set the `BASE_RPC_*` variables, and add
+`mcp.agentstaq.xyz` to the tunnel config and to DNS.

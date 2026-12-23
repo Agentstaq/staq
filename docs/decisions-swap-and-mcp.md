@@ -68,15 +68,13 @@ can earn, and the price feeds are outside our control.
 
 ## Before launch
 
-1. Get legal advice on charging swap fees and on tokenized stocks.
-2. Check Grok's terms, which I couldn't open.
-3. Pay for a Base connection, because the free ones refuse requests when busy.
-4. Deploy the API, then the MCP.
-5. Make one small real swap each on Claude, Grok and the web page.
-6. Get an audit before raising any limit.
+Every step, with its checks, is in the [launch guide](launch-guide.md). Still to do:
+legal advice, Grok's terms, a paid Base connection, small real swaps, and an audit
+before raising any limit.
 
-**Merging this branch to `master` publishes the swap page** at agentstaq.xyz/swap. It
-isn't linked from the menu and asks search engines not to list it.
+**Merging this branch to `master` updates the live API and publishes the swap page** at
+agentstaq.xyz/swap. The page isn't linked from the menu and asks search engines not to
+list it.
 
 ## Technical records
 

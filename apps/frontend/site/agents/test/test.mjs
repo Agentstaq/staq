@@ -1,0 +1,46 @@
+// Live-chain tests with pretend balances. Sends nothing. Run: node test/test.mjs [history|new|trade|refuse|savings|stock]
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+process.env.AGENT_PACK_HOME = mkdtempSync(join(tmpdir(), 'pack-'));
+const L = await import('../tools/lib.mjs'), S = await import('../tools/staq.mjs'), T = await import('../tools/trade.mjs'), M = await import('../tools/market.mjs');
+const { A } = L, W = '0x9eC31e9bBaCC1fD4E9165b93989767c9EfD81c27', FRESH = '0x00000000000000000000000000000000c0FFee01', BRETT = '0x532f27101965dd16442E59d40670FaF5eBB142E4';
+const word = (v) => '0x' + L.w(v), slot = (who, base) => L.keccak('0x' + L.w(who) + L.w(base)), slot2 = (o, sp, b) => L.keccak('0x' + L.w(sp) + slot(o, b).slice(2));
+let ov = null; const pretend = (who, usdc, budget) => { ov = { [who]: { balance: L.hexv(10n ** 17n) }, [A.usdc]: { stateDiff: { [slot(who, 9n)]: word(usdc), [slot2(who, A.hub, 10n)]: word(budget) } } }; };
+const real = globalThis.fetch;
+globalThis.fetch = (u, o) => { if (ov && o?.body && /"jsonrpc"/.test(o.body)) { const b = JSON.parse(o.body); if (b.method === 'eth_call') b.params[2] = ov; if (b.method === 'eth_simulateV1') b.params[0].blockStateCalls[0].stateOverrides = ov; if (b.method === 'eth_getBalance' && b.params[1] === 'latest' && ov[b.params[0]]) return Promise.resolve(new Response(JSON.stringify({ result: ov[b.params[0]].balance }))); o = { ...o, body: JSON.stringify(b) }; } return real(u, o); };
+const G = process.argv[2]; let group = 'history';
+let pass = 0, fail = 0; const t = async (name, f) => { if (G && G !== group) return; try { const x = await f(); pass++; console.log('ok  ', name, x ?? ''); } catch (e) { fail++; console.log('FAIL', name, '->', e.message.slice(0, 300)); } };
+const refuses = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
+
+await t('real old sell is worth $0.199', async () => { const v = await S.valueOf('0xaeF8A4BAf27e62f107fc86C031DB8c9ABaeA6C14', '0xc243f448a62621a289903181f02c4bfa6c9d5c90c9981c9b978772342e589123'); assert.equal(v.skip, undefined, v.skip); assert.ok(v.value > 198000n && v.value < 201000n, String(v.value)); return L.usd(v.value); });
+await t('real old buy is worth $0.15', async () => { const v = await S.valueOf('0xaeF8A4BAf27e62f107fc86C031DB8c9ABaeA6C14', '0xdbed2ef397ac3f9219c5d33a12d8e235328220c7899bdf5fbcb0027fdcb4e57c'); assert.equal(v.value, 150000n, v.skip); });
+await t('a STAQ setup is never saved on', async () => { const v = await S.valueOf('0xaeF8A4BAf27e62f107fc86C031DB8c9ABaeA6C14', '0x305b0109cef6ab91980657d1a270e56dfb75a41cdf16f80324363d7a55083b73'); assert.match(v.skip, /already includes/); });
+group = 'new'; pretend(FRESH, 20_000_000n, 0n);
+await t('new wallet: setup opens savings it owns', async () => { const r = await S.setup(FRESH, 10, '10'); assert.equal(r.calls.length, 2); const s = await L.simulate(FRESH, [...r.calls, { to: r.savings, data: L.enc('owner()'), value: '0x0' }]); assert.ok(s.ok, s.reason); assert.ok(L.same(L.toAddr(s.res[2].returnData), FRESH)); });
+await t('new wallet: no save before setup', async () => { const r = await S.bundled(FRESH, 20_000_000n, '0x' + 'ab'.repeat(100)); assert.match(r.skip, /setup/); });
+group = 'trade'; pretend(W, 100_000_000n, 10_000_000n); if (!G || ['trade', 'refuse'].includes(G)) await S.setup(W, 10, '10');
+await t('buy $20 of BRETT and save $2 together', async () => { const r = await T.trade(W, 'USDC', BRETT, '20', { bundle: true }); assert.equal(r.calls.length, 3); assert.equal(r.slice.amount, 2_000_000n); return r.to.about + ' ' + r.to.symbol + ', cost ' + r.cost; });
+await t('sell ETH for USDC and save 10%', async () => { const r = await T.trade(W, 'ETH', 'USDC', '0.01', { bundle: true }); assert.equal(r.calls.length, 2); assert.ok(r.slice.amount > 1_000_000n); return L.usd(r.slice.amount); });
+await t('send $5 and save $0.50', async () => { const r = await T.send(W, 'USDC', '0xee478415cc7a4576E6E03150223044127Eb4D6B2', '5', { bundle: true }); assert.equal(r.slice.amount, 500_000n); });
+await t('budget caps the save', async () => { pretend(W, 500_000_000n, 1_000_000n); const r = await T.trade(W, 'USDC', 'ETH', '100', { bundle: true }); assert.equal(r.slice.amount, 1_000_000n); assert.ok(r.slice.note); });
+await t('all USDC spent: trade works, save skipped', async () => { pretend(W, 20_000_000n, 10_000_000n); const r = await T.trade(W, 'USDC', 'ETH', '20', { bundle: true }); assert.equal(r.calls.length, 2); assert.match(r.slice.skip, /not enough/); });
+await t('bundled save uses a different label every time', async () => { const l = L.load('bundles.json', []); assert.equal(new Set(l.map((x) => x.ref)).size, l.length); });
+group = 'refuse';
+await t('refuses a coin by name only', () => refuses(T.trade(W, 'USDC', 'BRETT', '5'), /names can be faked/));
+await t('refuses more than the wallet has', () => refuses(T.trade(W, 'USDC', 'ETH', '9999'), /less than/));
+await t('refuses stocks until location is confirmed', () => refuses(T.trade(W, 'USDC', '0xb20000000000000000000078ee7ce2fE4908108C', '5'), /region-ok/));
+await t('refuses to send to the token itself', () => refuses(T.send(W, 'USDC', A.usdc, '1'), /lost/));
+await t('refuses a short address', () => refuses(T.send(W, 'USDC', '0x1234', '1'), /full 0x/));
+await t('refuses 0% and 90%', async () => { await refuses(S.setup(W, 0, '10'), /1 to 50/); await refuses(S.setup(W, 90, '10'), /1 to 50/); });
+await t('pause stops saving', async () => { S.pause(W); const r = await T.trade(W, 'USDC', 'ETH', '5', { bundle: true }); assert.equal(r.calls.length, 2); assert.match(r.slice.skip, /off/); });
+group = 'savings'; const OLD = '0xaeF8A4BAf27e62f107fc86C031DB8c9ABaeA6C14', BUY = '0xdbed2ef397ac3f9219c5d33a12d8e235328220c7899bdf5fbcb0027fdcb4e57c';
+if (!G || G === group) { pretend(OLD, 5_000_000n, 10_000_000n); await S.setup(OLD, 10, '10'); }
+await t('save after a real past buy: 10% of $0.15', async () => { const r = await S.save(OLD, BUY); assert.equal(r.amount, 15000n, r.skip); assert.equal(r.calls.length, 1); });
+await t('the same move is never saved twice', async () => { ov[A.hub] = { stateDiff: { [L.keccak('0x' + L.w(S.tradeRef(BUY)) + L.keccak('0x' + L.w(OLD) + L.w(0n)).slice(2))]: word(1n) } }; const r = await S.save(OLD, BUY); assert.match(r.skip, /already saved/); delete ov[A.hub]; });
+await t('a move saved inside its trade is not saved again', async () => { const d = '0x' + 'e21fd0e9'.padEnd(400, '7c'); const b = await S.bundled(OLD, 1_000_000n, d); assert.ok(b.call, b.skip); assert.equal(await S.alreadyBundled(OLD, '0xdeadbeef' + d.slice(2) + '00'), false); const ref = b.call.data.slice(10 + 128, 10 + 192); ov[A.hub] = { stateDiff: { [L.keccak('0x' + ref + L.keccak('0x' + L.w(OLD) + L.w(0n)).slice(2))]: word(1n) } }; assert.equal(await S.alreadyBundled(OLD, '0xdeadbeef' + d.slice(2) + '00'), true); delete ov[A.hub]; });
+await t('earn, then withdraw everything', async () => { const { r } = await S.status(OLD); ov[A.usdc].stateDiff[slot(r.address, 9n)] = word(3_000_000n); const e = await S.earn(OLD), x = await S.withdraw(OLD); const s = await L.simulate(OLD, [...e.calls, ...x.calls, { to: A.usdc, value: '0x0', data: L.enc('balanceOf(address)', OLD) }]); assert.ok(s.ok, s.reason); const got = L.big(s.res[2].returnData) - 5_000_000n; assert.ok(got > 2_990_000n, String(got)); return L.usd(got) + ' of $3.00 back'; });
+ov = null; group = 'stock';
+await t('B20 coin that is not a stock is not treated as one', async () => { assert.equal(await M.isStock('0xb200000000000000000000bdb78b7b145fb15d7f'), false); assert.equal(await M.isStock('0xb20000000000000000000078ee7ce2fE4908108C'), true); });
+await t('stock report', async () => { const r = await M.stock('NVDA'); assert.equal(r.symbol, 'NVDAc'); return r.status + ' | ' + r.notPassed.join(' | ').slice(0, 200); });
+await t('wallet watch says what to do without a server', () => refuses(M.watch(W), /basescan/));
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

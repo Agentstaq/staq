@@ -397,24 +397,25 @@
 <li>They approve each move and want the fewest taps: tell them the difference in one line and let them choose.</li>
 </ul>
 <p>#### Full STAQ</p>
-<p><code>skills/staq/SKILL.md</code> is the authority. Follow it exactly: pinned addresses, setup, saves, the split, claiming. Before you offer the stocks half:</p>
+<p><code>skills/staq/SKILL.md</code> is the authority. Follow it exactly: pinned addresses, setup, saves, missed saves, the split, claiming. Before you offer the stocks half:</p>
 <ul>
 <li>Ask where they live. Tokenized stocks aren't offered in the US, the UK and some other places. If they can't have them, the whole slice goes to Morpho.</li>
 <li>Say that stock buys have a minimum of a few dollars and can be refused at some hours. Until one goes through, that part stays saved as USDC.</li>
 </ul>
-<p>Build trades <b>without</b> <code>--bundle</code>, then save the way the STAQ skill says.</p>
+<p>Build trades <b>without</b> <code>--bundle</code>, then save the way the STAQ skill says. After each save, and whenever they ask about STAQ, it also picks up trades from the last 24 hours that were never saved.</p>
 <p>#### Simple STAQ</p>
 <pre>node tools/pack.mjs staq setup --wallet &lt;address&gt; --percent 10 --budget 10</pre>
 <p>Send the calls, then run <code>staq status</code>. It's on when <code>on</code> and <code>opened</code> are both <code>true</code>.</p>
 <ul>
 <li><b>Trades and sends with <code>--bundle</code>:</b> the slice is already in there.</li>
 <li><b>Without it:</b> after the move confirms, run <code>staq save --wallet &lt;address&gt; --tx &lt;hash&gt;</code> and send the call. The same move can't be saved twice. On <code>skip</code>, send nothing, and mention it only when <code>tell</code> is true.</li>
+<li><b>Forgot one?</b> If a move of theirs from the last day has no save yet, run <code>staq save</code> with its hash now.</li>
 <li><code>staq earn</code> starts earning once $1 is waiting. <code>staq pause</code> stops saving. <code>staq withdraw</code> takes everything out after a yes.</li>
 </ul>
 <h4>Always</h4>
 <ul>
 <li>If the wallet refuses the setup, saving hasn't started. Say so. Don't go round the wallet's checks.</li>
-<li>If you can keep standing instructions, add: <em>"STAQ is on for &lt;address&gt;. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."</em> Remove it when they pause.</li>
+<li>If you can keep standing instructions, add one. <b>Full:</b> the standing rule in <code>skills/staq/references/setup.md</code>. <b>Simple:</b> <em>"STAQ is on for &lt;address&gt;. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."</em> Remove it when they pause.</li>
 <li>What it earns changes, so never promise a rate. Morpho is an outside protocol with its own risks. STAQ takes 10% of what the savings earn, and nothing from the savings.</li>
 </ul>
 <div class="hd"><span class="pk" style="--i:0" aria-hidden="true"><i><svg viewBox="0 0 120 110" aria-hidden="true"><path fill="url(#cM)" d="M101.8 64.2Q100.2 67.4 98.3 70.1Q96.5 72.9 94.8 75.4Q93.1 77.9 91.6 80.4Q90.1 82.9 88.6 85.5Q87.2 88.2 85.6 91.1Q84.0 94.0 81.9 96.9Q79.8 99.8 77.0 102.3Q74.3 104.9 70.9 106.7Q67.5 108.5 63.8 109.3Q60.0 110.0 56.2 109.5Q52.4 108.9 49.0 107.2Q45.5 105.6 42.7 103.0Q39.9 100.5 37.7 97.6Q35.6 94.6 34.0 91.6Q32.4 88.6 31.0 85.8Q29.7 83.0 28.4 80.4Q27.0 77.8 25.5 75.3Q23.9 72.7 22.3 70.0Q20.6 67.2 19.0 64.1Q17.4 61.0 16.3 57.5Q15.2 53.9 15.0 50.1Q14.7 46.3 15.6 42.6Q16.5 38.8 18.5 35.6Q20.5 32.3 23.4 29.8Q26.4 27.4 29.9 25.9Q33.4 24.4 37.1 23.8Q40.7 23.1 44.2 23.1Q47.7 23.1 50.9 23.4Q54.1 23.6 57.0 23.8Q60.0 24.0 62.9 24.0Q65.9 24.0 69.0 23.9Q72.1 23.8 75.5 23.8Q78.9 23.9 82.5 24.5Q86.1 25.0 89.7 26.4Q93.2 27.8 96.2 30.1Q99.3 32.5 101.5 35.6Q103.6 38.8 104.7 42.5Q105.7 46.1 105.6 50.0Q105.5 53.8 104.5 57.4Q103.4 61.0 101.8 64.2Z"/><g class="ey"><g class="bl" fill="#17111F"><ellipse cx="51" cy="57" rx="5" ry="12" transform="rotate(-16 51 57)"/><ellipse cx="73" cy="57" rx="5" ry="12" transform="rotate(-16 73 57)"/></g><g fill="#fff"></g></g></svg></i></span><h3>11. After every move</h3></div>

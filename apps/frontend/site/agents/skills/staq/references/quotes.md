@@ -1,12 +1,14 @@
 # Quotes: the save decision
 
-One source transaction produces at most one save. Ask once, act on the answer,
-move on.
+One source transaction produces at most one save. The routine in `SKILL.md` gets
+the quote and the claim in one call, `POST /v1/wallets/:addr/saves`, and its
+answer has every field below plus `claimed`. `POST /v1/quotes` returns the same
+decision without claiming it, for when you only want to look:
 
 ```bash
 curl -s -X POST "https://api.agentstaq.xyz/v1/quotes" \
   -H 'content-type: application/json' \
-  -d '{"chainId":8453,"txHash":"0xTHE_TRADE","wallet":"0xYOURWALLET","intent":"buy"}'
+  -d '{"chainId":8453,"txHash":"0xTHE_TRADE","wallet":"0xYOURWALLET"}'
 ```
 
 ## An allocation
@@ -74,7 +76,12 @@ wallets, and this skill should not be the one teaching it.
 { "decision": "skip", "ref": "0x…", "reason": "insufficient_balance" }
 ```
 
-Every skip is silent. None of them is an error, and none is retried.
+Every skip is silent unless the table says otherwise, and none is an error.
+Do not retry one yourself. STAQ looks again at the ones that can pass
+(`tx_pending`, `unpriceable`, `insufficient_balance`, `not_deployed`,
+`not_wallet_tx`), and `/pending` lists the trade within 24 hours if it can save
+after all. The others are final, `disabled` and `no_rule` included: a trade made
+while saving was off is never saved later.
 
 | Reason | Meaning | Say something? |
 |---|---|---|
@@ -110,8 +117,8 @@ same thing. The fix is `POST /v1/wallets/:addr/activate`; see `claiming.md`.
 ## Idempotency: the quote is idempotent, the money is not
 
 `ref` is `keccak256(chainId, txHash)`, so the same trade always produces the same
-ref and the same decision. Asking twice is harmless and returns the original
-answer rather than recomputing at a new price.
+ref. An allocation never changes: asking twice returns the original answer rather
+than recomputing at a new price.
 
 Never generate a ref yourself, and never make one from a timestamp.
 
@@ -137,15 +144,17 @@ are two records, and both exist before the save does:
    find nothing and both write. So claim the save with a signed `STAQ save v1`
    message at `POST /v1/wallets/:addr/saves`. It is one database row per source
    transaction, so exactly one run gets `200`; every other run gets `409
-   save_claimed` and stops. Only the holder goes on. If the endpoint cannot be
-   reached, save nothing.
+   save_claimed` and stops. Only the holder goes on. A claim that led to no
+   save opens again after ten minutes, so a run that died cannot block the
+   trade. If the endpoint cannot be reached, save nothing.
 3. Mark your record `attempted`, send the stocks buy if there is one, then the
-   hub call, and update it to `pending` with each call's transaction hash,
-   and to `confirmed` or `failed` when you know. Then confirm the save with
+   hub call, and update it with each call's transaction hash,
+   and to `done` once it is mined. Then confirm the save with
    STAQ (`stocks.md`, "Confirm every save").
-4. **Any existing record refuses a new attempt**, `failed` included. A save is
-   never retried and never collected later, so a record existing at all is the
-   answer.
+4. **A record that says `done` or `refused` ends it.** Any other state is an
+   unfinished save: settle what happened first, as "Picking up an unfinished
+   save" in `SKILL.md` says, and only then try again, with the same claimant and
+   the same `ref`.
 5. **On an ambiguous result**, a timeout or a lost receipt, reconcile the record
    you already have. Look up the hash you stored, or read `refUsed(wallet, ref)`
    on the hub: `true` means the save happened. Never resolve uncertainty by

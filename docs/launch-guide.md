@@ -33,9 +33,8 @@ curl -s https://api.agentstaq.xyz/v1/health
 - [ ] Install the new skill on your own Bankr wallet, make one small trade and check that
       it saves. This is the real test of whether the agent still forgets.
 
-**Two places keep the old skill after this merge:**
-- **`agentstaq.xyz/agents`** has its own copy, including in its download. It needs updating.
-- **Bankr's public list** needs its own pull request, once your test above works.
+The merge also updates `agentstaq.xyz/agents` and its download. **Bankr's public list
+still has the old skill** until it gets its own pull request, once your test above works.
 
 # Launch 2: the swap page and the MCP
 

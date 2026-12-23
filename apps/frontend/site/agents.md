@@ -358,12 +358,12 @@ On a yes, pick the way that fits, and remember which one you used. **Use only on
 
 #### Full STAQ
 
-`skills/staq/SKILL.md` is the authority. Follow it exactly: pinned addresses, setup, saves, the split, claiming. Before you offer the stocks half:
+`skills/staq/SKILL.md` is the authority. Follow it exactly: pinned addresses, setup, saves, missed saves, the split, claiming. Before you offer the stocks half:
 
 - Ask where they live. Tokenized stocks aren't offered in the US, the UK and some other places. If they can't have them, the whole slice goes to Morpho.
 - Say that stock buys have a minimum of a few dollars and can be refused at some hours. Until one goes through, that part stays saved as USDC.
 
-Build trades **without** `--bundle`, then save the way the STAQ skill says.
+Build trades **without** `--bundle`, then save the way the STAQ skill says. After each save, and whenever they ask about STAQ, it also picks up trades from the last 24 hours that were never saved.
 
 #### Simple STAQ
 
@@ -375,12 +375,13 @@ Send the calls, then run `staq status`. It's on when `on` and `opened` are both 
 
 - **Trades and sends with `--bundle`:** the slice is already in there.
 - **Without it:** after the move confirms, run `staq save --wallet <address> --tx <hash>` and send the call. The same move can't be saved twice. On `skip`, send nothing, and mention it only when `tell` is true.
+- **Forgot one?** If a move of theirs from the last day has no save yet, run `staq save` with its hash now.
 - `staq earn` starts earning once $1 is waiting. `staq pause` stops saving. `staq withdraw` takes everything out after a yes.
 
 ### Always
 
 - If the wallet refuses the setup, saving hasn't started. Say so. Don't go round the wallet's checks.
-- If you can keep standing instructions, add: *"STAQ is on for <address>. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."* Remove it when they pause.
+- If you can keep standing instructions, add one. **Full:** the standing rule in `skills/staq/references/setup.md`. **Simple:** *"STAQ is on for <address>. Finish every buy, sell and send by saving the slice, using the onchain-agent skill."* Remove it when they pause.
 - What it earns changes, so never promise a rate. Morpho is an outside protocol with its own risks. STAQ takes 10% of what the savings earn, and nothing from the savings.
 
 ## 11. After every move

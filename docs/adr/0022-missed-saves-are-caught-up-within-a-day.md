@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Applies to:**
-  - `skill/staq/SKILL.md`, `skill/staq/references/`, `skill/staq/evals/evals.json`, and their copies in `apps/frontend/site/skill/`
+  - `skill/staq/SKILL.md`, `skill/staq/references/`, `skill/staq/evals/evals.json`, and their copies in `apps/frontend/site/skill/` and `apps/frontend/site/agents/`
   - `apps/api/src/engine/history.ts`, `apps/api/src/engine/pending.ts`, `GET /v1/wallets/:addr/pending` in `apps/api/src/app.ts`
   - `apps/api/src/db/repos.ts` (`claimSave`, `settledSources`, `CLAIM_IN_FLIGHT_SECONDS`)
   - `apps/api/src/auth/verify.ts` (`SAVE_CLAIM_CLOCK_TOLERANCE_MS`), `apps/api/src/auth/saveMessage.ts`
@@ -53,6 +53,9 @@
 - A day of history is about 18 log queries per `/pending` call.
 - The API must be deployed before the skill is published: an older API's finder
   sees about 18 minutes.
+- The site holds two copies of the skill, and `/agents` offers one as a download.
+  `tools/skill-copies.test.ts` fails when either falls behind.
+  `tools/bundle_agents.py` rebuilds the `/agents` one.
 - The routine is prose that CI doesn't run. `evals.json` covers it.
 - `history.test.ts`, `pending.test.ts`, `saveClaims.test.ts`,
   `saveClaimFreshness.test.ts` and `rateLimit.test.ts` pin the server side.

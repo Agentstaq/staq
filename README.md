@@ -19,7 +19,7 @@ Live on Base. Contracts deployed, ownerless and source-verified. The full loop h
 You talk to your Bankr agent. That is the whole interface.
 
 ```
-You:    install the staq skill from https://github.com/BankrBot/skills/tree/main/staq
+You:    install the staq skill from https://github.com/Agentstaq/staq/tree/master/skill/staq
 You:    Enable STAQ, 10% of every trade
 Agent:  You want 10% of every buy, sell and send moved into your own reserve.
         Confirm and I will sign it with your wallet.

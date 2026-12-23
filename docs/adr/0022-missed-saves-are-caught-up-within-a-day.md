@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Applies to:**
-  - `skill/staq/SKILL.md`, `skill/staq/references/`, `skill/staq/evals/evals.json`, and their copies in `apps/frontend/site/skill/` and `apps/frontend/site/agents/`
+  - `skill/staq/SKILL.md`, `skill/staq/references/`, `skill/staq/evals/evals.json`, and their copies in `apps/frontend/site/skill/` and `apps/frontend/site/agents/`, and the install line in `README.md`
   - `apps/api/src/engine/history.ts`, `apps/api/src/engine/pending.ts`, `GET /v1/wallets/:addr/pending` in `apps/api/src/app.ts`
   - `apps/api/src/db/repos.ts` (`claimSave`, `settledSources`, `CLAIM_IN_FLIGHT_SECONDS`), `apps/api/src/engine/retryable.ts` (`SKIPS_LISTED_AGAIN`)
   - `apps/api/src/auth/verify.ts` (`SAVE_CLAIM_CLOCK_TOLERANCE_MS`), `apps/api/src/auth/saveMessage.ts`
@@ -52,6 +52,11 @@
 - **Rate limits are per wallet and IP (60 a minute), under a ceiling per IP
   (600).** The key includes the IP so that a stranger can't use up a wallet's
   limit by naming it.
+- **The site and README install the skill from this repo's own folder,**
+  `skill/staq` on `master`, not from Bankr's catalog. Bankr accepts any public
+  GitHub folder and takes its `references/` along, so a merge here is all a release
+  needs. The catalog copy is older. Bankr refuses to replace a skill that came from
+  another source, so the page tells existing users to remove theirs first.
 - **The main skill file holds only the everyday routine,** and everything else is
   a reference. A save takes one STAQ call before the hub call.
 

@@ -194,3 +194,21 @@ test("trades skipped for good are settled, and trades that could still save are 
     await db.end();
   }
 });
+
+test("a transfer that isn't the wallet's own, or that another wallet saved from, is not looked at again", { skip: !url }, async () => {
+  const db = createDb(url!);
+  try {
+    await migrateOnce(db);
+    const repos = new Repos(db);
+    const stranger = getAddress("0x9999999999999999999999999999999999999999");
+    const [incoming, savedByOther, skippedByOther] = [freshSource(), freshSource(), freshSource()];
+    const quote = { chainId: 8453 } as const;
+    await repos.upsertQuote({ ...quote, ref: incoming, wallet: WALLET, sourceTx: incoming, decision: "skip", skipReason: "not_wallet_tx" });
+    await repos.upsertQuote({ ...quote, ref: savedByOther, wallet: stranger, sourceTx: savedByOther, decision: "allocate" });
+    await repos.upsertQuote({ ...quote, ref: skippedByOther, wallet: stranger, sourceTx: skippedByOther, decision: "skip", skipReason: "dust" });
+    const settled = await repos.settledSources(8453, WALLET, [incoming, savedByOther, skippedByOther]);
+    assert.deepEqual([...settled].sort(), [incoming, savedByOther].sort());
+  } finally {
+    await db.end();
+  }
+});

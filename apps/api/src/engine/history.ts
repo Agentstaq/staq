@@ -2,8 +2,8 @@ import { TOKENS } from "@staq/chains";
 import { parseAbiItem, type Address, type Hash } from "viem";
 import type { WalletTx } from "./pending.ts";
 
-export const MAX_LOG_CHUNK_BLOCKS = 50_000n;
-export const MIN_LOG_CHUNK_BLOCKS = 500n;
+export const LOG_CHUNK_BLOCKS: readonly bigint[] = [50_000n, 10_000n, 2_000n, 1_000n, 500n];
+export const MAX_LOG_READS = 60;
 export const MAX_HISTORY_SECONDS = 24n * 3_600n;
 export const PACE_SAMPLE_BLOCKS = 10_000n;
 const MARGIN_SECONDS = 300n;
@@ -50,43 +50,58 @@ export async function chainRecentTxs(client: LogClient, wallet: Address, since: 
   const seconds = smaller(age, MAX_HISTORY_SECONDS) + MARGIN_SECONDS;
   const span = smaller((seconds * paceBlocks) / paceSeconds + 1n, headBlock);
 
-  const found = new Map<string, bigint>();
+  const found = new Map<string, { block: bigint; sentByWallet: boolean }>();
   const oldest = headBlock - span;
-  let chunk = MAX_LOG_CHUNK_BLOCKS;
+  let size = 0;
   let to = headBlock;
-  while (to >= oldest) {
+  for (let reads = 0; to >= oldest && reads < MAX_LOG_READS; reads += 1) {
+    const chunk = LOG_CHUNK_BLOCKS[size]!;
     const from = to - oldest + 1n > chunk ? to - chunk + 1n : oldest;
-    let logs: TransferLog[];
+    let transfers: Transfers;
     try {
-      logs = await transfersOf(client, wallet, from, to);
+      transfers = await transfersOf(client, wallet, from, to);
     } catch (error) {
-      if (chunk > MIN_LOG_CHUNK_BLOCKS) {
-        chunk = chunk / 2n > MIN_LOG_CHUNK_BLOCKS ? chunk / 2n : MIN_LOG_CHUNK_BLOCKS;
+      if (!nodeIsBusy(error) && size < LOG_CHUNK_BLOCKS.length - 1) {
+        size += 1;
         continue;
       }
       if (to === headBlock) throw error;
       break;
     }
-    for (const log of logs) {
-      if (log.transactionHash === null || log.blockNumber === null || log.args.value === 0n) continue;
-      found.set(log.transactionHash.toLowerCase(), log.blockNumber);
+    for (const sentByWallet of [false, true]) {
+      for (const log of sentByWallet ? transfers.sent : transfers.received) {
+        if (log.transactionHash === null || log.blockNumber === null || log.args.value === 0n) continue;
+        const txHash = log.transactionHash.toLowerCase();
+        found.set(txHash, { block: log.blockNumber, sentByWallet });
+      }
     }
     to = from - 1n;
   }
 
   return [...found.entries()]
-    .sort(([, a], [, b]) => (a > b ? -1 : a < b ? 1 : 0))
-    .map(([txHash, block]) => ({
+    .sort(([, a], [, b]) => (a.block > b.block ? -1 : a.block < b.block ? 1 : 0))
+    .map(([txHash, { block, sentByWallet }]) => ({
       txHash: txHash as Hash,
       timestamp: head.timestamp - ((headBlock - block) * paceSeconds) / paceBlocks,
+      sentByWallet,
     }));
 }
 
-async function transfersOf(client: LogClient, wallet: Address, fromBlock: bigint, toBlock: bigint) {
+function nodeIsBusy(error: unknown): boolean {
+  const { name, status } = (error ?? {}) as { name?: string; status?: number };
+  return name === "TimeoutError" || (name === "HttpRequestError" && status !== 400 && status !== 413);
+}
+
+interface Transfers {
+  readonly sent: TransferLog[];
+  readonly received: TransferLog[];
+}
+
+async function transfersOf(client: LogClient, wallet: Address, fromBlock: bigint, toBlock: bigint): Promise<Transfers> {
   const query = { address: [...HISTORY_TOKENS], event: transferEvent, fromBlock, toBlock };
   const [sent, received] = await Promise.all([
     client.getLogs({ ...query, args: { from: wallet } }),
     client.getLogs({ ...query, args: { to: wallet } }),
   ]);
-  return [...sent, ...received];
+  return { sent, received };
 }

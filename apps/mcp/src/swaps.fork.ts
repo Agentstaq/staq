@@ -11,7 +11,7 @@ await check("a first swap opens the savings account, saves the slice, and is nev
   const reply = await agent.follow("staq_swap", { wallet: agent.address, from: "USDC", to: "ETH", amountUsd: 100, savePercent: 10 });
   assert.match(reply.say, /The swap is done: 0\.\d+ ETH arrived in the wallet\. STAQ's fee was \$0\.50\. Saved \$10\.00\./);
   const again = await call("staq_report_trade", { wallet: agent.address, tradeTxHash: agent.sent.at(-1), percent: 10 });
-  assert.match(again.say, /already involves STAQ savings/);
+  assert.match(again.say, /was a STAQ swap, save or withdrawal/);
   console.log(`     gas for the first swap, all ${agent.sent.length} transactions: ${agent.gasUsed}`);
   assert.match((await agent.follow("staq_claim", { wallet: agent.address, amountUsd: 10 })).say, /Withdrew \$10\.00/);
 });
@@ -26,6 +26,9 @@ await check("swaps follow the user's rule both ways, and catching up finds nothi
   assert.match(sold.say, /of USDC arrived.*fee was \$0\.2\d\. Saved \$4\.4\d/);
   const ethSold = await agent.follow("staq_swap", { wallet: agent.address, from: "ETH", to: "USDC", amountUsd: 30 });
   assert.match(ethSold.say, /Saved \$2\.9\d/);
+  const unsaved = await agent.follow("staq_swap", { wallet: agent.address, from: "USDC", to: "ETH", amountUsd: 40, savePercent: 0 });
+  assert.match(unsaved.say, /The swap is done/);
+  assert.doesNotMatch(unsaved.say, /Saved/);
   assert.match((await call("staq_report_trade", { wallet: agent.address })).say, /No missed saves/);
 });
 

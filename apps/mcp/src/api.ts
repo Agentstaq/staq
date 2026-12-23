@@ -77,11 +77,11 @@ const DEFAULT_TIMEOUT_MS = 40_000;
 
 export class HttpStaqApi implements StaqApi {
   private readonly baseUrl: string;
-  private readonly callerIp: string | undefined;
+  private readonly callerHeaders: Readonly<Record<string, string>>;
 
-  constructor(baseUrl: string, callerIp?: string) {
+  constructor(baseUrl: string, callerHeaders: Readonly<Record<string, string>> = {}) {
     this.baseUrl = baseUrl;
-    this.callerIp = callerIp;
+    this.callerHeaders = callerHeaders;
   }
 
   async rule(wallet: Address): Promise<StoredRule | undefined> {
@@ -125,7 +125,7 @@ export class HttpStaqApi implements StaqApi {
       method,
       headers: {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...(this.callerIp === undefined ? {} : { "x-forwarded-for": this.callerIp }),
+        ...this.callerHeaders,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeoutMs),

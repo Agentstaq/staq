@@ -119,6 +119,10 @@ const envSchema = z.object({
 
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(600),
+  CLIENT_IP_HEADER: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.enum(["x-real-ip", "cf-connecting-ip"]).default("x-real-ip")
+  ),
 
   /**
    * Browser origins allowed to call this API, comma separated.

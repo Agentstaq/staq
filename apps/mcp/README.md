@@ -83,6 +83,7 @@ pnpm --filter @staq/mcp start
 | `BASE_RPC_PRIMARY`, `BASE_RPC_FALLBACK` | Free public nodes, which refuse requests under load. Use a paid one in production. It must support `eth_simulateV1` |
 | `SWAPS` | `on`. `off` removes `staq_swap` and leaves saving alone |
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | 600. Hosted agents share addresses, so many users can count as one |
+| `CLIENT_IP_HEADER` | `x-real-ip`, which Railway sets. Use `cf-connecting-ip` behind Cloudflare ([why](../../docs/adr/0026-the-callers-address-comes-from-one-header.md)) |
 
 ## Testing
 

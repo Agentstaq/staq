@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { getAddress, type Address, type Hash } from "viem";
-import { WalletProblem, findWallets, send, type FoundWallet, type GassedCall, type Provider } from "./wallet.ts";
+import { Unconfirmed, WalletProblem, findWallets, onAccountLeft, send, type FoundWallet, type GassedCall, type Provider } from "./wallet.ts";
 
 const WALLET = getAddress("0x2f9aF5b4F02e2c1aF9b5E1A7dA1bCf1b8Fa7e0c1".toLowerCase());
 const OTHER = "0x00000000000000000000000000000000000000AA";
@@ -13,9 +13,10 @@ interface Behaviour {
   atomic?: string;
   refuses?: Record<string, number>;
   status?: number;
+  statusFails?: number;
 }
 
-function fakeWallet({ chain = "0x2105", accounts = () => [WALLET], atomic, refuses = {}, status = 200 }: Behaviour = {}) {
+function fakeWallet({ chain = "0x2105", accounts = () => [WALLET], atomic, refuses = {}, status = 200, statusFails = 0 }: Behaviour = {}) {
   const asked: { method: string; params: readonly unknown[] }[] = [];
   let current = chain;
   const provider: Provider = {
@@ -38,6 +39,7 @@ function fakeWallet({ chain = "0x2105", accounts = () => [WALLET], atomic, refus
         case "wallet_sendCalls":
           return { id: "batch" };
         case "wallet_getCallsStatus":
+          if (sentAs(method).length <= statusFails) throw Object.assign(new Error("hiccup"), { code: -32603 });
           return { status, receipts: [{ transactionHash: "0xbb" }] };
         default:
           return `0x${asked.length}`;
@@ -52,7 +54,7 @@ function fakeWallet({ chain = "0x2105", accounts = () => [WALLET], atomic, refus
 const confirmed = async () => {};
 const quiet = () => {};
 const sendWith = (provider: Provider, calls = [call(0n), call(7n)], confirm: (hash: Hash) => Promise<void> = confirmed) =>
-  send(provider, WALLET as Address, calls, confirm, quiet);
+  send(provider, WALLET as Address, calls, confirm, quiet, async () => {});
 
 test("steps go one at a time, each confirmed before the next is asked for", async () => {
   const { provider, sentAs } = fakeWallet();
@@ -116,4 +118,26 @@ test("wallets are listed as they announce themselves, and only picture data is u
   announce("b", "https://tracker.example/x.png");
   announce("a", "data:image/png;base64,AA");
   assert.deepEqual(found.map(({ id, icon }) => [id, icon]), [["a", "data:image/png;base64,AA"], ["b", undefined]]);
+});
+
+test("trouble reading the status of a set already sent is waited out, and never says to try again", async () => {
+  const hiccup = fakeWallet({ atomic: "supported", statusFails: 5 });
+  assert.equal(await sendWith(hiccup.provider), "0xbb");
+  assert.equal(hiccup.sentAs("wallet_sendCalls").length, 1);
+
+  const silent = fakeWallet({ atomic: "supported", statusFails: Infinity });
+  await assert.rejects(sendWith(silent.provider), (error) => error instanceof Unconfirmed && /Your wallet sent that/.test(error.message));
+});
+
+test("only a change to another account, or to none, counts as leaving", () => {
+  let announce: (accounts: unknown) => void = () => {};
+  let left = 0;
+  const provider: Provider = { request: async () => null, on: (_, listener) => void (announce = listener) };
+  onAccountLeft(provider, () => WALLET, () => (left += 1));
+  announce([WALLET]);
+  announce([WALLET.toLowerCase(), OTHER]);
+  assert.equal(left, 0);
+  announce([OTHER]);
+  announce([]);
+  assert.equal(left, 2);
 });

@@ -77,6 +77,7 @@ export interface SwapRefusal {
 }
 
 const OPENING_UNITS = 1n;
+const LARGEST_ROUTER_ALLOWANCE = (1n << 160n) - 1n;
 const ETH_KEPT_FOR_GAS = 200_000_000_000_000n;
 const permit2Abi = parseAbi([
   "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
@@ -113,14 +114,13 @@ async function planBuy(
   token: TradedSymbol,
   holder: Holder
 ): Promise<SwapPlan | SwapRefusal> {
-  const amountIn = request.amount === "all" ? holder.usdc : "usd" in request.amount ? request.amount.usd : request.amount.units;
+  const opensSavings = !holder.open && (savesSomething(request.saving) || request.keepInSavings === true);
+  const spendable = opensSavings && holder.usdc > 0n ? holder.usdc - OPENING_UNITS : holder.usdc;
+  const amountIn = request.amount === "all" ? spendable : "usd" in request.amount ? request.amount.usd : request.amount.units;
   const wrongSize = checkSize(amountIn);
   if (wrongSize) return wrongSize;
-
-  const saved = savedFrom(amountIn, request.saving);
-  if (saved > portion(amountIn, MAX_SAVE_BPS)) return refuse("saving_too_big");
-  const opensSavings = !holder.open && (saved > 0n || request.keepInSavings === true);
-  if (holder.usdc < amountIn + (opensSavings ? OPENING_UNITS : 0n)) return refuse("low_balance");
+  if (spendable < amountIn) return refuse("low_balance");
+  const saved = savedFrom(amountIn, atMostHalf(request.saving, amountIn));
 
   const fee = portion(amountIn, swapFeeBps(token));
   const spent = amountIn - fee - saved;
@@ -135,6 +135,7 @@ async function planBuy(
     minOut: minimumOut,
     fee,
     saving: { reserve: holder.reserve, usdc: saved },
+    reportsToStaq: fee === 0n && saved === 0n && !request.keepInSavings,
     toEth: token === "ETH",
     deliverTo: request.keepInSavings ? holder.reserve : undefined,
     deadline: request.nowSeconds + DEADLINE_SECONDS,
@@ -180,10 +181,9 @@ async function planSell(
   const minOut = priced.amountOut - portion(priced.amountOut, SLIPPAGE_BPS);
   const feeBps = swapFeeBps(token);
   const opensSavings = !holder.open && savesSomething(request.saving) && holder.usdc >= OPENING_UNITS;
-  const saving = holder.open || opensSavings ? request.saving : undefined;
+  const saving = holder.open || opensSavings ? atMostHalf(request.saving, minOut - portion(minOut, feeBps)) : undefined;
   const expected = proceeds(priced.amountOut, feeBps, saving);
   const worst = proceeds(minOut, feeBps, saving);
-  if (expected.saved > portion(expected.saved + worst.received, MAX_SAVE_BPS)) return refuse("saving_too_big");
   if (request.atLeast !== undefined && expected.received < request.atLeast) return refuse("price_moved");
   const minimumOut = larger(worst.received, request.atLeast);
 
@@ -194,6 +194,7 @@ async function planSell(
     minReceived: minimumOut,
     feeBps,
     saving: saving === undefined ? undefined : { reserve: holder.reserve, ...saving },
+    reportsToStaq: feeBps === 0n && expected.saved === 0n,
     fromEth: token === "ETH",
     deadline: request.nowSeconds + DEADLINE_SECONDS,
   });
@@ -232,6 +233,11 @@ const larger = (amount: bigint, floor: bigint | undefined): bigint => (floor !==
 
 const savedFrom = (usdc: bigint, saving: SaveChoice | undefined): bigint =>
   saving === undefined ? 0n : "bps" in saving ? portion(usdc, saving.bps) : saving.usdc;
+
+const atMostHalf = (saving: SaveChoice | undefined, usdc: bigint): SaveChoice | undefined =>
+  saving !== undefined && "usdc" in saving && saving.usdc > portion(usdc, MAX_SAVE_BPS)
+    ? { usdc: portion(usdc, MAX_SAVE_BPS) }
+    : saving;
 
 const savesSomething = (saving: SaveChoice | undefined): boolean =>
   saving !== undefined && ("bps" in saving ? saving.bps : saving.usdc) > 0n;
@@ -319,9 +325,10 @@ async function approvalCalls(
   const lasts = nowSeconds + APPROVAL_SECONDS;
   const live = BigInt(expiresAt) > nowSeconds ? routerAllowed : 0n;
   const usable = routerAllowed >= amount && BigInt(expiresAt) >= nowSeconds + DEADLINE_SECONDS;
-  const wanted = live + amount;
+  const addsUp = live + amount <= LARGEST_ROUTER_ALLOWANCE;
+  const wanted = addsUp ? live + amount : LARGEST_ROUTER_ALLOWANCE;
   const expiration = live > 0n && BigInt(expiresAt) > lasts ? BigInt(expiresAt) : lasts;
-  const needed = usable ? amount : wanted;
+  const needed = usable || !addsUp ? amount : wanted;
   return [
     ...(allowed >= needed
       ? []

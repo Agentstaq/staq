@@ -58,6 +58,7 @@ export const DEFAULT_PERCENT = 10;
 export const DEFAULT_BUDGET_USD = 50;
 
 const EARN_FROM_MICROS = 1_000_000n;
+const CENT = 10_000n;
 const FEED_DRIFT_BPS = 500n;
 const STATUS_MISSED_TIMEOUT_MS = 12_000;
 const ALL_TYPES: readonly TxType[] = ["buy", "sell", "send"];
@@ -73,7 +74,7 @@ const WHY_NOT: Readonly<Record<string, string>> = {
   tx_pending: "That trade isn't confirmed yet.",
   not_wallet_tx: "That transaction wasn't made by this wallet.",
   unsupported_chain: "That transaction isn't on Base.",
-  staq_tx: "That transaction already involves STAQ savings, so it doesn't trigger a save.",
+  staq_tx: "That was a STAQ swap, save or withdrawal, so it doesn't trigger another save.",
   unpriceable: "STAQ has no price it trusts for that trade, so it saved nothing.",
   disabled: "Saving is switched off for this wallet.",
   ineligible_type: "The user's rule doesn't cover that kind of transaction.",
@@ -246,6 +247,14 @@ export class Staq {
       );
     }
 
+    if (!canSign && stored !== undefined && !sameRule(stored.rule, rule)) {
+      return refused(
+        stored.rule.enabled
+          ? `This wallet already has a rule stored at STAQ (${describeRule(stored.rule)}). Changing it needs a signed message, so use a wallet connection that can sign.`
+          : "Saving is paused for this wallet. Switching it back on needs a signed message, so use a wallet connection that can sign. Nothing was changed."
+      );
+    }
+
     const budgetSet = budget === undefined || (account.budget <= budget && account.budget >= budget - OPENING_UNITS);
     const calls = [
       ...(budgetSet || budget === undefined ? [] : [setBudget(budget)]),
@@ -260,19 +269,14 @@ export class Staq {
       });
     }
 
+    if (stored !== undefined && sameRule(stored.rule, rule)) {
+      return done(`Saving is on: ${describeRule(rule)}. ${AFTER_EVERY_TRADE}`);
+    }
     if (!canSign) {
-      if (stored?.rule.enabled) {
-        return refused(
-          `This wallet already has a rule stored at STAQ (${describeRule(stored.rule)}). Changing it needs a signed message, so use a wallet connection that can sign, or stop saving first with staq_stop.`
-        );
-      }
       return done(
         `Saving is on: ${describeRule(rule)}. This wallet can't sign messages, so STAQ doesn't store the rule: remember it, and pass it to staq_report_trade right after every trade, before replying to the user.`,
         { remember: ruleArguments(rule) }
       );
-    }
-    if (stored !== undefined && sameRule(stored.rule, rule)) {
-      return done(`Saving is on: ${describeRule(rule)}. ${AFTER_EVERY_TRADE}`);
     }
     return this.signRule(wallet, rule, "One signature switches it on. It moves no money.");
   }
@@ -289,7 +293,7 @@ export class Staq {
         arguments: { wallet },
       });
     }
-    if (!account.open) return this.finishSetup(wallet, rule, stored === undefined);
+    if (!account.open) return this.finishSetup(account, rule, stored === undefined);
 
     if (tradeTxHash === undefined) return this.catchUp(account, stored);
     return this.saveForTrade(account, stored, rule, tradeTxHash);
@@ -332,7 +336,7 @@ export class Staq {
     const available = availableNow(savings);
     const then: FollowUp = { tool: "staq_submit", arguments: { wallet: input.wallet }, fillIn: "txHashes" };
     if (input.everything) {
-      if (available < total) return this.partlyLiquid(input.wallet, available, total);
+      if (available < total) return this.claimWhatIsFree(account, available, total, then);
       const fee = feeOnAll(savings);
       const calls = [
         ...(savings.shares > 0n
@@ -355,16 +359,34 @@ export class Staq {
     if (amount === undefined || amount <= 0n) return refused("The amount must be a positive number of dollars.");
     if (amount > total) return refused(`There is only ${usd(total)} saved in USDC.`);
     if (amount > available) return this.partlyLiquid(input.wallet, available, total);
+    const { calls, fee } = await this.usdcOut(account, amount);
+    return this.sendChecked(`Withdrawing ${usd(amount)} to the user's own wallet.${feeNote(fee)}`, account, calls, then);
+  }
+
+  private async usdcOut(account: Account, amount: bigint): Promise<{ calls: Call[]; fee: bigint }> {
+    const { savings, reserve } = account;
     const short = amount > savings.idleUsdc ? amount - savings.idleUsdc : 0n;
     const gross = grossFor(short, savings);
-    const calls = [
-      ...(short === 0n
-        ? []
-        : [stopEarning(account.reserve, atMost(await this.chain.sharesToWithdraw(gross), savings.shares))]),
-      withdrawUsdc(account.reserve, amount),
-    ];
-    const fee = savings.vaultValue === 0n ? 0n : (feeOnAll(savings) * gross) / savings.vaultValue;
-    return this.sendChecked(`Withdrawing ${usd(amount)} to the user's own wallet.${feeNote(fee)}`, account, calls, then);
+    return {
+      calls: [
+        ...(short === 0n ? [] : [stopEarning(reserve, atMost(await this.chain.sharesToWithdraw(gross), savings.shares))]),
+        withdrawUsdc(reserve, amount),
+      ],
+      fee: savings.vaultValue === 0n ? 0n : (feeOnAll(savings) * gross) / savings.vaultValue,
+    };
+  }
+
+  private async claimWhatIsFree(account: Account, available: bigint, total: bigint, then: FollowUp): Promise<Reply> {
+    const { others } = account.savings;
+    if (others.length === 0) return this.partlyLiquid(account.wallet, available, total);
+    const { calls, fee } = available < CENT ? { calls: [], fee: 0n } : await this.usdcOut(account, available);
+    const leaving = [...(calls.length === 0 ? [] : [`${usd(available)} in USDC`]), ...others.map((token) => token.symbol)];
+    return this.sendChecked(
+      `The lending vault is short of free cash, so ${usd(total - (calls.length === 0 ? 0n : available))} stays saved for now and can be withdrawn later. Withdrawing the rest, ${leaving.join(", ")}, to the user's own wallet.${feeNote(fee)}`,
+      account,
+      [...calls, withdrawTokens(account.reserve, others)],
+      then
+    );
   }
 
   async stop(input: {
@@ -610,17 +632,25 @@ export class Staq {
     };
   }
 
-  private finishSetup(wallet: Address, rule: Rule, agentKeepsRule: boolean): Reply {
-    return ask("The savings account isn't open yet, so nothing can be saved.", "Shall I finish setting it up?", {
-      tool: "staq_setup",
-      arguments: {
-        wallet,
-        ...ruleArguments(rule),
-        budgetUsd: DEFAULT_BUDGET_USD,
-        ...(agentKeepsRule ? { walletCanSign: false } : {}),
-        userAgreed: true,
-      },
-    });
+  private finishSetup(account: Account, rule: Rule, agentKeepsRule: boolean): Reply {
+    const hasBudget = account.budget > 0n;
+    const budget = hasBudget
+      ? `within the ${usd(account.budget)} budget already set`
+      : `up to a total budget of $${DEFAULT_BUDGET_USD} in USDC, or another amount the user names`;
+    return ask(
+      `The savings account isn't open yet, so nothing was saved. Opening it lets STAQ ${describeRule(rule)}, ${budget}. ${RISK}`,
+      "Shall I finish setting it up?",
+      {
+        tool: "staq_setup",
+        arguments: {
+          wallet: account.wallet,
+          ...ruleArguments(rule),
+          ...(hasBudget ? {} : { budgetUsd: DEFAULT_BUDGET_USD }),
+          ...(agentKeepsRule ? { walletCanSign: false } : {}),
+          userAgreed: true,
+        },
+      }
+    );
   }
 
   private budgetSpent(account: Account, amount: bigint, rule: Rule, agentKeepsRule: boolean): Reply {

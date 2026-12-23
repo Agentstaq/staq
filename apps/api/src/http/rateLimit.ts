@@ -2,8 +2,10 @@ import type { Context, MiddlewareHandler } from "hono";
 
 export type RateLimitKey = (c: Context) => string | Promise<string>;
 
-export const callerIp = (c: Context): string =>
-  c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+export const callerIp =
+  (header: string): RateLimitKey =>
+  (c) =>
+    c.req.header(header)?.trim() || "unknown";
 
 const WALLET_IN_PATH = /^\/v1\/wallets\/(0x[a-fA-F0-9]{40})(?:\/|$)/;
 const PATHS_NAMING_THE_WALLET_IN_THE_BODY = new Set(["/v1/quotes", "/v1/auth/nonce"]);
@@ -17,9 +19,12 @@ async function requestedWallet(c: Context): Promise<string> {
   return typeof wallet === "string" && /^0x[a-fA-F0-9]{40}$/.test(wallet) ? wallet.toLowerCase() : "";
 }
 
-export const callerIpAndWallet: RateLimitKey = async (c) => `${callerIp(c)}|${await requestedWallet(c)}`;
+export const callerIpAndWallet =
+  (header: string): RateLimitKey =>
+  async (c) =>
+    `${await callerIp(header)(c)}|${await requestedWallet(c)}`;
 
-export function rateLimit(perMinute: number, keyOf: RateLimitKey = callerIp): MiddlewareHandler {
+export function rateLimit(perMinute: number, keyOf: RateLimitKey): MiddlewareHandler {
   const windows = new Map<string, { count: number; resetAt: number }>();
 
   return async (c, next) => {

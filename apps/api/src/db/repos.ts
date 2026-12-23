@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Address, Hash, Hex } from "viem";
 import { BPS_DENOMINATOR, splitOf, type Rule, type TxType } from "@staq/core";
 import type { Db } from "./client.ts";
-import { RETRYABLE_SKIPS } from "../engine/retryable.ts";
+import { RETRYABLE_SKIPS, SKIPS_LISTED_AGAIN } from "../engine/retryable.ts";
 import { readStocksPlan, storeStocksPlan, type StocksPlan, type StoredStocksPlan } from "../engine/stocks.ts";
 
 /**
@@ -385,9 +385,11 @@ export class Repos {
           OR c.created_at > now() - make_interval(secs => ${CLAIM_IN_FLIGHT_SECONDS}))
       UNION
       SELECT lower(source_tx) AS source_tx FROM quotes
-      WHERE chain_id = ${chainId} AND wallet = ${wallet.toLowerCase()}
-        AND lower(source_tx) IN ${this.db(lowered)}
-        AND decision = 'skip' AND skip_reason NOT IN ${this.db([...RETRYABLE_SKIPS])}
+      WHERE chain_id = ${chainId} AND lower(source_tx) IN ${this.db(lowered)}
+        AND (
+          (wallet = ${wallet.toLowerCase()} AND decision = 'skip' AND skip_reason NOT IN ${this.db([...SKIPS_LISTED_AGAIN])})
+          OR (wallet <> ${wallet.toLowerCase()} AND decision = 'allocate')
+        )
     `;
     return new Set(rows.map((row) => row.source_tx));
   }

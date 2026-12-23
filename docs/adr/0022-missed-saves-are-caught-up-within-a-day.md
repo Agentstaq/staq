@@ -5,7 +5,7 @@
 - **Applies to:**
   - `skill/staq/SKILL.md`, `skill/staq/references/`, `skill/staq/evals/evals.json`, and their copies in `apps/frontend/site/skill/` and `apps/frontend/site/agents/`
   - `apps/api/src/engine/history.ts`, `apps/api/src/engine/pending.ts`, `GET /v1/wallets/:addr/pending` in `apps/api/src/app.ts`
-  - `apps/api/src/db/repos.ts` (`claimSave`, `settledSources`, `CLAIM_IN_FLIGHT_SECONDS`)
+  - `apps/api/src/db/repos.ts` (`claimSave`, `settledSources`, `CLAIM_IN_FLIGHT_SECONDS`), `apps/api/src/engine/retryable.ts` (`SKIPS_LISTED_AGAIN`)
   - `apps/api/src/auth/verify.ts` (`SAVE_CLAIM_CLOCK_TOLERANCE_MS`), `apps/api/src/auth/saveMessage.ts`
   - `apps/api/src/http/rateLimit.ts`, `apps/api/src/config.ts` (`RATE_LIMIT_PER_IP_PER_MINUTE`)
 
@@ -32,8 +32,17 @@
 - **Users set up before v4 are asked first.** They were told missed saves are
   never collected.
 - **The finder measures Base's pace** from two block timestamps instead of
-  assuming one. It reads newest first, narrows its range when the RPC refuses,
-  and returns what it has if older blocks are gone.
+  assuming one. It reads newest first and returns what it has if older blocks are
+  gone.
+- **One lookup makes at most 60 range reads, two log queries each.** When a node
+  refuses a range, the finder steps down from 50,000 blocks to 10,000, 2,000,
+  1,000 and 500. A busy node or a timeout doesn't shrink the range, because a
+  smaller one wouldn't help. Without a cap, a node allowing 500 blocks took 1,750
+  queries for a day.
+- **Trades the wallet sent fill the 15 places before incoming transfers.** A
+  transfer that isn't the wallet's own is settled once it has been seen, and so is
+  a trade another wallet saved from. Otherwise anyone could hide a wallet's missed
+  trades by sending it 15 tiny amounts.
 - **An unconfirmed claim opens again after 10 minutes,** except one whose quote
   carries a stocks buy: nothing on chain stops a second buy, while the hub
   refuses a second `ref`.
@@ -50,7 +59,9 @@
 
 - A trade with no USDC, USDT or WETH transfer, such as sending native ETH, is not
   found by the finder. It saves only in the turn it happens.
-- A day of history is about 18 log queries per `/pending` call.
+- A day of history is about 18 log queries per `/pending` call. On a node that
+  allows 10,000 blocks a query it still covers the whole day. On one that allows
+  2,000, the newest part of the day is searched and older misses are not found.
 - The API must be deployed before the skill is published: an older API's finder
   sees about 18 minutes.
 - The site holds two copies of the skill, and `/agents` offers one as a download.

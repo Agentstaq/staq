@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { BUNDLE_PATH, bundle } from "../bundle.ts";
-import { RELEASE, SITE, publish } from "../publish.ts";
+import { RELEASE, SITE, publish, replaceRules } from "../publish.ts";
 
 const read = (path: string, from: URL): Promise<string> => readFile(new URL(path, from), "utf8");
 
@@ -39,6 +39,7 @@ test("publishing adds the page with its security headers, and doing it twice cha
     assert.deepEqual((await readdir(new URL("swap/", site))).sort(), ["index.html", "swap.css", "swap.js", "theme.js"]);
     await publish(site);
     assert.equal(await read("_headers", site), once);
+    assert.equal(once.match(/^\/swap\/\*$/gm)?.length, 1);
   } finally {
     await rm(folder, { recursive: true });
   }
@@ -50,4 +51,10 @@ test("a published page is the one here, never an older copy", async () => {
     assert.ok((await read(`swap/${name}`, SITE)) === (await read(`swap/${name}`, RELEASE)), `${name}: run publish-page again`);
   }
   assert.ok((await read("_headers", SITE)).includes(await read("_headers", RELEASE)), "the security headers are missing");
+});
+
+test("publishing changed rules replaces the old ones and leaves every other page's alone", () => {
+  const rules = "/swap/*\n  Content-Security-Policy: new\n";
+  const current = "# a note\n/\n  Cache-Control: a\n\n/swap/*\n  Content-Security-Policy: old\n  X-Old: 1\n\n/brand\n  Cache-Control: b\n";
+  assert.equal(replaceRules(current, rules), `# a note\n/\n  Cache-Control: a\n\n/brand\n  Cache-Control: b\n\n${rules}`);
 });

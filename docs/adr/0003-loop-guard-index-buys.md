@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-20
 - **Applies to:**
-  - `packages/chains/src/verify.ts` (`deliversToStaq`, `VerifyOptions.indexTokens`)
+  - `packages/chains/src/verify.ts` (`deliversToStaq`, `reportsToStaq`, `VerifyOptions.indexTokens`), `packages/chains/src/addresses.ts` (`STAQ_FEE_SAFE`)
   - `packages/chains/src/index.ts` (`BaseAdapterConfig.indexTokens`)
   - `apps/api/src/config.ts` (`STAQ_INDEX_ADDRESS`)
   - `apps/api/src/server.ts` (the adapter's `indexTokens`)
@@ -39,6 +39,11 @@ another save.
   that way, and without this rule the slice would be saved a second time. The
   router pays only what its caller told it to, so a stranger's own transfer in
   the same transaction still doesn't count.
+- **A USDC transfer to STAQ's fee Safe marks a STAQ swap** (`reportsToStaq`, added
+  with [0024](0024-swaps-carry-the-fee-and-the-save.md)). The user already chose
+  what that swap saves, nothing included, so catch-up must not save from it. The
+  transfer counts only from the wallet itself or the Universal Router, and an
+  amount of zero counts too.
 - **The index is configured once,** as `STAQ_INDEX_ADDRESS`, and the adapter
   hands it to the guard. The buy will read the same value, so the token STAQ
   buys and the token the guard recognises can't drift apart.

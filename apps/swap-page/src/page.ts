@@ -12,13 +12,25 @@ import {
   exact,
   planSwap,
   readSavings,
+  type SavingsCall,
   type SavingsView,
   type SwapPlan,
   type SwapRequest,
   type TokenSymbol,
 } from "@staq/swap";
 import { confirmed } from "./confirmed.ts";
-import { WalletProblem, connect, findWallets, send, type FoundWallet, type GassedCall, type Provider } from "./wallet.ts";
+import {
+  SENT_BUT_UNCONFIRMED,
+  Unconfirmed,
+  WalletProblem,
+  connect,
+  findWallets,
+  onAccountLeft,
+  send,
+  type FoundWallet,
+  type GassedCall,
+  type Provider,
+} from "./wallet.ts";
 
 const RPC_URLS = ["https://base-rpc.publicnode.com", "https://mainnet.base.org"];
 const TYPING_PAUSE_MS = 400;
@@ -47,13 +59,14 @@ let side: "buy" | "sell" = "buy";
 let wallets: readonly FoundWallet[] = [];
 let connected: Connected | undefined;
 let savings: SavingsView | undefined;
-let quoted: { readonly plan: SwapPlan; readonly key: string } | undefined;
+let quoted: { readonly plan: SwapPlan; readonly asked: Asked; readonly key: string } | undefined;
 let sellAll = false;
 let quoteSpoke = false;
 let busy = false;
 let pricing = false;
 let latest = 0;
 let timer: number | undefined;
+const watched = new WeakSet<Provider>();
 
 const traded = (): TokenSymbol => token.value as TokenSymbol;
 const given = (): TokenSymbol => (side === "buy" ? "USDC" : traded());
@@ -99,6 +112,9 @@ function draw(): void {
     el("q-steps").textContent = plan.calls.length === 1 ? "1 transaction" : `Up to ${plan.calls.length} transactions`;
   }
 
+  for (const id of ["buy", "sell", "token", "amount", "all", "slice", "into-savings"]) {
+    el<HTMLInputElement>(id).disabled = busy;
+  }
   act.disabled = busy || (connected !== undefined && plan === undefined);
   act.textContent = busy
     ? "Working…"
@@ -130,39 +146,44 @@ const readAmount = (): SwapRequest["amount"] | undefined => {
   return units === undefined || units === 0n ? undefined : { units };
 };
 
-async function plan(atLeast?: bigint): Promise<SwapPlan | string> {
+type Asked = Omit<SwapRequest, "nowSeconds">;
+
+function readForm(): Asked | undefined {
   const chosen = readAmount();
-  if (connected === undefined || chosen === undefined) return "";
-  const { timestamp } = await client.getBlock();
-  const result = await planSwap(client, {
+  if (connected === undefined || chosen === undefined) return undefined;
+  return {
     wallet: connected.wallet,
     from: given(),
     to: side === "buy" ? traded() : "USDC",
     amount: chosen,
     saving: slice.value === "0" ? undefined : { bps: BigInt(slice.value) * 100n },
     keepInSavings: side === "buy" && traded() === "DOZEN" && intoSavings.checked,
-    atLeast,
-    nowSeconds: timestamp,
-  });
+  };
+}
+
+async function plan(asked: Asked): Promise<SwapPlan | string> {
+  const { timestamp } = await client.getBlock();
+  const result = await planSwap(client, { ...asked, nowSeconds: timestamp });
   return result.kind === "swap" ? result : REFUSALS[result.reason];
 }
 
 async function quote(): Promise<void> {
   window.clearTimeout(timer);
   const turn = ++latest;
-  const asked = key();
-  pricing = connected !== undefined && readAmount() !== undefined;
+  const formKey = key();
+  const asked = readForm();
+  pricing = asked !== undefined;
   draw();
-  if (!pricing) return;
+  if (asked === undefined) return;
   try {
-    const answer = await plan();
+    const answer = await plan(asked);
     if (turn !== latest || busy) return;
     if (typeof answer === "string") {
       quoted = undefined;
       sayOfQuote(answer);
     } else {
-      quoted = { plan: answer, key: asked };
-      const unsaved = answer.saved === 0n && !answer.keptInSavings && slice.value !== "0";
+      quoted = { plan: answer, asked, key: formKey };
+      const unsaved = answer.saved === 0n && !answer.keptInSavings && asked.saving !== undefined;
       sayOfQuote(unsaved ? "Nothing is saved this time: opening your savings needs a little USDC in the wallet first." : "");
     }
   } catch {
@@ -184,19 +205,15 @@ function changed(): void {
   timer = window.setTimeout(quote, TYPING_PAUSE_MS);
 }
 
-async function tested(
-  wallet: Address,
-  calls: readonly { to: Address; data: `0x${string}`; value: bigint }[],
-  whyItMightFail: string
-): Promise<GassedCall[]> {
+type PlainCall = Omit<GassedCall, "gas">;
+
+async function tested(wallet: Address, calls: readonly PlainCall[]): Promise<GassedCall[] | undefined> {
   const { results } = await client
     .simulateCalls({ account: wallet, calls: calls.map(({ to, data, value }) => ({ to, data, value })) })
     .catch(() => {
       throw new WalletProblem("This couldn't be tested first, so nothing was sent. Try again in a minute.");
     });
-  if (results.some((result) => result.status !== "success")) {
-    throw new WalletProblem(`A test run of this failed, so nothing was sent. ${whyItMightFail}`);
-  }
+  if (results.some((result) => result.status !== "success")) return undefined;
   return calls.map((call, index) => ({
     to: call.to,
     data: call.data,
@@ -213,7 +230,7 @@ const readFirst = <Answer>(reading: Promise<Answer>): Promise<Answer> =>
 const confirm = async (hash: `0x${string}`): Promise<void> => {
   const status = await confirmed((sent) => client.getTransactionReceipt({ hash: sent }), hash);
   if (status === "unknown") {
-    throw new WalletProblem("Your wallet sent that, but Base hasn't confirmed it yet, so I stopped there. Check your wallet's activity before trying again.");
+    throw new Unconfirmed(SENT_BUT_UNCONFIRMED);
   }
   if (status === "reverted") throw new WalletProblem("That transaction failed on Base. Nothing after it was sent.");
 };
@@ -236,28 +253,54 @@ async function working(job: () => Promise<void>): Promise<void> {
   }
 }
 
+function emptyForm(): void {
+  quoted = undefined;
+  amount.value = "";
+  sellAll = false;
+}
+
 const swap = (): Promise<void> =>
   working(async () => {
-    const shown = quoted?.key === key() ? quoted.plan : undefined;
+    const shown = quoted?.key === key() ? quoted : undefined;
     if (connected === undefined || shown === undefined) return;
+    const { wallet, provider } = connected;
     say("Checking the price once more…");
-    const fresh = await readFirst(plan(shown.minimumOut));
+    const fresh = await readFirst(
+      plan({ ...shown.asked, amount: { units: shown.plan.amountIn }, atLeast: shown.plan.minimumOut })
+    );
     if (typeof fresh === "string") {
       quoted = undefined;
       throw new WalletProblem(fresh === REFUSALS.price_moved ? "The price moved. Here comes a fresh quote to look at." : fresh);
     }
-    const { wallet, provider } = connected;
-    const hash = await send(provider, wallet, await tested(wallet, fresh.calls, "The price may have moved. Try again."), confirm, (step, of, state) => {
+    if (fresh.saved === 0n && shown.plan.saved > 0n) {
+      quoted = undefined;
+      throw new WalletProblem("Your wallet changed, so nothing would be saved now. Here comes a fresh quote to look at.");
+    }
+    const calls = await tested(wallet, fresh.calls);
+    if (calls === undefined) throw new WalletProblem("A test run of this failed, so nothing was sent. The price may have moved. Try again.");
+    const hash = await send(provider, wallet, calls, confirm, (step, of, state) => {
       const doing = of === 1 ? "Swap" : `Step ${step} of ${of}: ${PURPOSES[fresh.calls[step - 1]!.purpose](fresh)}`;
       say(state === "asking" ? `${doing}. Approve it in your wallet.` : `${doing}. Waiting for Base…`);
+    }).catch((error: unknown) => {
+      if (error instanceof Unconfirmed) emptyForm();
+      throw error;
     });
-    quoted = undefined;
-    amount.value = "";
-    sellAll = false;
+    emptyForm();
     const saved = fresh.keptInSavings ? " It is in your savings." : fresh.saved > 0n ? ` About ${usd(fresh.saved)} went into your savings.` : "";
     say(`Done. You got at least ${amountText(fresh.to, fresh.minimumOut)}.${saved}`, "good", scan(hash));
     await refreshSavings();
   });
+
+async function payable(wallet: Address, wanted: readonly SavingsCall[]): Promise<{ calls: GassedCall[]; all: boolean }> {
+  const parts = await Promise.all(
+    wanted.map(async (call) => {
+      const whole = await tested(wallet, [call]);
+      if (whole !== undefined) return { calls: whole, all: true };
+      return { calls: (call.ifRefused && (await tested(wallet, [call.ifRefused]))) ?? [], all: false };
+    })
+  );
+  return { calls: parts.flatMap((part) => part.calls), all: parts.every((part) => part.all) };
+}
 
 const withdraw = (): Promise<void> =>
   working(async () => {
@@ -265,10 +308,20 @@ const withdraw = (): Promise<void> =>
     const { wallet, provider } = connected;
     const { withdrawAll } = await readFirst(readSavings(client, wallet));
     if (withdrawAll.length === 0) return;
-    const hash = await send(provider, wallet, await tested(wallet, withdrawAll, "The vault may be short of cash for a moment. Try again later."), confirm, (step, of, state) =>
+    const { calls, all } = await payable(wallet, withdrawAll);
+    if (calls.length === 0) {
+      throw new WalletProblem("None of it can be withdrawn right now, so nothing was sent. The lending vault may be short of cash for a moment. Try again later.");
+    }
+    const hash = await send(provider, wallet, calls, confirm, (step, of, state) =>
       say(`Withdrawing${of === 1 ? "" : `, step ${step} of ${of}`}. ${state === "asking" ? "Approve it in your wallet." : "Waiting for Base…"}`)
     );
-    say("Done. Your savings are back in your wallet.", "good", scan(hash));
+    say(
+      all
+        ? "Done. Your savings are back in your wallet."
+        : "Done, except for a part that can't be withdrawn right now. It stays in your savings. The lending vault may be short of cash, so try again later.",
+      "good",
+      scan(hash)
+    );
     await refreshSavings();
   });
 
@@ -291,9 +344,11 @@ const use = (found: FoundWallet): Promise<void> =>
   working(async () => {
     el<HTMLDialogElement>("wallets").close();
     connected = { wallet: await connect(found.provider), provider: found.provider };
-    found.provider.on?.("accountsChanged", () => {
-      if (connected?.provider === found.provider) disconnect();
-    });
+    if (!watched.has(found.provider)) {
+      watched.add(found.provider);
+      const { provider } = found;
+      onAccountLeft(provider, () => (connected?.provider === provider ? connected.wallet : undefined), disconnect);
+    }
     say("");
     void refreshSavings();
   });
@@ -330,7 +385,7 @@ async function fillAll(): Promise<void> {
     symbol === "ETH"
       ? await client.getBalance({ address: wallet })
       : await client.readContract({ address: SWAP_TOKENS[symbol].address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] });
-  if (symbol !== given()) return;
+  if (busy || symbol !== given()) return;
   amount.value = exact(symbol, held);
   sellAll = true;
   changed();

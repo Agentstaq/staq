@@ -103,6 +103,7 @@ function registerSwap(server: McpServer, staq: Staq): void {
           .number()
           .optional()
           .describe("Percent of the swap to save, 0 to 50. Leave out to follow the user's saving rule. 0 saves nothing."),
+        saveUsd: z.number().optional().describe("Or a fixed dollar amount to save from this swap, instead of a percent"),
         keepInSavings: z
           .boolean()
           .optional()

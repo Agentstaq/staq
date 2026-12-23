@@ -5,3 +5,5 @@ export const RETRYABLE_SKIPS: readonly string[] = [
   "not_deployed",
   "not_wallet_tx",
 ];
+
+export const SKIPS_LISTED_AGAIN: readonly string[] = RETRYABLE_SKIPS.filter((reason) => reason !== "not_wallet_tx");

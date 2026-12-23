@@ -32,6 +32,7 @@ function served(rateLimitPerIpPerMinute = 1_000, swaps = true) {
       return new Staq({} as Chain, {} as StaqApi);
     },
     rateLimitPerIpPerMinute,
+    clientIpHeader: "x-real-ip",
     swaps,
   });
   const fetchFromApp = async (input: string | URL | Request, init?: RequestInit) => app.request(new Request(input, init));
@@ -86,16 +87,17 @@ test("the caller's address reaches the API, and one address has a ceiling", asyn
   assert.equal((await initialize(app)).status, 200);
   assert.equal(callers[0], "1.2.3.4");
   assert.equal((await initialize(app)).status, 200);
-  assert.equal((await initialize(app)).status, 429);
+  assert.equal((await initialize(app, undefined, { "cf-connecting-ip": "9.9.9.9", "x-forwarded-for": "8.8.8.8" })).status, 429);
 });
 
-function initialize(app: ReturnType<typeof createApp>, protocolVersion = "2025-11-25") {
+function initialize(app: ReturnType<typeof createApp>, protocolVersion = "2025-11-25", headers: object = {}) {
   return app.request("/mcp", {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      "cf-connecting-ip": "1.2.3.4",
+      "x-real-ip": "1.2.3.4",
+      ...headers,
     },
     body: JSON.stringify({
       jsonrpc: "2.0",

@@ -42,6 +42,12 @@
 - **Every call carries a gas limit of 150% of what the simulation used.**
 - **No ETH is a warning, not a refusal,** because a wallet may have its gas paid,
   and STAQ must not stand in the way of a withdrawal.
+- **A wallet that can't sign can't set up over a different or paused stored
+  rule.** The stored rule would still decide, so "saving is on" would be false.
+- **Finishing a setup names the budget and the risk,** and keeps a budget the
+  user already set.
+- **A vault short of cash delays only what is in the vault.** Stocks and idle USDC
+  are withdrawn, and the answer says how much stays.
 - **The stored rule wins.** A percentage passed by an agent counts only for a
   wallet with no stored rule.
 - **Missed saves go as separate transactions,** because one transaction can

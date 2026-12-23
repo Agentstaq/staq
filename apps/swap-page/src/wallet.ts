@@ -24,6 +24,7 @@ export type Confirm = (hash: Hash) => Promise<void>;
 export type Progress = (step: number, of: number, state: "asking" | "waiting") => void;
 
 export class WalletProblem extends Error {}
+export class Unconfirmed extends WalletProblem {}
 
 const BASE = {
   chainId: "0x2105",
@@ -34,6 +35,8 @@ const BASE = {
 };
 const POLL_MS = 1_000;
 const POLLS = 180;
+const FAILED_POLLS = 30;
+const rest = (ms: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function findWallets(target: Window, found: (wallets: readonly FoundWallet[]) => void): void {
   const wallets = new Map<string, FoundWallet>();
@@ -54,16 +57,25 @@ export async function connect(provider: Provider): Promise<Address> {
   return accounts[0];
 }
 
+export function onAccountLeft(found: Provider, wallet: () => Address | undefined, left: () => void): void {
+  found.on?.("accountsChanged", (accounts) => {
+    const current = wallet();
+    const first = Array.isArray(accounts) ? (accounts[0] as string | undefined) : undefined;
+    if (current !== undefined && first?.toLowerCase() !== current.toLowerCase()) left();
+  });
+}
+
 export async function send(
   provider: Provider,
   wallet: Address,
   calls: readonly GassedCall[],
   confirm: Confirm,
-  progress: Progress
+  progress: Progress,
+  pause = rest
 ): Promise<Hash | undefined> {
   await useBase(provider);
   await sameAccount(provider, wallet);
-  if (calls.length > 1 && (await sendsTogether(provider, wallet))) return sendTogether(provider, wallet, calls, progress);
+  if (calls.length > 1 && (await sendsTogether(provider, wallet))) return sendTogether(provider, wallet, calls, progress, pause);
 
   let last: Hash | undefined;
   for (const [index, call] of calls.entries()) {
@@ -116,11 +128,20 @@ async function sendsTogether(provider: Provider, wallet: Address): Promise<boole
   }
 }
 
+export const SENT_BUT_UNCONFIRMED =
+  "Your wallet sent that, but it isn't confirmed yet, so I stopped there. Check your wallet's activity before trying again.";
+
+interface BatchStatus {
+  readonly status: number;
+  readonly receipts?: readonly { readonly transactionHash: Hash }[];
+}
+
 async function sendTogether(
   provider: Provider,
   wallet: Address,
   calls: readonly GassedCall[],
-  progress: Progress
+  progress: Progress,
+  pause: typeof rest
 ): Promise<Hash | undefined> {
   progress(1, 1, "asking");
   const sent = await ask<{ id: string }>(provider, "wallet_sendCalls", [
@@ -133,17 +154,16 @@ async function sendTogether(
     },
   ]);
   progress(1, 1, "waiting");
-  for (let poll = 0; poll < POLLS; poll += 1) {
-    const { status, receipts } = await ask<{ status: number; receipts?: { transactionHash: Hash }[] }>(
-      provider,
-      "wallet_getCallsStatus",
-      [sent.id]
-    );
+  let failed = 0;
+  for (let poll = 0; poll < POLLS && failed < FAILED_POLLS; poll += 1) {
+    const answer = await ask<BatchStatus>(provider, "wallet_getCallsStatus", [sent.id]).catch(() => undefined);
+    failed = answer === undefined ? failed + 1 : 0;
+    const status = answer?.status ?? 0;
     if (status >= 400) throw new WalletProblem("The transaction failed, so nothing was swapped or moved.");
-    if (status >= 200) return receipts?.at(-1)?.transactionHash;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    if (status >= 200) return answer?.receipts?.at(-1)?.transactionHash;
+    await pause(POLL_MS);
   }
-  throw new WalletProblem("It is taking longer than usual. Check your wallet's activity before trying again.");
+  throw new Unconfirmed(SENT_BUT_UNCONFIRMED);
 }
 
 async function ask<Answer>(provider: Provider, method: string, params: readonly unknown[] = []): Promise<Answer> {

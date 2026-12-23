@@ -5,6 +5,7 @@
 - **Applies to:**
   - `apps/mcp/src/profiles.ts`, `apps/mcp/src/schema.ts`
   - `apps/mcp/src/mcp.ts`, `apps/mcp/src/app.ts`
+  - the ChatGPT steps in `apps/frontend/site/agents/SKILL.md` and `index.html`
 
 ## Context
 
@@ -20,6 +21,8 @@
 
 - **ChatGPT is view only.** It gets `staq_status` and `staq_stocks`, both read
   only, and no answer holds a transaction, a message to sign, or a next step.
+- **The `/agents` skill tells ChatGPT's chat the same:** look things up, connect no
+  wallet, and send the user to another AI for trades and savings.
 - **View only wins over the address used.** Anything that names itself OpenAI,
   ChatGPT or Codex is view only on every path. The first answer sets a session
   id that keeps the whole connection view only.

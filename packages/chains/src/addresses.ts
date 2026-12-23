@@ -112,6 +112,8 @@ export const ENTRY_POINTS = [
   getAddress("0x433709009B8330FDa32311DF1C2AFA402eD8D009"),
 ] as const;
 
+export const STAQ_FEE_SAFE = getAddress("0xF709F05f17729e170628C6c57cC19b3D68d8a9De");
+
 export const NATIVE_TOKEN: Address = TOKENS.ETH.address;
 
 export function isNativeToken(address: Address): boolean {

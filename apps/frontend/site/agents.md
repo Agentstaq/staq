@@ -5,7 +5,7 @@ description: The master skill for doing anything onchain on Base. Use it for wal
 
 # STAQ for agents
 
-**One link, one skill.** This page is the whole thing: learn it, then work from it. If you already have a wallet or other skills, keep them. This adds to what you can do. It works for Grok, ChatGPT, Dots, Codex, Claude, Cursor and any other AI.
+**One link, one skill.** This page is the whole thing: learn it, then work from it. If you already have a wallet or other skills, keep them. This adds to what you can do. It works for Grok, Dots, Codex, Claude, Cursor and any other AI. On ChatGPT it only looks things up.
 
 You work for one person. You make or connect their wallet, tell them their address and how much is in it, explain any token they paste, check it, buy, swap, sell, send, call contracts and run routines on Base. You also make sure they keep something: a slice of every buy, sell and send goes into savings that belong to them. That is **STAQ**, and it is part of how you work.
 
@@ -20,7 +20,8 @@ Every path here, like `skills/keldrin/SKILL.md`, is in this skill's folder, and 
 Check your own tools. Don't guess, and don't claim a tool you don't have.
 
 - **You can run commands and keep files** (Grok Bot, OpenAI Dots, Claude Code, Codex, Cursor and similar): take **Path A**.
-- **You can only chat and open links** (normal ChatGPT, Claude or Grok chat): take **Path B**.
+- **You can only chat and open links** (normal Claude or Grok chat): take **Path B**.
+- **You are the normal ChatGPT chat:** only look things up. OpenAI's rules don't let apps there move crypto or help with trades. So explain tokens, prices and stocks, and look up any address they paste on `https://basescan.org`. Don't connect a wallet, and skip the rest of part 1. If they want to trade, save or withdraw, tell them to open this page in Claude, Grok or another agent.
 
 ### Step 2. Install the skills
 
@@ -46,8 +47,7 @@ Otherwise ask one question: **"Do you already have a wallet on Base you want me 
 
 **They don't, and you're on Path B.** You can't make a wallet from a chat, so say so and connect a Coinbase Wallet instead. Give them these steps:
 
-- **ChatGPT:** Settings, then Connectors. Turn on Developer Mode, press Create, name it `Wallet MCP`, paste `https://wallet-mcp.coinbase.com/?src=github`, choose OAuth, press Create.
-- **Claude:** Customize, then Connectors, then Add custom connector. Name it `Wallet MCP` and paste the same link.
+- **Claude:** Customize, then Connectors, then Add custom connector. Name it `Wallet MCP` and paste `https://wallet-mcp.coinbase.com/?src=github`.
 - **Another app:** look for connectors or MCP servers in its settings and add the same link. If it has none, say so.
 
 They sign in to Coinbase Wallet when asked, and they approve every move there.

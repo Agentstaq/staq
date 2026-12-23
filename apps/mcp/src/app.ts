@@ -9,15 +9,13 @@ import type { Staq } from "./staq.ts";
 export interface AppDeps {
   readonly staqFor: (callerIp: string | undefined) => Staq;
   readonly rateLimitPerIpPerMinute: number;
+  readonly clientIpHeader: string;
   readonly swaps: boolean;
 }
 
 const MAX_BODY_BYTES = 64 * 1024;
 const WINDOW_MS = 60_000;
 const MAX_TRACKED_IPS = 10_000;
-
-const callerIp = (c: Context): string | undefined =>
-  c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
 
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
@@ -29,7 +27,7 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/health", (c) => c.json({ ok: true }));
 
   const serve = async (c: Context, asked: ProfileName | undefined) => {
-    const ip = callerIp(c);
+    const ip = c.req.header(deps.clientIpHeader)?.trim() || undefined;
     if (!allow(ip ?? "unknown")) return c.json({ error: "rate_limited" }, 429);
     const body: unknown = c.req.method === "POST" ? await c.req.raw.clone().json().catch(() => undefined) : undefined;
     const profile = profileFor(asked, {

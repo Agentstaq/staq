@@ -6,7 +6,7 @@
   - `packages/swap/`
   - `apps/mcp/src/swaps.ts`, `apps/mcp/src/checkedSend.ts`
   - `apps/swap-page/`
-  - `deliversToStaq` in `packages/chains/src/verify.ts`
+  - `deliversToStaq` and `reportsToStaq` in `packages/chains/src/verify.ts`
 
 ## Context
 
@@ -31,7 +31,16 @@
 - **The user's minimum is enforced on chain.** It is 1% under the quote. The
   swap is quoted again at the time of sending, and a price under the agreed
   minimum goes back to the user.
-- **$1 to $1,000 a swap, and at most half of it saved.**
+- **$1 to $1,000 a swap, and at most half of it saved.** A percentage over half is
+  refused. A fixed dollar amount over half shrinks to half, and the user is told,
+  because a stored rule must not stop a small swap.
+- **The slice agreed is the slice sent.** The quote passes it on as `savePercent`
+  or `saveUsd`, so sending doesn't read the rule again. If the rule can't be read
+  and no slice was agreed, nothing is sent.
+- **Every STAQ swap can be recognised on chain,** so catch-up never saves from one
+  the user chose not to save on. The fee does this. A $DOZEN swap pays none, so
+  one that saves nothing makes a zero USDC transfer to the fee Safe instead.
+- **Swapping all USDC keeps back 0.000001** when the swap opens the savings account.
 - **Approvals are for the exact amount and end after 30 minutes.** A live Permit2
   approval is added to, never lowered or shortened.
 - **The web page builds the swap itself,** with the same package, from public
@@ -46,6 +55,13 @@
   live on a merge. `publish-page` copies it in with its security headers, and
   `site.test.ts` fails if the published copy differs from this one.
 - **The page can withdraw,** so money saved there never needs an agent to get out.
+  Each part is tested by itself, so a vault short of cash doesn't hold back the rest.
+- **What is sent is what was shown.** The form is read once for a quote and locked
+  while a swap is on its way.
+- **Once a wallet has sent something, an error reading its status never says to try
+  again.** The page keeps asking, then says to check the wallet's activity.
+- **Publishing replaces the page's rules** in `_headers` and `_redirects`.
+  Cloudflare joins repeated headers, so an old policy left behind would still apply.
 - **A wallet that would have to upgrade the account to send calls together** is
   sent them one at a time instead.
 

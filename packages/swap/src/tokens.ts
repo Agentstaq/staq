@@ -1,8 +1,8 @@
 import { getAddress, zeroAddress, type Address } from "viem";
-import { FEEDS, TOKENS } from "@staq/chains";
+import { FEEDS, STAQ_FEE_SAFE, TOKENS } from "@staq/chains";
 
 export const HUB = getAddress("0xBAd52264820F196258728ddBd2B6eE9076042b5A");
-export const FEE_RECIPIENT = getAddress("0xF709F05f17729e170628C6c57cC19b3D68d8a9De");
+export const FEE_RECIPIENT = STAQ_FEE_SAFE;
 export const SWAP_FEE_BPS = 50n;
 export const MIN_SWAP_USDC = 1_000_000n;
 export const MAX_SWAP_USDC = 1_000_000_000n;

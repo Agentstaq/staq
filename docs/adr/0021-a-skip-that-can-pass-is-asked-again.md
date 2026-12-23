@@ -4,7 +4,7 @@
 - **Date:** 2026-12-23
 - **Applies to:**
   - `apps/api/src/engine/retryable.ts`, `apps/api/src/engine/quote.ts` (`quote`, `isRetryable`), `apps/api/src/db/repos.ts` (`upsertQuote`)
-  - `packages/chains/src/verify.ts` (`resolveAction`, `userOperations`, `otherNativeLeg`), `packages/chains/src/addresses.ts` (`ENTRY_POINTS`)
+  - `packages/chains/src/verify.ts` (`resolveAction`, `userOperations`, `otherNativeLeg`, `nativeBalanceChange`), `packages/chains/src/addresses.ts` (`ENTRY_POINTS`)
 
 ## Context
 
@@ -30,6 +30,13 @@
 - **The ETH leg is the wallet's balance change over the trade's block,** with the
   gas the wallet itself paid added back. It is read only when the logs show one
   side of a trade, or none.
+  - **For a smart wallet that pays its own gas, its EntryPoint deposit counts as
+    part of the balance.** Gas can come out of an earlier deposit, and what is
+    left of a prefund stays there. Without the deposit, either one looked like
+    ETH traded: a USDC send read as a `buy`, and a claim as a `sell`. On 100
+    self-paid operations read from Base on 2026-12-23, balance plus deposit moved
+    by exactly the gas cost in 98. The other 2 moved more ETH than gas. By
+    balance alone, all 11 on EntryPoint v0.6 were misread.
   - If the balance can't be read, a trade with a token coming in is `unpriceable`
     and is asked again. An ordinary wallet's ETH send still shows in the
     transaction's `value`.

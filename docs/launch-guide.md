@@ -30,6 +30,15 @@ curl -s https://api.agentstaq.xyz/v1/health
 
 - [ ] In Railway, the newest API deployment is the one from your merge.
 - [ ] `https://agentstaq.xyz/swap/` does **not** show the swap page.
+- [ ] The request limit can't be dodged. This sends 61 requests in under a minute, each
+      claiming a different address:
+
+```bash
+for i in $(seq 1 61); do curl -s -o /dev/null -w "%{http_code}\n" -H "x-real-ip: 9.9.9.$i" https://api.agentstaq.xyz/v1/wallets/0x0000000000000000000000000000000000000001; done | tail -1
+```
+
+✅ It prints `429`. ❌ If it prints `200`, the limit can be dodged: tell me before you go on.
+
 - [ ] Install the new skill on your own Bankr wallet, make one small trade and check that
       it saves. This is the real test of whether the agent still forgets.
 

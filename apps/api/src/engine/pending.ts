@@ -7,6 +7,7 @@ export const MAX_CANDIDATES = 15;
 export interface WalletTx {
   readonly txHash: Hash;
   readonly timestamp: bigint;
+  readonly sentByWallet: boolean;
 }
 
 export interface PendingDeps {
@@ -41,7 +42,11 @@ export async function findPending(
     });
 
   const settled = await deps.settled(request.wallet, recent.map((tx) => tx.txHash));
-  const candidates = recent.filter((tx) => !settled.has(tx.txHash.toLowerCase())).slice(0, MAX_CANDIDATES);
+  const open = recent.filter((tx) => !settled.has(tx.txHash.toLowerCase()));
+  const chosen = new Set(
+    [...open.filter((tx) => tx.sentByWallet), ...open.filter((tx) => !tx.sentByWallet)].slice(0, MAX_CANDIDATES)
+  );
+  const candidates = open.filter((tx) => chosen.has(tx));
   const pending: PendingSave[] = [];
 
   for (const tx of candidates.reverse()) {

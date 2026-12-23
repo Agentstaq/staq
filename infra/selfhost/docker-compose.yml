@@ -37,6 +37,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      CLIENT_IP_HEADER: cf-connecting-ip
       DATABASE_URL: postgres://staq:${POSTGRES_PASSWORD}@db:5432/staq
     # Loopback only, for checking it from this machine. The public path is the tunnel.
     ports:
@@ -59,6 +60,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      CLIENT_IP_HEADER: cf-connecting-ip
       STAQ_API_URL: http://api:3000
       SWAPS: ${MCP_SWAPS:-on}
       BASE_RPC_PRIMARY: ${BASE_RPC_PRIMARY:-}

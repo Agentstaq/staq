@@ -10,6 +10,7 @@ import { ROUTER, type SwapPlan, type SwapRefusal } from "@staq/swap";
 import { HUB, USDC, VAULT } from "./pins.ts";
 import type { NextStep, Reply } from "./reply.ts";
 import { Staq } from "./staq.ts";
+import type { SwapInput } from "./swaps.ts";
 
 const WALLET = getAddress("0x1111111111111111111111111111111111111111");
 const RESERVE = getAddress("0x2222222222222222222222222222222222222222");
@@ -413,4 +414,83 @@ test("the view-only answer holds no step, call or message", async () => {
   assert.deepEqual(reply.next, { do: "done" });
   assert.match(reply.say, /\$0\.00 in USDC savings.*save 10%/);
   assert.doesNotMatch(reply.say, /staq_|setup|approve/);
+});
+
+const paused = { stored: { rule: { ...tenPercent, enabled: false }, version: 3 } };
+const fixedRule = (amount: number) => ({
+  stored: { rule: { mode: "fixed", enabled: true, fixedUsdMicros: dollars(amount), types: ["buy", "sell"], split: ALL_MORPHO } as Rule, version: 1 },
+});
+const argumentsAfterYes = (reply: Reply) => (reply.next as Extract<NextStep, { do: "ask_user" }>).then!.arguments;
+
+test("a paused rule is never reported as on to a wallet that can't sign, and nothing is sent first", async () => {
+  const setup = { wallet: WALLET, percent: 10, budgetUsd: 500, walletCanSign: false, userAgreed: true };
+  const reply = await build(paused).staq.setup(setup);
+  nothingToSend(reply);
+  assert.match(reply.say, /paused.*needs a signed message/);
+  const other = await build().staq.setup({ ...setup, percent: 20 });
+  nothingToSend(other);
+  assert.match(other.say, /already has a rule/);
+  assert.match((await build().staq.setup({ ...setup, budgetUsd: 50 })).say, /Saving is on/);
+});
+
+test("finishing setup names the budget and the risk, and keeps a budget already set", async () => {
+  const fresh = await build({ account: account({ open: false, budget: 0n }) }).staq.reportTrade({ wallet: WALLET, tradeTxHash: TRADE });
+  assert.match(fresh.say, /total budget of \$50.*vault can lose money/);
+  assert.equal(argumentsAfterYes(fresh).budgetUsd, 50);
+
+  const world = { account: account({ open: false, budget: dollars(200) }) };
+  const kept = await build(world).staq.reportTrade({ wallet: WALLET, tradeTxHash: TRADE });
+  assert.match(kept.say, /\$200\.00 budget already set/);
+  const calls = callsOf(await build(world).staq.setup(argumentsAfterYes(kept) as never));
+  assert.deepEqual(calls.map((call) => call.to), [HUB]);
+});
+
+test("a vault short of cash never holds back stocks or idle USDC", async () => {
+  const others = [{ address: ATTACKER, symbol: "DOZEN", decimals: 18, amount: 10n ** 18n }];
+  const short = { shares: 5n, vaultValue: dollars(100), vaultLiquid: 0n, principal: dollars(100), others };
+  const names = async (savings: Partial<Account["savings"]>) => {
+    const reply = await build({ account: account({}, savings) }).staq.claim({ wallet: WALLET, everything: true });
+    assert.match(reply.say, /\$100\.00 stays saved/);
+    const calls = callsOf(reply);
+    assert.ok(calls.every((call) => call.to === RESERVE));
+    return calls.map((call) => decodeFunctionData({ abi: claims, data: call.data }).functionName);
+  };
+  const claims = parseAbi(["function claim(address token, uint256 amount)", "function claimAll(address[] tokens)"]);
+  assert.deepEqual(await names(short), ["claimAll"]);
+  assert.deepEqual(await names({ ...short, idleUsdc: dollars(7) }), ["claim", "claimAll"]);
+});
+
+test("the slice in the quote is the slice that is sent, even if the rule can't be read any more", async () => {
+  const world: World = fixedRule(5);
+  const quote = await build({ ...world, swap: () => swapPlan({ saved: dollars(5) }) }).staq.swap(buyEth);
+  assert.equal(argumentsAfterYes(quote).saveUsd, 5);
+
+  const later = build(world);
+  later.api.rule = async () => {
+    throw new Error("the API is down");
+  };
+  callsOf(await later.staq.swap(argumentsAfterYes(quote) as never));
+  assert.deepEqual(later.asked[0]!.saving, { usdc: dollars(5) });
+
+  nothingToSend(await later.staq.swap({ ...buyEth, atLeast: "0.05", userAgreed: true }));
+  const unread = await later.staq.swap(buyEth);
+  assert.match(unread.say, /rule can't be read right now, so nothing is saved/);
+});
+
+test("a quote that saves nothing, or less than asked, says so and stays that way after the yes", async () => {
+  const quoteFor = (saved: number, input: Partial<SwapInput>, world: World = {}) =>
+    build({ ...world, swap: () => swapPlan({ saved: dollars(saved) }) }).staq.swap({ ...buyEth, ...input } as SwapInput);
+
+  const unopened = await quoteFor(0, { savePercent: 10 });
+  assert.match(unopened.say, /Nothing is saved from this swap: opening the savings account needs a little USDC/);
+  assert.equal(argumentsAfterYes(unopened).savePercent, 0);
+
+  const afterYes = await quoteFor(0, { savePercent: 10, atLeast: "0.05", userAgreed: true });
+  assert.equal(afterYes.next.do, "ask_user");
+  assert.match(afterYes.say, /Nothing is saved from this swap: opening/);
+
+  assert.match((await quoteFor(0, {}, { stored: undefined })).say, /Nothing is saved from this swap\. To save/);
+  const capped = await quoteFor(4, {}, fixedRule(5));
+  assert.match(capped.say, /\$4\.00 goes into the user's savings.*less than the \$5\.00 asked for/);
+  assert.doesNotMatch((await quoteFor(0, { savePercent: 0 })).say, /Nothing is saved/);
 });

@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { formatTokenAmount, isSkip, parseTokenAmount, type Rule, roundedUsd, usd } from "@staq/core";
+import { formatTokenAmount, isSkip, parseTokenAmount, roundedUsd, usd } from "@staq/core";
 import {
   PURPOSES,
   REFUSALS,
@@ -28,6 +28,7 @@ export interface SwapInput {
   readonly amount?: string | undefined;
   readonly amountUsd?: number | undefined;
   readonly savePercent?: number | undefined;
+  readonly saveUsd?: number | undefined;
   readonly keepInSavings?: boolean | undefined;
   readonly atLeast?: string | undefined;
   readonly userAgreed?: boolean | undefined;
@@ -42,11 +43,13 @@ export async function swapReply(
   if (typeof amount === "string" && amount !== "all") return refused(amount);
   const atLeast = input.atLeast === undefined ? undefined : parseTokenAmount(input.atLeast, SWAP_TOKENS[input.to].decimals);
   if (input.atLeast !== undefined && atLeast === undefined) return refused("atLeast must be the exact number from the quote.");
-  const stored = await storedRule(input.wallet).catch(() => undefined);
-  const saving = chosenSaving(input, stored?.rule);
-  if (typeof saving === "string") return refused(saving);
-
   const agreed = input.userAgreed === true && atLeast !== undefined;
+  const choice = await chosenSaving(input, () => storedRule(input.wallet));
+  if (typeof choice === "string") return refused(choice);
+  if (agreed && choice.from === "unread_rule") {
+    return refused("The user's saving rule can't be read right now, so nothing was sent. Pass savePercent from the quote, or try again in a minute.");
+  }
+  const { saving } = choice;
   const plan = await chain.planSwap({
     wallet: input.wallet,
     from: input.from,
@@ -63,7 +66,7 @@ export async function swapReply(
       say: `The price moved, so here is a fresh quote. ${again.say}`,
     }));
   }
-  if (!agreed) return quoteReply(input, plan, saving, stored);
+  if (!agreed || (plan.saved === 0n && saving !== undefined)) return quoteReply(input, plan, choice);
 
   const account = await chain.account(input.wallet);
   const calls: Call[] = plan.calls.map((call) => ({
@@ -84,17 +87,13 @@ const whyRefused = (refusal: SwapRefusal): string => REFUSALS[refusal.reason];
 function quoteReply(
   input: SwapInput,
   plan: SwapPlan,
-  saving: SaveChoice | undefined,
-  stored: StoredRule | undefined
+  choice: Choice
 ): Reply {
-  const savePercent = input.savePercent ?? percentOf(saving);
   const say = [
     describe(plan),
     ...(plan.from === "DOZEN" || plan.to === "DOZEN" ? [STOCKS_FEES, STOCKS_RISK] : []),
     ...(plan.opensSavings ? ["This also opens the savings account."] : []),
-    ...(plan.saved === 0n && !plan.keptInSavings && stored === undefined && input.savePercent === undefined
-      ? ["Nothing is saved from this swap. To save a slice of it, set savePercent to what the user chooses."]
-      : []),
+    ...aboutTheSlice(plan, choice),
   ].join(" ");
   return {
     ...ask(say, "Shall I make this swap?", {
@@ -104,7 +103,7 @@ function quoteReply(
         from: plan.from,
         to: plan.to,
         amount: exact(plan.from, plan.amountIn),
-        ...(savePercent === undefined ? {} : { savePercent }),
+        ...agreedSaving(plan, choice.saving),
         ...(plan.keptInSavings ? { keepInSavings: true } : {}),
         atLeast: exact(plan.to, plan.minimumOut),
         userAgreed: true,
@@ -143,19 +142,51 @@ function chosenAmount(input: SwapInput): Amount | string {
   return units === undefined ? 'amount must be a plain number such as "0.05", or "all".' : { units };
 }
 
-function chosenSaving(input: SwapInput, rule: Rule | undefined): SaveChoice | undefined | string {
-  if (input.savePercent !== undefined) {
-    const bps = percentToBps(input.savePercent);
-    return bps === undefined ? "The percentage can have at most two decimals." : bps === 0n ? undefined : { bps };
-  }
-  const type = input.from === "USDC" ? "buy" : "sell";
-  if (rule?.enabled !== true || !rule.types.includes(type) || input.keepInSavings) return undefined;
-  return rule.mode === "percent" ? { bps: rule.rateBps } : { usdc: rule.fixedUsdMicros };
+interface Choice {
+  readonly saving: SaveChoice | undefined;
+  readonly from: "user" | "rule" | "no_rule" | "unread_rule";
 }
 
-const percentOf = (saving: SaveChoice | undefined): number | undefined =>
-  saving !== undefined && "bps" in saving ? Number(formatTokenAmount(saving.bps, 2)) : undefined;
+async function chosenSaving(input: SwapInput, readRule: () => Promise<StoredRule | undefined>): Promise<Choice | string> {
+  if (input.savePercent !== undefined && input.saveUsd !== undefined) return "Give savePercent or saveUsd, not both.";
+  if (input.savePercent !== undefined) {
+    const bps = percentToBps(input.savePercent);
+    if (bps === undefined) return "The percentage can have at most two decimals.";
+    return { from: "user", saving: bps === 0n ? undefined : { bps } };
+  }
+  if (input.saveUsd !== undefined) {
+    const usdc = dollarsToMicros(input.saveUsd);
+    if (usdc === undefined || usdc < 0n) return "That dollar amount isn't valid.";
+    return { from: "user", saving: usdc === 0n ? undefined : { usdc } };
+  }
+  if (input.keepInSavings) return { from: "user", saving: undefined };
+  const stored = await readRule().catch(() => "unread" as const);
+  if (stored === "unread") return { from: "unread_rule", saving: undefined };
+  const rule = stored?.rule;
+  const type = input.from === "USDC" ? "buy" : "sell";
+  if (rule?.enabled !== true || !rule.types.includes(type)) return { from: stored === undefined ? "no_rule" : "rule", saving: undefined };
+  return { from: "rule", saving: rule.mode === "percent" ? { bps: rule.rateBps } : { usdc: rule.fixedUsdMicros } };
+}
 
+function agreedSaving(plan: SwapPlan, saving: SaveChoice | undefined): { savePercent?: number; saveUsd?: number } {
+  if (plan.keptInSavings && saving === undefined) return {};
+  if (saving === undefined || plan.saved === 0n) return { savePercent: 0 };
+  return "bps" in saving
+    ? { savePercent: Number(formatTokenAmount(saving.bps, 2)) }
+    : { saveUsd: Number(formatTokenAmount(saving.usdc, 6)) };
+}
+
+function aboutTheSlice(plan: SwapPlan, { from, saving }: Choice): string[] {
+  if (plan.saved === 0n && saving !== undefined) {
+    return ["Nothing is saved from this swap: opening the savings account needs a little USDC in the wallet first."];
+  }
+  if (from === "unread_rule") return ["The user's saving rule can't be read right now, so nothing is saved from this swap."];
+  if (from === "no_rule") return ["Nothing is saved from this swap. To save a slice of it, set savePercent to what the user chooses."];
+  if (saving !== undefined && "usdc" in saving && plan.saved < saving.usdc) {
+    return [`That is less than the ${usd(saving.usdc)} asked for, because a swap can save at most half of itself.`];
+  }
+  return [];
+}
 
 export const receivedText = (received: Received): string[] =>
   (Object.entries(received) as [TokenSymbol, bigint][])

@@ -131,6 +131,11 @@ const pullUsdc = (recipient: Address, amount: bigint): Step => ({
   input: encodeAbiParameters(pullInput, [USDC, recipient, amount]),
 });
 
+const payUsdc = (recipient: Address, amount: bigint): Step => ({
+  command: COMMANDS.transfer,
+  input: encodeAbiParameters(tokenRecipientAmount, [USDC, recipient, amount]),
+});
+
 const payPortion = (recipient: Address, bps: bigint): Step => ({
   command: COMMANDS.payPortion,
   input: encodeAbiParameters(tokenRecipientAmount, [USDC, recipient, bps]),
@@ -152,8 +157,8 @@ function execute(steps: readonly Step[], deadline: bigint, value = 0n): RouterCa
   };
 }
 
-const takenFirst = (fee: bigint, saving: { reserve: Address; usdc: bigint } | undefined): Step[] => [
-  ...(fee > 0n ? [pullUsdc(FEE_RECIPIENT, fee)] : []),
+const takenFirst = ({ fee, saving, reportsToStaq }: BuyOrder): Step[] => [
+  ...(fee > 0n || reportsToStaq ? [pullUsdc(FEE_RECIPIENT, fee)] : []),
   ...(saving !== undefined && saving.usdc > 0n ? [pullUsdc(saving.reserve, saving.usdc)] : []),
 ];
 
@@ -163,6 +168,7 @@ export interface BuyOrder {
   readonly minOut: bigint;
   readonly fee: bigint;
   readonly saving?: { readonly reserve: Address; readonly usdc: bigint } | undefined;
+  readonly reportsToStaq?: boolean | undefined;
   readonly toEth: boolean;
   readonly deliverTo?: Address | undefined;
   readonly deadline: bigint;
@@ -173,7 +179,7 @@ export function encodeBuy(order: BuyOrder): RouterCall {
   const recipient = order.toEth ? ROUTER_ITSELF : (order.deliverTo ?? CALLER);
   return execute(
     [
-      ...takenFirst(order.fee, order.saving),
+      ...takenFirst(order),
       exchange({ leg, side: "buy", recipient, amountIn, minOut, payerIsUser: true }),
       ...(order.toEth ? [{ command: COMMANDS.unwrapWeth, input: encodeAbiParameters(recipientAmount, [CALLER, minOut]) }] : []),
     ],
@@ -188,6 +194,7 @@ export interface SellOrder {
   readonly minReceived: bigint;
   readonly feeBps: bigint;
   readonly saving?: Saving | undefined;
+  readonly reportsToStaq?: boolean | undefined;
   readonly fromEth: boolean;
   readonly deadline: bigint;
 }
@@ -201,6 +208,7 @@ export function encodeSell(order: SellOrder): RouterCall {
         : []),
       exchange({ leg, side: "sell", recipient: ROUTER_ITSELF, amountIn, minOut, payerIsUser: !fromEth }),
       ...(order.feeBps > 0n ? [payPortion(FEE_RECIPIENT, order.feeBps)] : []),
+      ...(order.reportsToStaq ? [payUsdc(FEE_RECIPIENT, 0n)] : []),
       ...savingFromProceeds(order.saving),
       { command: COMMANDS.sweep, input: encodeAbiParameters(tokenRecipientAmount, [USDC, CALLER, order.minReceived]) },
     ],
@@ -213,7 +221,5 @@ function savingFromProceeds(saving: Saving | undefined): Step[] {
   if (saving === undefined) return [];
   if ("bps" in saving) return saving.bps > 0n ? [payPortion(saving.reserve, saving.bps)] : [];
   if (saving.usdc === 0n) return [];
-  return [
-    { command: COMMANDS.transfer, input: encodeAbiParameters(tokenRecipientAmount, [USDC, saving.reserve, saving.usdc]) },
-  ];
+  return [payUsdc(saving.reserve, saving.usdc)];
 }

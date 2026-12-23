@@ -1,6 +1,7 @@
 import {
   decodeEventLog,
   isAddressEqual,
+  parseAbi,
   parseAbiItem,
   zeroAddress,
   type Address,
@@ -8,7 +9,7 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { isSkip, skip, type Skip, type TxType } from "@staq/core";
-import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, TOKENS, UNISWAP_V4 } from "./addresses.ts";
+import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, STAQ_FEE_SAFE, TOKENS, UNISWAP_V4 } from "./addresses.ts";
 import type { BaseClient } from "./client.ts";
 
 const transferEvent = parseAbiItem(
@@ -23,6 +24,7 @@ const userOperationEvent = parseAbiItem(
 );
 
 const beforeExecutionEvent = parseAbiItem("event BeforeExecution()");
+const entryPointAbi = parseAbi(["function balanceOf(address account) view returns (uint256)"]);
 
 export interface TokenDelta {
   readonly token: Address;
@@ -94,7 +96,8 @@ export async function verifySourceTx(
   const isStaqTx =
     touched.some((address) => options.staqAddresses.some((staq) => isAddressEqual(address, staq))) ||
     deliversToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
-    paysOutIndex(receipt, wallet, options.indexTokens ?? []);
+    paysOutIndex(receipt, wallet, options.indexTokens ?? []) ||
+    reportsToStaq(receipt, wallet);
   // The recursion guard: STAQ's own saves and claims must never themselves be
   // treated as qualifying trades, or a save triggers a save.
   if (isStaqTx) return skip("staq_tx");
@@ -117,6 +120,7 @@ export async function verifySourceTx(
 interface WalletAction {
   readonly logs: TransactionReceipt["logs"];
   readonly gasPaidByWallet: bigint;
+  readonly gasDeposits: readonly Address[];
   readonly valueSent: bigint;
 }
 
@@ -130,22 +134,25 @@ async function resolveAction(
   if (operations.length === 0) {
     const transaction = await client.getTransaction({ hash: receipt.transactionHash });
     if (!isAddressEqual(transaction.from, wallet)) return skip("not_wallet_tx");
-    return { logs: receipt.logs, gasPaidByWallet: transactionFee(receipt), valueSent: transaction.value ?? 0n };
+    return { logs: receipt.logs, gasPaidByWallet: transactionFee(receipt), gasDeposits: [], valueSent: transaction.value ?? 0n };
   }
 
   const own = operations.filter((operation) => isAddressEqual(operation.sender, wallet));
   if (own.length === 0) return skip("not_wallet_tx");
   const succeeded = own.filter((operation) => operation.success);
   if (succeeded.length === 0) return skip("tx_failed", "user operation reverted");
+  const selfPaid = own.filter((operation) => !operation.sponsored);
 
   return {
     logs: operations.length === 1 ? receipt.logs : succeeded.flatMap((operation) => operation.logs),
-    gasPaidByWallet: own.reduce((sum, operation) => (operation.sponsored ? sum : sum + operation.gasCost), 0n),
+    gasPaidByWallet: selfPaid.reduce((sum, operation) => sum + operation.gasCost, 0n),
+    gasDeposits: [...new Set(selfPaid.map((operation) => operation.entryPoint))],
     valueSent: 0n,
   };
 }
 
 interface UserOperation {
+  readonly entryPoint: Address;
   readonly sender: Address;
   readonly success: boolean;
   readonly sponsored: boolean;
@@ -166,6 +173,7 @@ function userOperations(receipt: TransactionReceipt): UserOperation[] {
       });
       if (decoded.eventName === "UserOperationEvent") {
         operations.push({
+          entryPoint: log.address,
           sender: decoded.args.sender,
           success: decoded.args.success,
           sponsored: !isAddressEqual(decoded.args.paymaster, zeroAddress),
@@ -198,7 +206,7 @@ async function otherNativeLeg(
   if (sent && received) return undefined;
   if (!sent && !received && convertsItsOwnWeth(receipt, wallet)) return undefined;
 
-  const change = await nativeBalanceChange(client, receipt, wallet, action.gasPaidByWallet);
+  const change = await nativeBalanceChange(client, receipt, wallet, action);
   if (change === undefined && !sent && action.valueSent === 0n) {
     return skip("unpriceable", "the wallet's ETH movement could not be read");
   }
@@ -211,13 +219,19 @@ async function nativeBalanceChange(
   client: BaseClient,
   receipt: TransactionReceipt,
   wallet: Address,
-  gasPaidByWallet: bigint
+  { gasPaidByWallet, gasDeposits }: WalletAction
 ): Promise<bigint | undefined> {
-  try {
-    const [before, after] = await Promise.all([
-      client.getBalance({ address: wallet, blockNumber: receipt.blockNumber - 1n }),
-      client.getBalance({ address: wallet, blockNumber: receipt.blockNumber }),
+  const heldAt = async (blockNumber: bigint): Promise<bigint> => {
+    const amounts = await Promise.all([
+      client.getBalance({ address: wallet, blockNumber }),
+      ...gasDeposits.map((address) =>
+        client.readContract({ address, abi: entryPointAbi, functionName: "balanceOf", args: [wallet], blockNumber })
+      ),
     ]);
+    return amounts.reduce((sum, amount) => sum + amount, 0n);
+  };
+  try {
+    const [before, after] = await Promise.all([heldAt(receipt.blockNumber - 1n), heldAt(receipt.blockNumber)]);
     return after - before + gasPaidByWallet;
   } catch {
     return undefined;
@@ -364,6 +378,19 @@ function deliversToStaq(
       const isOurDelivery =
         isAddressEqual(from, UNISWAP_V4.universalRouter) || indexTokens.some((token) => isAddressEqual(log.address, token));
       return isOurDelivery && staqAddresses.some((staq) => isAddressEqual(to, staq));
+    } catch {
+      return false;
+    }
+  });
+}
+
+function reportsToStaq(receipt: TransactionReceipt, wallet: Address): boolean {
+  return receipt.logs.some((log) => {
+    if (!isAddressEqual(log.address, TOKENS.USDC.address)) return false;
+    try {
+      const { from, to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      const paidBySwap = isAddressEqual(from, UNISWAP_V4.universalRouter) || isAddressEqual(from, wallet);
+      return paidBySwap && isAddressEqual(to, STAQ_FEE_SAFE);
     } catch {
       return false;
     }

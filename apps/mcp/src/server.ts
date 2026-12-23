@@ -8,8 +8,9 @@ import { Staq } from "./staq.ts";
 const config = loadConfig();
 const chain = new BaseChain(config.rpcUrls);
 const app = createApp({
-  staqFor: (callerIp) => new Staq(chain, new HttpStaqApi(config.apiUrl, callerIp)),
+  staqFor: (callerIp) => new Staq(chain, new HttpStaqApi(config.apiUrl, callerIp === undefined ? {} : { [config.clientIpHeader]: callerIp })),
   rateLimitPerIpPerMinute: config.rateLimitPerIpPerMinute,
+  clientIpHeader: config.clientIpHeader,
   swaps: config.swaps,
 });
 

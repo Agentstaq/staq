@@ -10,6 +10,7 @@ export interface SavingsCall {
   readonly data: Hex;
   readonly value: bigint;
   readonly purpose: "withdraw_usdc" | "withdraw_stocks";
+  readonly ifRefused?: SavingsCall;
 }
 
 export interface SavingsView {
@@ -34,6 +35,7 @@ export async function readSavings(client: SwapClient, wallet: Address): Promise<
       ? 0n
       : await client.readContract({ address: vault, abi: erc4626Abi, functionName: "convertToAssets", args: [shares] });
   const usdc = idle + earning;
+  const claimIdle: SavingsCall = { to: reserve, data: encodeClaim(USDC, idle) as Hex, value: 0n, purpose: "withdraw_usdc" };
   return {
     reserve,
     usdc,
@@ -42,14 +44,15 @@ export async function readSavings(client: SwapClient, wallet: Address): Promise<
     withdrawAll: [
       ...(usdc === 0n
         ? []
-        : [
-            {
-              to: reserve,
-              data: (shares > 0n ? encodeRedeemAndClaim(vault, USDC) : encodeClaim(USDC, idle)) as Hex,
-              value: 0n,
-              purpose: "withdraw_usdc" as const,
-            },
-          ]),
+        : shares === 0n
+          ? [claimIdle]
+          : [
+              {
+                ...claimIdle,
+                data: encodeRedeemAndClaim(vault, USDC) as Hex,
+                ...(idle === 0n ? {} : { ifRefused: claimIdle }),
+              },
+            ]),
       ...(stocks === 0n
         ? []
         : [{ to: reserve, data: encodeClaimAll([STOCKS_INDEX]) as Hex, value: 0n, purpose: "withdraw_stocks" as const }]),

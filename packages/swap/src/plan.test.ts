@@ -12,6 +12,7 @@ import {
   USDC,
   WETH,
   encodeBuy,
+  encodeSell,
   lossBps,
   planSwap,
   priceAtTick,
@@ -193,8 +194,6 @@ test("size, balance and pairs are held to their limits", async () => {
   assert.equal(await refusedFor({}, { from: "USDC", to: "USDC" }), "needs_usdc_side");
   assert.equal(await refusedFor({}, { keepInSavings: true }), "only_stocks_in_savings");
   assert.equal(await refusedFor({}, { saving: { bps: 5_001n } }), "saving_too_big");
-  assert.equal(await refusedFor({}, { saving: { usdc: dollars(51) } }), "saving_too_big");
-  assert.equal(await refusedFor({}, { from: "ETH", to: "USDC", saving: { usdc: dollars(5_000) } }), "saving_too_big");
 });
 
 test("selling all ETH keeps some for gas", async () => {
@@ -272,4 +271,53 @@ test("the token list holds only addresses that are different and known", () => {
   const addresses = Object.values(SWAP_TOKENS).map((token) => token.address);
   assert.equal(new Set(addresses).size, addresses.length);
   assert.ok(!addresses.includes(WETH));
+});
+
+test("half can be saved from a sell as well as from a buy", async () => {
+  for (const request of [{}, { from: "ETH", to: "USDC", amount: { units: E18 / 10n } }] as const) {
+    const plan = await planned({}, { ...request, saving: { bps: 5_000n } });
+    assert.ok(plan.saved > 0n);
+  }
+});
+
+test("a fixed save never stops a small swap: it shrinks to half of it", async () => {
+  assert.equal((await planned({}, { amount: { usd: dollars(8) }, saving: { usdc: dollars(5) } })).saved, dollars(4));
+  assert.equal((await planned({}, { amount: { usd: dollars(10) }, saving: { usdc: dollars(5) } })).saved, dollars(5));
+  const sell = await planned({}, { from: "ETH", to: "USDC", amount: { usd: dollars(8) }, saving: { usdc: dollars(5) } });
+  assert.ok(sell.saved > dollars(3.9) && sell.saved <= sell.minimumOut, String(sell.saved));
+});
+
+test("swapping all USDC leaves what opening the savings account takes", async () => {
+  const world = { open: false, usdc: dollars(100) };
+  assert.equal((await planned(world, { amount: "all", saving: { bps: 1_000n } })).amountIn, dollars(100) - 1n);
+  assert.equal((await planned(world, { amount: "all" })).amountIn, dollars(100));
+  assert.equal((await planned({ usdc: dollars(100) }, { amount: "all", saving: { bps: 1_000n } })).amountIn, dollars(100));
+  assert.equal(await refusedFor({ open: false, usdc: 0n }, { amount: "all", saving: { bps: 1_000n } }), "too_small");
+});
+
+test("an unlimited router approval about to end is renewed as it was, without widening the token's own approval", async () => {
+  const unlimited = (1n << 160n) - 1n;
+  const soon = Number(NOW) + 600;
+  const { erc20, permit2 } = approvals(await planned({ toRouter: [unlimited, soon, 0], toPermit2: 0n }));
+  assert.deepEqual(erc20, [[UNISWAP_V4.permit2, dollars(100)]]);
+  assert.deepEqual(permit2, [[USDC, ROUTER, unlimited, Number(NOW) + 1_800]]);
+});
+
+test("a stocks swap with no fee and no save still tells STAQ about itself", () => {
+  const pool = {
+    index: STOCKS_INDEX,
+    key: { currency0: STOCKS_INDEX, currency1: USDC, fee: 0, tickSpacing: 1, hooks: getAddress("0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888") },
+    zeroForOne: false,
+  };
+  const order = { leg: { kind: "stocks", pool }, amountIn: dollars(20), minOut: 5n, deadline: NOW + 1_200n } as const;
+  const commandsOf = (data: Hex) => Buffer.from(decodeFunctionData({ abi: routerAbi, data }).args[0].slice(2), "hex");
+  const inputOf = (data: Hex, index: number) => decodeFunctionData({ abi: routerAbi, data }).args[1][index]!;
+
+  const buy = encodeBuy({ ...order, fee: 0n, toEth: false, reportsToStaq: true }).data;
+  assert.equal(commandsOf(buy)[0], COMMANDS.pullWithPermit2);
+  assert.deepEqual(decodeAbiParameters(parseAbiParameters("address, address, uint160"), inputOf(buy, 0)), [USDC, FEE_RECIPIENT, 0n]);
+
+  const sell = encodeSell({ ...order, minReceived: 5n, feeBps: 0n, fromEth: false, reportsToStaq: true }).data;
+  assert.equal(commandsOf(sell)[1], COMMANDS.transfer);
+  assert.deepEqual(decodeAbiParameters(parseAbiParameters("address, address, uint256"), inputOf(sell, 1)), [USDC, FEE_RECIPIENT, 0n]);
 });

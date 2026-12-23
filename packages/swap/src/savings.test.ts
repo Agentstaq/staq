@@ -49,3 +49,10 @@ test("savings count the idle and the earning part, and none are shown before the
   assert.deepEqual([usdc, earning], [11n, 6n]);
   assert.deepEqual(await steps({ usdc: 5n, open: false }), []);
 });
+
+test("when the vault can't pay, the idle USDC can still be taken out by itself", async () => {
+  const { withdrawAll } = await readSavings(holding({ usdc: 5n, shares: 3n, stocks: 9n }), WALLET);
+  const { functionName, args } = decodeFunctionData({ abi: reserveAbi, data: withdrawAll[0]!.ifRefused!.data });
+  assert.deepEqual([functionName, ...args], ["claim", USDC, 5n]);
+  assert.equal((await readSavings(holding({ shares: 3n }), WALLET)).withdrawAll[0]!.ifRefused, undefined);
+});

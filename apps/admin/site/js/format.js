@@ -44,3 +44,10 @@ export function signed(n, formatter = count) {
   if (n === 0) return "no change";
   return `${n > 0 ? "+" : "−"}${formatter(Math.abs(n))}`;
 }
+
+export function tinyMoney(n) {
+  if (n == null || Number.isNaN(n)) return "–";
+  return n !== 0 && Math.abs(n) < 0.01 ? `$${n.toLocaleString("en-US", { maximumSignificantDigits: 4, maximumFractionDigits: 20 })}` : money(n);
+}
+
+export const change24h = (n) => (n == null ? "24h change not given" : `${n > 0 ? "+" : ""}${n.toFixed(2)}% in 24h`);

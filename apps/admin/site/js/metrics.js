@@ -1,5 +1,96 @@
+import { isTeam } from "./team.js";
+
 export const DAY = 86400;
 export const WEEK = 7 * DAY;
+export const SETUP_DUST_USD = 0.001;
+
+const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const NATIVE = "0x0000000000000000000000000000000000000000";
+
+export function readSaves(logs) {
+  const all = (logs || [])
+    .filter((log) => log.kind === "save")
+    .map((log) => {
+      const token = log.token === USDC ? "usdc" : log.token === NATIVE ? "eth" : log.token;
+      return {
+        owner: String(log.owner).toLowerCase(),
+        token,
+        usd: token === "usdc" ? Number(BigInt(log.amount)) / 1e6 : 0,
+        eth: token === "eth" ? Number(BigInt(log.amount)) / 1e18 : 0,
+        ts: log.ts || 0,
+        tx: log.tx,
+        block: log.block,
+        coded: log.coded,
+      };
+    });
+  const isSetup = (save) => save.token === "usdc" && save.usd < SETUP_DUST_USD;
+  return { saves: all.filter((save) => !isSetup(save)), setups: all.filter(isSetup) };
+}
+
+export function productTotals({ saves, created, now }) {
+  const savers = new Set(saves.map((save) => save.owner));
+  const outside = (wallets) => [...wallets].filter((wallet) => !isTeam(wallet)).length;
+  const outsideSaves = saves.filter((save) => !isTeam(save.owner));
+  const sum = (list) => list.reduce((total, save) => total + save.usd, 0);
+  const within = (days) => new Set(saves.filter((save) => save.ts > now - days * DAY && save.ts <= now).map((save) => save.owner));
+  const checked = saves.filter((save) => typeof save.coded === "boolean");
+  return {
+    reserves: created.length,
+    reservesOutside: outside(new Set(created.map((log) => log.owner))),
+    savers: savers.size,
+    saversOutside: outside(savers),
+    saves: saves.length,
+    savesOutside: outsideSaves.length,
+    usd: sum(saves),
+    usdOutside: sum(outsideSaves),
+    eth: saves.reduce((total, save) => total + save.eth, 0),
+    active7: within(7).size,
+    active30: within(30).size,
+    active30Outside: outside(within(30)),
+    last: saves.reduce((latest, save) => Math.max(latest, save.ts), 0),
+    coded: checked.filter((save) => save.coded).length,
+    codeChecked: checked.length,
+  };
+}
+
+export function directTotals(logs) {
+  const usd = (list) => list.reduce((total, log) => total + Number(BigInt(log.amount)) / 1e6, 0);
+  const outside = logs.filter((log) => !isTeam(log.owner));
+  return { count: logs.length, usd: usd(logs), usdOutside: usd(outside), last: logs.reduce((latest, log) => Math.max(latest, log.ts), 0) };
+}
+
+export function reservesPerBucket(created, window) {
+  const n = Math.round((window.end - window.start) / window.bucket);
+  const buckets = Array.from({ length: n }, (_, i) => ({ start: window.start + i * window.bucket, team: 0, outside: 0 }));
+  for (const log of created) {
+    if (!log.ts || log.ts < window.start || log.ts >= window.end) continue;
+    buckets[Math.floor((log.ts - window.start) / window.bucket)][isTeam(log.owner) ? "team" : "outside"] += 1;
+  }
+  return buckets;
+}
+
+export function stockSaves({ rows, arrivals, navPerShare }) {
+  const holding = (rows || []).filter((row) => row.stocks > 0);
+  const shares = holding.reduce((total, row) => total + row.stocks, 0);
+  const received = arrivals.reduce((total, log) => total + Number(BigInt(log.amount)) / 1e18, 0);
+  return { reserves: holding.length, shares, usd: navPerShare == null ? null : shares * navPerShare, buys: arrivals.length, received };
+}
+
+export function unpricedText({ unpriced, total }) {
+  if (!unpriced.length) return "";
+  if (unpriced.length === total) return `None of the ${total} stocks has a price right now. `;
+  return `No onchain price for ${new Intl.ListFormat("en-GB").format(unpriced)}. `;
+}
+
+export function automaticStockBuys(stocks) {
+  if (!stocks) return { state: "unknown", unpriced: [], reason: "Not read yet." };
+  if (!stocks.ok) return { state: "unknown", unpriced: [], reason: "The STAQ API didn't answer about its index." };
+  if (!stocks.body?.index) return { state: "off", unpriced: [], reason: "The API has no index set, so every save stays in USDC." };
+  const total = (stocks.body.stocks || []).length;
+  const unpriced = (stocks.body.stocks || []).filter((stock) => stock.valueUsdMicros === undefined).map((stock) => stock.symbol || stock.token);
+  if (!stocks.body.complete) return { state: "paused", unpriced, total, reason: "The API only buys when every stock has an onchain price, so the stocks share of a save goes into the reserve as USDC instead." };
+  return { state: "on", unpriced, total, reason: "Every stock is priced, so a save big enough to meet the minimum can buy $DOZEN into the reserve." };
+}
 
 export const RANGES = [
   { key: "7d", label: "7 days", days: 7 },
@@ -134,5 +225,5 @@ export function reserveTotals(rows) {
   const inVault = rows.reduce((sum, row) => sum + row.inVault, 0);
   const principal = rows.reduce((sum, row) => sum + row.principal, 0);
   const earned = rows.filter((row) => row.hasPrincipal && row.inVault > 0).reduce((sum, row) => sum + Math.max(0, row.inVault - row.principal), 0);
-  return { idle, inVault, principal, earned, held: idle + inVault, funded: rows.filter((row) => row.idle + row.inVault > 0).length, count: rows.length };
+  return { idle, inVault, principal, earned, held: idle + inVault, funded: rows.filter((row) => row.idle + row.inVault >= SETUP_DUST_USD || row.stocks > 0).length, count: rows.length };
 }

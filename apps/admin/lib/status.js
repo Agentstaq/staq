@@ -1,3 +1,5 @@
+import { getJson, timed } from "./fetching.js";
+
 const PUBLIC_API = "https://api.agentstaq.xyz";
 const REPO = "Agentstaq/staq";
 const DEFAULT_VAULT = "0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61";
@@ -15,30 +17,6 @@ const MORPHO_QUERY = `query Vault($address: String!, $chainId: Int!, $since: Int
   }
 }`;
 
-async function timed(work, ms = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  const started = Date.now();
-  try {
-    const response = await work(controller.signal);
-    const text = await response.text();
-    let body = null;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = { raw: text.slice(0, 200) };
-    }
-    const servedBy = response.headers.get("x-railway-request-id") || /railway/i.test(response.headers.get("server") || "") ? "railway" : response.headers.get("cf-ray") ? "cloudflare" : "unknown";
-    return { ok: response.ok, status: response.status, ms: Date.now() - started, servedBy, body };
-  } catch (error) {
-    return { ok: false, status: 0, ms: Date.now() - started, error: error.name === "AbortError" ? "timed out" : String(error.message || error) };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-const getJson = (url, headers = {}) => timed((signal) => fetch(url, { signal, headers: { Accept: "application/json", ...headers } }));
-
 function morpho(vault) {
   return timed((signal) =>
     fetch("https://blue-api.morpho.org/graphql", {
@@ -51,13 +29,12 @@ function morpho(vault) {
 }
 
 async function ci(token) {
-  if (!token) return { configured: false };
   const result = await getJson(`https://api.github.com/repos/${REPO}/actions/runs?branch=master&per_page=12`, {
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     "User-Agent": "staq-admin",
     "X-GitHub-Api-Version": "2022-11-28",
   });
-  if (!result.ok) return { configured: true, ok: false, status: result.status, error: result.error || result.body?.message };
+  if (!result.ok) return { ok: false, status: result.status, error: result.error || result.body?.message };
   const runs = (result.body.workflow_runs || []).map((run) => ({
     name: run.name,
     status: run.status,
@@ -67,7 +44,7 @@ async function ci(token) {
     url: run.html_url,
     at: run.created_at,
   }));
-  return { configured: true, ok: true, runs };
+  return { ok: true, runs };
 }
 
 export async function readStatus(env) {

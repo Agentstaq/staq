@@ -1,9 +1,9 @@
 import { barChart, countUp, heatmap } from "../charts.js";
 import { ago, count, esc, money, when } from "../format.js";
-import { activeSavers, change, periodStats, sizeHistogram, topSavers, weekHourGrid } from "../metrics.js";
-import { COLORS, addressLink, bindTableToggles, chartCard, dataTable, delta, emptyState, icon, tile, txLink } from "../ui.js";
+import { activeSavers, change, periodStats, productTotals, sizeHistogram, topSavers, weekHourGrid } from "../metrics.js";
+import { COLORS, bindTableToggles, chartCard, dataTable, SMALL_COUNT, countDelta, delta, emptyState, icon, tile, txLink, walletLink } from "../ui.js";
 
-export const meta = { title: "Savings", sub: "Every save StaqHub has recorded", usesRange: true, needsSaves: true };
+export const meta = { title: "Savings", sub: "Every save StaqHub has recorded since launch", usesRange: true, needsSaves: true };
 
 const PAGE = 20;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -13,7 +13,8 @@ let page = 0;
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
 export function render(root, ctx) {
-  const { saves, window, now } = ctx;
+  const { saves, window, now, setups } = ctx;
+  const all = productTotals(ctx);
   const inRange = saves.filter((s) => s.ts >= window.start && s.ts < window.end);
   const { current, previous } = periodStats(saves, window);
   const bins = sizeHistogram(inRange);
@@ -22,12 +23,13 @@ export function render(root, ctx) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   root.innerHTML = `
-  <div class="tiles">
-    ${tile({ id: "s-saved", label: "Saved", sub: delta(change(current.usd, previous.usd)), star: true, i: 0 })}
-    ${tile({ id: "s-count", label: "Saves", sub: delta(change(current.saves, previous.saves)), i: 1 })}
+  <div class="tiles six">
+    ${tile({ id: "s-saved", label: "Saved", sub: (Math.min(current.saves, previous.saves) >= SMALL_COUNT ? delta(change(current.usd, previous.usd)) : `<span class="muted">${money(previous.usd)} in the previous period</span>`), star: true, i: 0 })}
+    ${tile({ id: "s-count", label: "Saves", sub: countDelta(current.saves, previous.saves, change(current.saves, previous.saves)), i: 1 })}
     ${tile({ id: "s-avg", label: "Average save", sub: `median ${money(current.median)}`, i: 2 })}
-    ${tile({ id: "s-weekly", label: "Weekly active savers", sub: "saved in the last 7 days", i: 3 })}
-    ${tile({ id: "s-all", label: "Savers, all time", sub: "unique wallets", i: 4 })}
+    ${tile({ id: "s-weekly", label: "Weekly active savers", sub: `${count(activeSavers(saves, now, 30))} in the last 30 days`, i: 3 })}
+    ${tile({ id: "s-all", label: "Savers, all time", sub: `${count(all.saversOutside)} outside the team`, i: 4 })}
+    ${tile({ id: "s-coded", label: "Saves with our builder code", sub: `of ${count(all.codeChecked)} saves. Agents started adding it on 10 Dec`, i: 5 })}
   </div>
 
   <div class="grid-2">
@@ -64,6 +66,7 @@ export function render(root, ctx) {
   countUp(root.querySelector("#s-count"), current.saves, count);
   countUp(root.querySelector("#s-avg"), current.average, money);
   countUp(root.querySelector("#s-weekly"), activeSavers(saves, now, 7), count);
+  countUp(root.querySelector("#s-coded"), all.coded, count);
   countUp(root.querySelector("#s-all"), new Set(saves.map((s) => s.owner)).size, count);
 
   barChart(
@@ -91,7 +94,7 @@ export function render(root, ctx) {
   const top = leaders[0]?.usd || 1;
   root.querySelector("#leaders").innerHTML = leaders.length
     ? leaders
-        .map((l, i) => `<li class="leader rise" style="--i:${i}"><span class="rank">${i + 1}</span><div class="leader-main"><div class="leader-line">${addressLink(l.owner)}<b>${money(l.usd)}</b></div><div class="leader-bar"><i style="--w:${((l.usd / top) * 100).toFixed(2)}%"></i></div><div class="muted small">${count(l.saves)} save${l.saves === 1 ? "" : "s"} · last ${esc(ago(l.last))}</div></div></li>`)
+        .map((l, i) => `<li class="leader rise" style="--i:${i}"><span class="rank">${i + 1}</span><div class="leader-main"><div class="leader-line">${walletLink(l.owner)}<b>${money(l.usd)}</b></div><div class="leader-bar"><i style="--w:${((l.usd / top) * 100).toFixed(2)}%"></i></div><div class="muted small">${count(l.saves)} save${l.saves === 1 ? "" : "s"} · last ${esc(ago(l.last))}</div></div></li>`)
         .join("")
     : `<li>${emptyState("No savers in this range", "Pick a longer range above.")}</li>`;
 
@@ -102,10 +105,10 @@ export function render(root, ctx) {
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
     page = Math.min(page, pages - 1);
     const slice = rows.slice(page * PAGE, page * PAGE + PAGE);
-    root.querySelector("#ledger-sub").textContent = `${count(rows.length)} of ${count(sorted.length)} saves in ${window.label.toLowerCase()}`;
+    root.querySelector("#ledger-sub").textContent = `${count(rows.length)} of ${count(sorted.length)} saves in ${window.label.toLowerCase()}. ${count(setups.length)} setup transactions of a fraction of a cent are left out.`;
     root.querySelector("#ledger").innerHTML = slice.length
       ? `<div class="table-wrap"><table class="ledger"><thead><tr><th>When</th><th>Wallet</th><th class="num">Amount</th><th>Asset</th><th>Transaction</th></tr></thead><tbody>${slice
-          .map((s, i) => `<tr class="row-in" style="--i:${i}"><td>${esc(when(s.ts))} <span class="muted">${esc(ago(s.ts))}</span></td><td>${addressLink(s.owner)}</td><td class="num"><b>${s.eth ? s.eth.toFixed(6) : money(s.usd)}</b></td><td><span class="asset ${s.eth ? "eth" : "usdc"}">${s.eth ? "ETH" : s.token === "usdc" ? "USDC" : "Token"}</span></td><td>${txLink(s.tx)}</td></tr>`)
+          .map((s, i) => `<tr class="row-in" style="--i:${i}"><td>${esc(when(s.ts))} <span class="muted">${esc(ago(s.ts))}</span></td><td>${walletLink(s.owner)}</td><td class="num"><b>${s.eth ? s.eth.toFixed(6) : money(s.usd)}</b></td><td><span class="asset ${s.eth ? "eth" : "usdc"}">${s.eth ? "ETH" : s.token === "usdc" ? "USDC" : "Token"}</span></td><td>${txLink(s.tx)}</td></tr>`)
           .join("")}</tbody></table></div>`
       : emptyState(q ? "No match" : "No saves in this range", q ? "Nothing matches that wallet or transaction." : "Pick a longer range above.");
     root.querySelector("#pager").innerHTML =

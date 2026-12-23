@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Address, Hash, Hex } from "viem";
 import { BPS_DENOMINATOR, splitOf, type Rule, type TxType } from "@staq/core";
 import type { Db } from "./client.ts";
+import { RETRYABLE_SKIPS } from "../engine/retryable.ts";
 import { readStocksPlan, storeStocksPlan, type StocksPlan, type StoredStocksPlan } from "../engine/stocks.ts";
 
 /**
@@ -43,6 +44,7 @@ export interface QuoteRow {
 }
 
 export const UNCONFIRMED_BUY_GRACE_SECONDS = 3_600;
+export const CLAIM_IN_FLIGHT_SECONDS = 600;
 
 export class Repos {
   private readonly db: Db;
@@ -199,13 +201,6 @@ export class Repos {
 
   // --------------------------------------------------------------- quotes
 
-  /**
-   * Persist a quote, or return the one that already exists.
-   *
-   * `ON CONFLICT DO NOTHING` plus a read-back makes a repeated request for the
-   * same source transaction return the original decision rather than computing
-   * a second, possibly different one.
-   */
   async upsertQuote(quote: QuoteRow): Promise<QuoteRow> {
     await this.db`
       INSERT INTO quotes (
@@ -223,7 +218,17 @@ export class Repos {
         ${quote.stocks?.buy?.amountIn.toString() ?? null},
         ${quote.stocks === undefined ? null : this.db.json(storeStocksPlan(quote.stocks))}
       )
-      ON CONFLICT (ref) DO NOTHING
+      ON CONFLICT (ref) DO UPDATE SET
+        wallet = EXCLUDED.wallet, rule_version = EXCLUDED.rule_version, tx_type = EXCLUDED.tx_type,
+        value_usd_micros = EXCLUDED.value_usd_micros, alloc_usd_micros = EXCLUDED.alloc_usd_micros,
+        token = EXCLUDED.token, amount = EXCLUDED.amount, price_sources = EXCLUDED.price_sources,
+        decision = EXCLUDED.decision, skip_reason = EXCLUDED.skip_reason,
+        stocks_share = EXCLUDED.stocks_share, index_buy = EXCLUDED.index_buy, stocks = EXCLUDED.stocks,
+        created_at = now()
+      WHERE quotes.decision = 'skip' AND (
+        (quotes.wallet = EXCLUDED.wallet AND quotes.skip_reason IN ${this.db([...RETRYABLE_SKIPS])})
+        OR (quotes.wallet <> EXCLUDED.wallet AND EXCLUDED.decision = 'allocate')
+      )
     `;
 
     const existing = await this.findQuote(quote.ref);
@@ -368,22 +373,25 @@ export class Repos {
 
   // ----------------------------------------------------------- save claims
 
-  /** The subset of these source transactions that already have a save claim. */
-  async claimedSources(chainId: number, txHashes: readonly Hash[]): Promise<Set<string>> {
+  async settledSources(chainId: number, wallet: Address, txHashes: readonly Hash[]): Promise<Set<string>> {
     if (txHashes.length === 0) return new Set();
     const lowered = txHashes.map((hash) => hash.toLowerCase());
     const rows = await this.db<{ source_tx: string }[]>`
-      SELECT source_tx FROM save_claims
-      WHERE chain_id = ${chainId} AND source_tx IN ${this.db(lowered)}
+      SELECT c.source_tx FROM save_claims c
+      LEFT JOIN quotes q ON q.chain_id = c.chain_id AND lower(q.source_tx) = c.source_tx
+      WHERE c.chain_id = ${chainId} AND c.source_tx IN ${this.db(lowered)}
+        AND (c.confirmed_at IS NOT NULL
+          OR q.index_buy IS NOT NULL
+          OR c.created_at > now() - make_interval(secs => ${CLAIM_IN_FLIGHT_SECONDS}))
+      UNION
+      SELECT lower(source_tx) AS source_tx FROM quotes
+      WHERE chain_id = ${chainId} AND wallet = ${wallet.toLowerCase()}
+        AND lower(source_tx) IN ${this.db(lowered)}
+        AND decision = 'skip' AND skip_reason NOT IN ${this.db([...RETRYABLE_SKIPS])}
     `;
     return new Set(rows.map((row) => row.source_tx));
   }
 
-  /**
-   * Take the claim on one save. A single INSERT against the primary key, so
-   * two concurrent callers cannot both win; the read-back only recognises a
-   * retry by the worker that already holds it.
-   */
   async claimSave(input: {
     chainId: number;
     sourceTx: Hash;
@@ -396,7 +404,14 @@ export class Repos {
     const inserted = await this.db`
       INSERT INTO save_claims (chain_id, source_tx, wallet, claimant)
       VALUES (${input.chainId}, ${sourceTx}, ${wallet}, ${input.claimant})
-      ON CONFLICT (chain_id, source_tx) DO NOTHING
+      ON CONFLICT (chain_id, source_tx) DO UPDATE SET claimant = EXCLUDED.claimant, created_at = now()
+      WHERE save_claims.wallet = EXCLUDED.wallet
+        AND save_claims.confirmed_at IS NULL
+        AND save_claims.created_at <= now() - make_interval(secs => ${CLAIM_IN_FLIGHT_SECONDS})
+        AND NOT EXISTS (
+          SELECT 1 FROM quotes q
+          WHERE q.chain_id = save_claims.chain_id AND lower(q.source_tx) = save_claims.source_tx
+            AND q.index_buy IS NOT NULL)
       RETURNING claimant
     `;
     if (inserted.length > 0) return "won";

@@ -57,7 +57,7 @@ export function parseSaveClaimMessage(message: string): SaveClaimMessage | Skip 
   }
 
   const walletRaw = fields.get("Wallet")!;
-  if (!isAddress(walletRaw)) return skip("invalid_request", "bad wallet");
+  if (!isAddress(walletRaw, { strict: false })) return skip("invalid_request", "bad wallet");
 
   if (fields.get("Chain") !== "8453") return skip("unsupported_chain");
 
@@ -70,5 +70,5 @@ export function parseSaveClaimMessage(message: string): SaveClaimMessage | Skip 
   const issuedAt = new Date(fields.get("Issued")!);
   if (Number.isNaN(issuedAt.getTime())) return skip("invalid_request", "bad issued timestamp");
 
-  return { wallet: getAddress(walletRaw), sourceTxHash: source.toLowerCase() as Hash, claimant, issuedAt };
+  return { wallet: getAddress(walletRaw.toLowerCase()), sourceTxHash: source.toLowerCase() as Hash, claimant, issuedAt };
 }

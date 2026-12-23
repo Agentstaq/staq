@@ -93,12 +93,39 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/activate" \
   -d '{"token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'
 ```
 
+Send that body exactly, `token` and nothing else: the budget is not part of
+this call. Any other field, a missing `token`, or a token given by name instead
+of address is refused with `invalid_request`, and the response's `detail` says
+which. Read `detail`, fix the request, and call again before telling the user
+anything; a refused request is never STAQ being down.
+
 It returns `steps`, in order: an approval for **0.000001 USDC** of that token,
 then `allocate`, which deploys the reserve. `token` is the pinned USDC. You check
 the approval exactly as returned, then send **the savings budget the user agreed
 instead** (step 1 below): an approval for 0.000001 USDC is spent entirely by
 step 2 and leaves nothing for a single save. If the reserve already has code,
 `/activate` answers with a skip and the setup is the budget approval alone.
+
+If the wallet holds no USDC, `/activate` answers with a skip whose `reason` is
+`insufficient_balance`. The setup moves 0.000001 USDC from the wallet, so with
+none it would revert. Send nothing, and tell the user in plain words, close to:
+
+> To start saving, your wallet needs a little USDC first, even $0.01. Add some,
+> then ask me to set up STAQ again.
+
+Don't suggest adding ETH or contacting STAQ for this skip: neither fixes it. A
+wallet with no ETH at all is a separate problem (`setup.md`, "Check the wallet
+first"): its calls cannot pay for gas.
+
+What the setup needs, so you never tell a user otherwise:
+
+- **0.000001 USDC and gas for two calls, under a cent on Base.** Nothing else.
+- **Not 0.002 ETH.** `limits.minGasBufferWei` in `/v1/health` is the ETH a
+  wallet must keep only when it saves ETH itself (`allocateNative`). The setup
+  uses `allocate` with USDC, which never checks it, and STAQ never asks for an
+  ETH save.
+- **Not STAQ's operator.** Only the user's own wallet can deploy its reserve.
+  The operator's gas pays for earning interest, never for anyone's setup.
 
 Only the owner can do this. The hub derives the reserve from `msg.sender`, so
 nobody, STAQ included, can deploy a reserve for someone else.
@@ -188,7 +215,7 @@ shares)`, an amount of one token, with the shares the reserve holds; read
 `balanceOf(reserve)` on the index to know the figure you expect. What arrives in
 the wallet is the index token itself, not USDC: say so before they confirm.
 If they want the stocks themselves, the index's own `redeem` turns the claimed
-shares into them; see `SKILL.md`, "Turning stocks into the stocks themselves".
+shares into them; see `stocks.md`, "Turning the index into its stocks".
 
 **A selector of `0x355ad3af` is `investInVault`.** It is addressed to the right
 reserve, carries zero value, and `onlyOwnerOrOperator` accepts the owner's

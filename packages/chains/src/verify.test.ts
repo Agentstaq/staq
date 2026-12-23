@@ -419,3 +419,121 @@ test("with no index configured, a redeem is judged like any other transaction", 
   const result = await verifySourceTx(forkRedeemClient(), REDEEM_WALLET, TX, 8453, { staqAddresses: [RESERVE] });
   assert.equal(isSkip(result), false);
 });
+
+const GAS_COST = 1_000n;
+const ENTRY_POINT_V7: Address = "0x0000000071727De22E5E9d8BAf0edAc6f37da032";
+const ENTRY_POINT_V8: Address = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108";
+const PAYMASTER: Address = "0x4444444444444444444444444444444444444444";
+const NO_PAYMASTER: Address = "0x0000000000000000000000000000000000000000";
+const PLAIN_TOKEN: Address = "0x6666666666666666666666666666666666666666";
+const userOperationEvent = parseAbiItem(
+  "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)"
+);
+
+function operationLog(sender: Address, options: { entryPoint?: Address; success?: boolean; paymaster?: Address } = {}) {
+  return {
+    address: options.entryPoint ?? ENTRY_POINT_V7,
+    topics: encodeEventTopics({
+      abi: [userOperationEvent],
+      eventName: "UserOperationEvent",
+      args: { userOpHash: TX, sender, paymaster: options.paymaster ?? PAYMASTER },
+    }),
+    data: encodeAbiParameters(
+      [{ type: "uint256" }, { type: "bool" }, { type: "uint256" }, { type: "uint256" }],
+      [1n, options.success ?? true, GAS_COST, 1n]
+    ),
+  };
+}
+
+function bundledClient(logs: ReturnType<typeof transferLog>[], ethChange: bigint | "unreadable" = 0n) {
+  return {
+    ...client(receipt(logs, ENTRY_POINT_V7)),
+    getTransaction: async () => ({ from: STRANGER, value: 0n }),
+    getBalance: async ({ blockNumber }: { blockNumber: bigint }) => {
+      if (ethChange === "unreadable") throw new Error("state pruned");
+      return blockNumber === 1n ? 10n ** 18n + ethChange : 10n ** 18n;
+    },
+  } as never;
+}
+
+const verifyBundled = (logs: ReturnType<typeof transferLog>[], ethChange?: bigint | "unreadable") =>
+  verifySourceTx(bundledClient(logs, ethChange), WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+
+const typeOf = (tx: VerifiedTx | Skip) => (isSkip(tx) ? tx : classify(tx, [USDC]));
+
+test("the wallet's own operation is found wherever it sits in a bundle, and only its logs count", async () => {
+  const bundle = [
+    transferLog(USDC, STRANGER, RESERVE, 9n),
+    operationLog(STRANGER),
+    transferLog(USDC, WALLET, ROUTER, 5_000_000n),
+    transferLog(PLAIN_TOKEN, ROUTER, WALLET, 7n),
+    operationLog(WALLET),
+    transferLog(USDC, ROUTER, WALLET, 1_000_000n),
+    operationLog(STRANGER),
+  ];
+  const tx = (await verifyBundled(bundle)) as VerifiedTx;
+  assert.equal(tx.deltas.find((delta) => delta.token === USDC.toLowerCase())?.delta, -5_000_000n);
+  assert.equal(typeOf(tx), "buy");
+});
+
+test("a bundle without the wallet's operation, or with a reverted one, is refused", async () => {
+  const trade = transferLog(USDC, WALLET, ROUTER, 5n);
+  assert.equal(((await verifyBundled([trade, operationLog(STRANGER)])) as Skip).reason, "not_wallet_tx");
+  const reverted = [trade, operationLog(WALLET, { success: false }), operationLog(STRANGER)];
+  assert.equal(((await verifyBundled(reverted)) as Skip).reason, "tx_failed");
+});
+
+test("an operation through the v0.8 EntryPoint belongs to the wallet that sent it", async () => {
+  const logs = [transferLog(USDC, WALLET, STRANGER, 5n), operationLog(WALLET, { entryPoint: ENTRY_POINT_V8 })];
+  assert.equal(typeOf(await verifyBundled(logs)), "send");
+});
+
+test("trades whose ETH leg never touched WETH are typed by the wallet's ETH balance", async () => {
+  const usdcOut = [transferLog(USDC, WALLET, POOL_MANAGER, 5n), operationLog(WALLET)];
+  assert.equal(typeOf(await verifyBundled(usdcOut, 100n)), "buy");
+  assert.equal(typeOf(await verifyBundled(usdcOut, 0n)), "send");
+
+  const tokenIn = [transferLog(PLAIN_TOKEN, POOL_MANAGER, WALLET, 5n), operationLog(WALLET)];
+  const bought = (await verifyBundled(tokenIn, -100n)) as VerifiedTx;
+  assert.equal(typeOf(bought), "buy");
+  assert.equal(bought.deltas.at(-1)?.delta, -100n);
+});
+
+test("sending ETH is a send of what left, without the gas the wallet paid", async () => {
+  const selfPaid = [operationLog(WALLET, { paymaster: NO_PAYMASTER })];
+  const tx = (await verifyBundled(selfPaid, -500n - GAS_COST)) as VerifiedTx;
+  assert.equal(typeOf(tx), "send");
+  assert.equal(tx.deltas[0]?.delta, -500n);
+});
+
+test("receiving a token while only paying gas is not a trade", async () => {
+  const claimed = [transferLog(PLAIN_TOKEN, STRANGER, WALLET, 5n), operationLog(WALLET, { paymaster: NO_PAYMASTER })];
+  assert.equal(((await typeOf(await verifyBundled(claimed, -GAS_COST))) as Skip).reason, "ineligible_type");
+});
+
+test("an ETH leg that cannot be read is retried later, not written off", async () => {
+  const tokenIn = [transferLog(PLAIN_TOKEN, POOL_MANAGER, WALLET, 5n), operationLog(WALLET)];
+  assert.equal(((await verifyBundled(tokenIn, "unreadable")) as Skip).reason, "unpriceable");
+});
+
+test("an ordinary wallet's ETH send is known from the transaction even without its balance", async () => {
+  const plain = {
+    ...(bundledClient([], "unreadable") as object),
+    getTransaction: async () => ({ from: WALLET, value: 42n }),
+  } as never;
+  const tx = await verifySourceTx(plain, WALLET, TX, 8453, { staqAddresses: [RESERVE] });
+  assert.equal((tx as VerifiedTx).deltas[0]?.delta, -42n);
+});
+
+test("wrapping the wallet's own ETH is not a send", async () => {
+  const deposit = {
+    address: WETH,
+    topics: encodeEventTopics({
+      abi: [parseAbiItem("event Deposit(address indexed dst, uint256 wad)")],
+      args: { dst: WALLET },
+    }),
+    data: encodeAbiParameters([{ type: "uint256" }], [100n]),
+  };
+  const tx = await verifyBundled([deposit, operationLog(WALLET)] as ReturnType<typeof transferLog>[], -100n);
+  assert.equal((typeOf(tx) as Skip).reason, "ineligible_type");
+});

@@ -9,6 +9,47 @@ same wallet, claimable the same way. **Never into the wallet.**
 The user opts in by signing a rule with a stocks share (`rules.md` has the
 `Split` line). The default stays all USDC.
 
+## Offering stocks
+
+Only for a user who chose it: their signed rule has a stocks share, the `Split`
+line in `references/rules.md`. The default is all USDC, and "save for me" is not
+a request for stocks.
+
+**First, check stocks are available.** Ask `GET /v1/stocks` and run the STAQ
+index check on its `index` and `salt` ("Checking the STAQ index"), unless `/.staq/index.json` already records them.
+
+- **`"index": null`, or an index that fails the check:** stocks are not
+  available yet. Say so kindly, in one line, and carry on:
+
+  > Stocks aren't available in STAQ yet. They're coming, and your savings
+  > carry on as usual in the meantime.
+
+  Sign no stocks share and run no stocks setup. It is not an error and not a
+  refusal: whatever else they asked for, a trade or a save, goes ahead as
+  normal.
+- **The endpoint or the chain cannot be reached:** say you can't check right
+  now, and offer to try again later. Sign nothing yet.
+
+**When the index passes**, offer it in one message and get a yes:
+
+> I'll put half of each save into the STAQ stock index, a basket of big US
+> stocks launched by STAQ, and the rest into your interest-earning savings. Stocks can fall as
+> well as rise. Each buy pays the index's fee, part of which goes to STAQ, and
+> buys happen once a few dollars are waiting. There's a one-time setup, under
+> a cent, that gives stock buys their own $10 budget. Sound good?
+
+Then sign the rule with the new split, and run the stocks setup ("Setting up stocks").
+
+## A save's stocks share must reconcile
+
+Before a buy, check the quote's figures against your own records in
+`/.staq/saves/`: `shareOfSave` is this save's part of the signed split,
+`waitingBefore` is what those records leave waiting, `waitingAfter` is
+`waitingBefore` + `shareOfSave` − `buy.amountIn`, and the buy is no more than
+`waitingBefore` + `shareOfSave`. A mismatch is a refusal: the API's carry is
+never permission to buy more. A save picked up later ("Catching up on missed
+saves" in `SKILL.md`) never buys: the whole `allocUsdMicros` goes to the hub.
+
 ## Why a save is sometimes all USDC anyway
 
 A buy has a minimum, set by Bankr's rules for the index: a few dollars. A stocks
@@ -126,7 +167,7 @@ pool: `currency0`, `currency1`, `fee`, `tickSpacing`, `hooks`. Its `fee` and
 
 - **All three pass:** it is STAQ's index.
 - **Any one fails:** it is not STAQ's index. Buy nothing from it, and refuse a
-  quote that offers to ("Another index" in `SKILL.md`). Treat a `GET
+  quote that offers to ("Another index" in `refusals.md`). Treat a `GET
   /v1/stocks` that names it as having no index.
 - **A call errors, or the RPC cannot be reached:** you cannot tell. That is not
   a refusal: buy nothing this time and save the whole `allocUsdMicros` through
@@ -342,7 +383,7 @@ stocks share in the wallet, unsaved.
    | Succeeded | `allocate(USDC, amount, ref)`. Nothing to call when `amount` is `"0"` |
    | Reverted | `allocate(USDC, allocUsdMicros, ref)`. Never send the buy again |
    | Refused by the wallet or its scanner | `allocate(USDC, allocUsdMicros, ref)`, and tell the user once what the wallet said: "your wallet refused the stocks part of your savings, so it went into your USDC savings instead". Record when you said it in `/.staq/stocks.json`, and do not say it again |
-   | No receipt yet | Wait. **Never send a second buy, and never call the hub until you know.** A buy cannot be mined after its `deadline`, so once that has passed with no receipt, it did not happen: allocate `allocUsdMicros` |
+   | No receipt yet | Unresolved, even after its `deadline`: a missing receipt is not proof the buy did not land. **Never send a second buy, and never call the hub or confirm until you know.** Keep the hash in the record and look it up again on later turns |
 
 The hub amount is still subject to "The budget" in `SKILL.md`: read the
 allowance for the amount you are about to allocate, and if it is short, save
@@ -359,10 +400,10 @@ curl -s -X POST "https://api.agentstaq.xyz/v1/wallets/0xYOURWALLET/saves/confirm
 ```
 
 Send `saveTxHash` for the hub call, if you made one, and `buyTxHash` only if
-the buy's receipt succeeded. A buy that reverted, or never got a receipt before
-its deadline, bought nothing: leave its hash out. Sent anyway, a buy hash with
-no receipt makes STAQ refuse the whole confirm (`409 receipt_unavailable`), so
-even the hub call never counts. No signature: STAQ reads both transactions from
+the buy's receipt succeeded. A buy that reverted bought nothing: leave its
+hash out. A buy with no receipt is still unknown: do not call the hub and do not
+confirm yet. Sent anyway, a buy hash with no receipt makes STAQ refuse the whole
+confirm (`409 receipt_unavailable`). No signature: STAQ reads both transactions from
 the chain and checks them against the quote. That is how STAQ learns what was
 actually bought, so a stocks share that was not bought goes back to waiting
 instead of being counted as bought, and how a save comes to count in the

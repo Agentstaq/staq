@@ -64,6 +64,22 @@ Errors it gave us, word for word:
 - A confirmed save could be claimed again by the same run. The claim is now
   refused once the save transaction is recorded.
 
+## 2026-12-23: why saves were still being missed
+
+Over about 23 days, 32 trades should have saved and 7 did. STAQ had no quote on
+record for any of the 25 misses, so the agent almost certainly never asked. 14 of
+them also had too little USDC left. Changes made, none tested on Bankr yet:
+
+- The skill's everyday file is about a third of its old size, and a save takes
+  one STAQ call before the hub call instead of two.
+- Catch-up is back, through `GET /pending`, for the last 24 hours. It runs after
+  each save, whenever the user asks about STAQ, and on a schedule if they want.
+- Trade search measures Base's real block time. It assumed 2 seconds and Base
+  makes a block every 0.2, so a 3-hour search covered about 18 minutes. The
+  9,000-block window described above no longer applies.
+- See ADR [0021](docs/adr/0021-a-skip-that-can-pass-is-asked-again.md) and
+  [0022](docs/adr/0022-missed-saves-are-caught-up-within-a-day.md).
+
 ## Where it stands
 
 - **Bankr Club users:** automatic saving works today, including 10%, through

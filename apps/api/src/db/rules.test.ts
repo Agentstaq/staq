@@ -2,7 +2,8 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { getAddress, type Address } from "viem";
 import { ALL_MORPHO, type Rule } from "@staq/core";
-import { createDb, migrate, type Db } from "./client.ts";
+import { createDb, type Db } from "./client.ts";
+import { migrateOnce } from "./migrateOnce.ts";
 import { Repos } from "./repos.ts";
 
 const url = process.env.STAQ_TEST_DATABASE_URL;
@@ -15,7 +16,7 @@ function freshWallet(): Address {
 async function withRepos(run: (repos: Repos, db: Db) => Promise<void>) {
   const db = createDb(url!);
   try {
-    await migrate(db);
+    await migrateOnce(db);
     await run(new Repos(db), db);
   } finally {
     await db.end();

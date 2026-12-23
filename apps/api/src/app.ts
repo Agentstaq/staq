@@ -17,7 +17,7 @@ import { savingsBuckets } from "./engine/stocks.ts";
 import { planStocksConvert } from "./engine/convert.ts";
 import { readPosition, vaultFor, type VaultReadClient } from "@staq/morpho";
 import { encode, errorBody } from "./http/json.ts";
-import { rateLimit } from "./http/rateLimit.ts";
+import { callerIpAndWallet, rateLimit } from "./http/rateLimit.ts";
 import type { ReserveService } from "./reserve/service.ts";
 
 export interface AppDeps {
@@ -139,7 +139,8 @@ export function createApp(deps: AppDeps) {
     return repos.findReserve(wallet);
   }
 
-  app.use("/v1/*", rateLimit(config.env.RATE_LIMIT_PER_MINUTE));
+  app.use("/v1/*", rateLimit(config.env.RATE_LIMIT_PER_IP_PER_MINUTE));
+  app.use("/v1/*", rateLimit(config.env.RATE_LIMIT_PER_MINUTE, callerIpAndWallet));
 
   /**
    * CORS, for the browser screen that lets a user set their rule.
@@ -537,11 +538,11 @@ export function createApp(deps: AppDeps) {
       pending = await findPending(
         { wallet, since: BigInt(sinceRaw), now },
         {
-          recentTxs: (address, since) =>
-            chainRecentTxs(adapter.client as unknown as LogClient, address, since, now),
+          recentTxs: (address, since) => chainRecentTxs(adapter.client as unknown as LogClient, address, since),
           ruleSince: (address) => repos.ruleSince(address),
-          claimed: (hashes) => repos.claimedSources(adapter.chainId, hashes),
+          settled: (address, hashes) => repos.settledSources(adapter.chainId, address, hashes),
           quote: routedQuote,
+          savedOnChain: (address, ref) => adapter.refUsed(address, ref),
           onQuoteError: (txHash, error) =>
             console.error(JSON.stringify({ event: "pending_quote_failed", txHash, name: (error as Error)?.name })),
         }

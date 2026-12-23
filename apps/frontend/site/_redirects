@@ -3,7 +3,6 @@
 /skill  /skill/  301
 /agents  /agents/  301
 /agent  /agents/  301
-/swap  /swap/  301
 
 # Docs live on their own subdomain.
 /docs     https://docs.agentstaq.xyz/  301

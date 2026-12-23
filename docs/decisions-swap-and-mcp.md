@@ -68,13 +68,11 @@ can earn, and the price feeds are outside our control.
 
 ## Before launch
 
-Every step, with its checks, is in the [launch guide](launch-guide.md). Still to do:
-legal advice, Grok's terms, a paid Base connection, small real swaps, and an audit
-before raising any limit.
+**The missed-save fixes go live first. The swap page and the MCP wait** for legal advice
+on the swap fee. The page is kept in `apps/swap-page/release/`, out of the published
+site, so merging this branch doesn't put it online.
 
-**Merging this branch to `master` updates the live API and publishes the swap page** at
-agentstaq.xyz/swap. The page isn't linked from the menu and asks search engines not to
-list it.
+Every step, with its checks, is in the [launch guide](launch-guide.md).
 
 ## Technical records
 

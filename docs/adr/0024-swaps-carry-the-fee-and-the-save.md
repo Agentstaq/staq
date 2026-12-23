@@ -5,7 +5,7 @@
 - **Applies to:**
   - `packages/swap/`
   - `apps/mcp/src/swaps.ts`, `apps/mcp/src/checkedSend.ts`
-  - `apps/swap-page/`, `apps/frontend/site/swap/`
+  - `apps/swap-page/`
   - `deliversToStaq` in `packages/chains/src/verify.ts`
 
 ## Context
@@ -41,6 +41,10 @@
   landed. After a minute the user is told it was sent but isn't confirmed.
 - **`swap.js` is committed,** because the site is uploaded as it is. Its test
   rebuilds it and compares.
+- **The page is held out of the site until it is launched.** It lives in
+  `apps/swap-page/release/`, because anything under `apps/frontend/site/` goes
+  live on a merge. `publish-page` copies it in with its security headers, and
+  `site.test.ts` fails if the published copy differs from this one.
 - **The page can withdraw,** so money saved there never needs an agent to get out.
 - **A wallet that would have to upgrade the account to send calls together** is
   sent them one at a time instead.
@@ -52,7 +56,7 @@
 - A first swap can take five transactions in a wallet that sends one at a time.
 - A sale by a wallet with no savings account and no USDC saves nothing, because
   opening the account needs 0.000001 USDC. The user is told.
-- `SWAPS=off` removes the tool from the MCP. The page has no switch: take it down.
+- `SWAPS=off` removes the tool from the MCP. The page has no switch: roll the site back.
 - `plan.test.ts` pins the limits and the calls. `swap.fork.ts` checks every pool
   token both ways on a fork, to the last unit. `stocks.measure.ts` does the same
   for $DOZEN by simulating on Base, because a fork can't price its stocks.

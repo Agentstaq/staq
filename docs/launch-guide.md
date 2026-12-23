@@ -1,16 +1,45 @@
-# Launch guide: swap page and MCP
+# Launch guide
+
+There are two launches. **The missed-save fixes go first.** The swap page and the MCP
+wait for legal advice, because both offer swaps with a fee.
 
 Follow the steps in order. Each has a check, and **if a check fails, stop there.**
 What we decided and why is in [decisions-swap-and-mcp.md](decisions-swap-and-mcp.md).
 
-**One thing to know first: merging is launching.** When this branch reaches `master`:
+# Launch 1: the missed-save fixes
 
-- Railway updates the live API on its own.
-- Cloudflare publishes the site, including `agentstaq.xyz/swap` and the new skill.
+**Merging is launching.** When the branch `claude/lucid-newton-8hzzqs` reaches `master`,
+Railway updates the live API and Cloudflare publishes the site, with the new skill at
+`agentstaq.xyz/skill`. The swap page is **not** published, and the MCP doesn't start.
 
-Only the MCP waits for you, because it needs a new Railway service (step 5).
+## Step 1. Merge
 
-## Step 1. Before anything goes live
+- [ ] Open a pull request from `claude/lucid-newton-8hzzqs` to `master`.
+- [ ] Wait for the automatic checks to turn green. They haven't run on this branch yet,
+      because they only run on pull requests and on `master`.
+- [ ] Merge, then wait a few minutes for Railway and Cloudflare.
+
+## Step 2. Check it
+
+```bash
+curl -s https://api.agentstaq.xyz/v1/health
+```
+
+✅ It says `"status":"ok"` and shows the hub
+`0xBAd52264820F196258728ddBd2B6eE9076042b5A`.
+
+- [ ] In Railway, the newest API deployment is the one from your merge.
+- [ ] `https://agentstaq.xyz/swap/` does **not** show the swap page.
+- [ ] Install the new skill on your own Bankr wallet, make one small trade and check that
+      it saves. This is the real test of whether the agent still forgets.
+
+**Two places keep the old skill after this merge:**
+- **`agentstaq.xyz/agents`** has its own copy, including in its download. It needs updating.
+- **Bankr's public list** needs its own pull request, once your test above works.
+
+# Launch 2: the swap page and the MCP
+
+## Step 3. Before swaps go live
 
 - [ ] **Get legal advice** on charging a swap fee and on offering tokenized stocks.
 - [ ] **Check the fee wallet.** Fees go to the Safe
@@ -30,17 +59,17 @@ curl -s -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,
 ✅ The answer contains `"status":"0x1"`. ❌ If it says the method isn't found, choose
 another provider: STAQ uses it to test every transaction.
 
-## Step 2. Try the page with real money, on your computer
+## Step 4. Try the page with real money, on your computer
 
 This is the most important test, because nothing is public yet. Use a wallet with
 about $10 of USDC and $1 of ETH on Base.
 
 ```bash
-git fetch origin && git checkout claude/lucid-newton-8hzzqs && pnpm install
+git checkout master && git pull && pnpm install
 ```
 
 ```bash
-pnpm --filter staq-site dev
+pnpm --filter @staq/swap-page preview
 ```
 
 Open `http://localhost:3000/swap/` in the browser that has your wallet, then:
@@ -60,29 +89,23 @@ Open `http://localhost:3000/swap/` in the browser that has your wallet, then:
       worth covering between you and the team. **Write down any scary warning:** real
       users will see it too.
 
-## Step 3. Merge
+## Step 5. Publish the page
 
-- [ ] Open a pull request from `claude/lucid-newton-8hzzqs` to `master`.
-- [ ] Wait for the automatic checks to turn green. They haven't run on this branch yet,
-      because they only run on pull requests and on `master`.
-- [ ] Merge, then wait a few minutes for Railway and Cloudflare.
-
-## Step 4. Check the API and the site
+On a new branch:
 
 ```bash
-curl -s https://api.agentstaq.xyz/v1/health
+pnpm --filter @staq/swap-page publish-page
 ```
 
-✅ It says `"status":"ok"` and shows the hub
-`0xBAd52264820F196258728ddBd2B6eE9076042b5A`.
+This copies the page into the site, with its security headers. Commit it, open a pull
+request, and merge once the checks are green.
 
-- [ ] In Railway, the newest API deployment is the one from your merge.
 - [ ] `https://agentstaq.xyz/swap/` opens, and one more **$5 swap** works there.
 
 The page isn't in the site menu and asks search engines to skip it, so only people with
 the link will find it.
 
-## Step 5. Start the MCP
+## Step 6. Start the MCP
 
 In the same Railway project as the API:
 
@@ -108,7 +131,7 @@ curl -s https://mcp.agentstaq.xyz/health
 
 ✅ It says `{"ok":true}`.
 
-## Step 6. Connect each AI and test it
+## Step 7. Connect each AI and test it
 
 The AI needs its own wallet connector as well. STAQ prepares the transaction and the
 wallet sends it.
@@ -129,7 +152,7 @@ Where to click in each app is in the [MCP guide](../apps/mcp/README.md#connectin
 3. "Withdraw all my STAQ savings."
 
 ✅ It shows a quote with the fee and **waits for your yes** before anything is sent. The
-amounts match step 2.
+amounts match step 4.
 
 ⚠️ Some AI wallets refuse contracts they don't recognise. If that happens, STAQ isn't
 broken, but that wallet can't be used with it yet. Write down which one.
@@ -139,7 +162,7 @@ broken, but that wallet can't be used with it yet. Write down which one.
 ✅ It says it can't do that here. ❌ If it offers to swap, turn the connector off and
 tell me.
 
-## Step 7. Open it to a few people
+## Step 8. Open it to a few people
 
 - [ ] Invite **20 to 50 people** first. Tell them STAQ has had no outside audit, and to
       start small.
@@ -154,8 +177,8 @@ tell me.
 | Problem | Do this |
 |---|---|
 | **Stop swaps in the MCP** | In Railway, set `SWAPS` to `off` on the `mcp` service. Saving and withdrawing keep working |
-| **Take the web page down** | Cloudflare Pages, Deployments, roll back to the one before the merge |
-| **The API misbehaves** | In Railway, redeploy the previous API deployment. This release doesn't change the database, so it's safe |
+| **Take the web page down** | Cloudflare Pages, Deployments, roll back to the one before it was published |
+| **The API misbehaves** | In Railway, redeploy the previous API deployment. Launch 1 doesn't change the database, so it's safe |
 | **Stop the MCP completely** | Remove the `mcp` service's domain in Railway |
 
 **None of these lock anyone out of their money.** Savings sit in the user's own

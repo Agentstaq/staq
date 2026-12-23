@@ -138,7 +138,7 @@ Some details that matter more than they look:
 | `contracts/` | Solidity. `StaqHub`, `StaqReserve`, `StaqVaultRegistry`, and the v2 set with the fee. Foundry tests |
 | `apps/api/` | The quote pipeline, signed-message auth, reserve service, HTTP layer |
 | `apps/mcp/` | The MCP server: STAQ as tools for any AI agent |
-| `apps/swap-page/` | The script behind agentstaq.xyz/swap. Build it with `pnpm --filter @staq/swap-page build` |
+| `apps/swap-page/` | The swap page. Not published yet: see `docs/launch-guide.md`. After a change, run `pnpm --filter @staq/swap-page build` |
 | `packages/swap/` | Swap and save in one transaction: prices, fee, limits and calls |
 | `apps/frontend/` | The static site at agentstaq.xyz |
 | `packages/core/` | Rules, money types, skip reasons, asset selection. No I/O |

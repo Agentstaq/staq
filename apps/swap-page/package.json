@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node --experimental-strip-types build.ts",
+    "preview": "node --experimental-strip-types preview.ts",
+    "publish-page": "node --experimental-strip-types publish.ts",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

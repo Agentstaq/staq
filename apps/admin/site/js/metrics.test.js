@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DAY, WEEK, bucketize, change, cumulative, periodStats, rangeWindow, reserveTotals, sizeHistogram, topSavers, weekHourGrid } from "./metrics.js";
+import { DAY, WEEK, bucketize, change, cumulative, periodStats, rangeWindow, reserveTotals, sizeHistogram, topSavers, weekHourGrid, automaticStockBuys, unpricedText, productTotals, readSaves } from "./metrics.js";
 
 const NOW = Date.UTC(2026, 11, 8, 12) / 1000;
 const TODAY = Math.floor(NOW / DAY) * DAY;
@@ -74,4 +74,35 @@ test("reserve totals count yield only where principal is known", () => {
     { idle: 0, inVault: 0, principal: 0, hasPrincipal: true },
   ]);
   assert.deepEqual([totals.held, totals.earned, totals.funded, totals.count], [16.5, 0.5, 2, 3]);
+});
+
+describe("the whole product", () => {
+  const TEAM = "0xee478415cc7a4576e6e03150223044127eb4d6b2";
+  const USER = "0x" + "44".repeat(20);
+  const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+  const log = (owner, amount, ts, coded = false) => ({ kind: "save", owner, token: USDC, amount: String(amount), ts, tx: `0x${ts}`, block: ts, coded });
+  const now = 100 * 86400;
+
+  test("setup dust is not a save", () => {
+    const { saves, setups } = readSaves([log(USER, 1, 5), log(USER, 10000, 6), { kind: "reserve" }]);
+    assert.equal(saves.length, 1);
+    assert.equal(setups.length, 1);
+  });
+
+  test("team wallets are counted and also split out", () => {
+    const { saves } = readSaves([log(TEAM, 2000000, now - 86400, true), log(USER, 500000, now - 20 * 86400)]);
+    const totals = productTotals({ saves, created: [{ owner: TEAM }, { owner: USER }], now });
+    assert.deepEqual([totals.reserves, totals.reservesOutside, totals.savers, totals.saversOutside], [2, 1, 2, 1]);
+    assert.deepEqual([totals.usd, totals.usdOutside, totals.active7, totals.active30, totals.active30Outside], [2.5, 0.5, 1, 2, 1]);
+    assert.deepEqual([totals.coded, totals.codeChecked], [1, 2]);
+  });
+
+  test("automatic stock buys are paused while any stock is unpriced", () => {
+    const body = { index: "0x1", complete: false, stocks: [{ symbol: "NVDAc", valueUsdMicros: "1" }, { symbol: "MUc" }] };
+    assert.deepEqual([automaticStockBuys({ ok: true, body }).state, automaticStockBuys({ ok: true, body }).unpriced], ["paused", ["MUc"]]);
+    assert.equal(unpricedText(automaticStockBuys({ ok: true, body })), "No onchain price for MUc. ");
+    assert.match(unpricedText({ unpriced: ["A", "B"], total: 2 }), /None of the 2/);
+    assert.equal(automaticStockBuys({ ok: true, body: { index: null } }).state, "off");
+    assert.equal(automaticStockBuys(null).state, "unknown");
+  });
 });

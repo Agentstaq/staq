@@ -1,18 +1,20 @@
 import { countUp, segmentedBar } from "../charts.js";
-import { count, esc, money, pct } from "../format.js";
-import { reserveTotals } from "../metrics.js";
-import { COLORS, addressLink, emptyState, legend, skeleton, tile } from "../ui.js";
+import { count, dayLabel, esc, money, pct, when } from "../format.js";
+import { reserveTotals, stockSaves } from "../metrics.js";
+import { COLORS, addressLink, emptyState, legend, skeleton, tile, walletLink } from "../ui.js";
 
 export const meta = { title: "Reserves", sub: "Every reserve StaqHub created, read live from Base", usesRange: false };
 
 const COLUMNS = [
   { key: "owner", label: "Owner" },
+  { key: "createdAt", label: "Set up" },
   { key: "reserve", label: "Reserve" },
   { key: "split", label: "Split", sortable: false },
   { key: "idle", label: "Idle", num: true },
   { key: "inVault", label: "In Morpho", num: true },
-  { key: "earned", label: "Earned", num: true },
-  { key: "total", label: "Total", num: true },
+  { key: "stocks", label: "$DOZEN", num: true },
+  { key: "earned", label: "Yield held", num: true },
+  { key: "total", label: "USDC total", num: true },
 ];
 
 export function render(root, ctx) {
@@ -24,18 +26,22 @@ export function render(root, ctx) {
   const totals = reserveTotals(data.rows);
   const rows = data.rows.map((r) => ({ ...r, total: r.idle + r.inVault, earned: r.hasPrincipal && r.inVault ? Math.max(0, r.inVault - r.principal) : null }));
   const fee = data.fee;
+  const stocks = stockSaves({ rows: data.rows, arrivals: ctx.stockArrivals, navPerShare: ctx.products?.index?.data?.navPerShareUsd });
+  const asOf = ctx.reservesAt ? `Balances read ${when(ctx.reservesAt)}${ctx.reservesError ? ", the latest read failed" : ""}. ` : "";
 
   root.innerHTML = `
   <div class="tiles">
-    ${tile({ id: "r-held", label: "Held in reserves", sub: `${count(totals.funded)} of ${count(totals.count)} funded`, star: true, i: 0 })}
+    ${tile({ id: "r-count", label: "Reserves set up", sub: "since StaqHub went live", i: 0 })}
+    ${tile({ id: "r-held", label: "USDC in reserves", sub: `${count(totals.funded)} of ${count(totals.count)} funded`, star: true, i: 0 })}
     ${tile({ id: "r-vault", label: "Earning on Morpho", sub: totals.held ? `${pct(totals.inVault / totals.held, 0)} of everything held` : "", i: 1 })}
     ${tile({ id: "r-idle", label: "Idle USDC", sub: "waiting to be put to work", i: 2 })}
-    ${tile({ id: "r-earned", label: "Yield earned", sub: "vault value minus principal", i: 3 })}
+    ${tile({ id: "r-earned", label: "Yield held now", sub: "vault value minus principal", i: 3 })}
+    ${tile({ id: "r-stocks", label: "$DOZEN in reserves", sub: stocks.shares ? `${stocks.usd == null ? "value not read" : money(stocks.usd)} across ${count(stocks.reserves)}` : "no reserve holds any yet", i: 3 })}
     ${tile({ id: "r-principal", label: "Principal in vaults", sub: `${count(data.vaults.length)} vault${data.vaults.length === 1 ? "" : "s"} allowed`, i: 4 })}
   </div>
 
   <section class="card rise" style="--i:5">
-    <header class="card-head"><div><h3>Reserves</h3><p class="card-sub">Click a column to sort. Totals are at the bottom.</p></div>${legend([{ label: "In Morpho", color: COLORS.first }, { label: "Idle", color: COLORS.second }])}</header>
+    <header class="card-head"><div><h3>Reserves</h3><p class="card-sub">${esc(asOf)}USDC sent straight to a reserve shows here but is not counted as a save.</p></div>${legend([{ label: "In Morpho", color: COLORS.first }, { label: "Idle", color: COLORS.second }])}</header>
     <div id="reserve-table"></div>
   </section>
 
@@ -56,6 +62,8 @@ export function render(root, ctx) {
     </section>
   </div>`;
 
+  countUp(root.querySelector("#r-count"), totals.count, count);
+  countUp(root.querySelector("#r-stocks"), stocks.shares, (v) => (v ? v.toFixed(4) : "0"));
   countUp(root.querySelector("#r-held"), totals.held, money);
   countUp(root.querySelector("#r-vault"), totals.inVault, money);
   countUp(root.querySelector("#r-idle"), totals.idle, money);
@@ -79,8 +87,8 @@ export function render(root, ctx) {
         ? `<th>${esc(c.label)}</th>`
         : `<th class="${c.num ? "num" : ""}" aria-sort="${sort.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="sort" data-key="${c.key}">${esc(c.label)}<span aria-hidden="true">${sort.key === c.key ? (sort.dir > 0 ? "↑" : "↓") : ""}</span></button></th>`,
     ).join("")}</tr></thead><tbody>${sorted
-      .map((r, i) => `<tr class="row-in" style="--i:${i}"><td>${addressLink(r.owner)}</td><td>${addressLink(r.reserve)}</td><td><div class="seg-bar thin" data-row="${i}"></div></td><td class="num">${money(r.idle)}</td><td class="num">${money(r.inVault)}</td><td class="num">${r.earned == null ? "–" : money(r.earned)}</td><td class="num"><b>${money(r.total)}</b></td></tr>`)
-      .join("")}<tr class="total"><td>Total</td><td>${count(rows.length)} reserves</td><td></td><td class="num">${money(totals.idle)}</td><td class="num">${money(totals.inVault)}</td><td class="num">${money(totals.earned)}</td><td class="num">${money(totals.held)}</td></tr></tbody></table></div>`;
+      .map((r, i) => `<tr class="row-in" style="--i:${i}"><td>${walletLink(r.owner)}</td><td>${r.createdAt ? esc(dayLabel(r.createdAt)) : "–"}</td><td>${addressLink(r.reserve)}</td><td><div class="seg-bar thin" data-row="${i}"></div></td><td class="num">${money(r.idle)}</td><td class="num">${money(r.inVault)}</td><td class="num">${r.stocks ? r.stocks.toFixed(4) : "0"}</td><td class="num">${r.earned == null ? "–" : money(r.earned)}</td><td class="num"><b>${money(r.total)}</b></td></tr>`)
+      .join("")}<tr class="total"><td>Total</td><td></td><td>${count(rows.length)} reserves</td><td></td><td class="num">${money(totals.idle)}</td><td class="num">${money(totals.inVault)}</td><td class="num">${stocks.shares ? stocks.shares.toFixed(4) : "0"}</td><td class="num">${money(totals.earned)}</td><td class="num">${money(totals.held)}</td></tr></tbody></table></div>`;
     table.querySelectorAll(".seg-bar.thin").forEach((el) => {
       const r = sorted[Number(el.dataset.row)];
       segmentedBar(el, { label: "Split", format: money, parts: [{ label: "In Morpho", value: r.inVault, color: COLORS.first }, { label: "Idle", value: r.idle, color: COLORS.second }] });

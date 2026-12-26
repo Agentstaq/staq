@@ -8,18 +8,22 @@ funds or change settings.
 
 | Key | Section | What it shows |
 |---|---|---|
-| 1 | Overview | Money held for savers and where it sits (Morpho or idle); saved, saves, active and new savers against the previous period; total saved over time; saved per day; new versus returning savers; latest saves; a health summary |
-| 2 | Savings | Every save with search and paging, save sizes, a weekday-by-hour heatmap, top savers |
-| 3 | Reserves | Every reserve, sortable, with its idle and Morpho split, earned yield and totals; the STAQ fee and vault allowlist |
+| 1 | Overview | Money held for savers; since-launch totals (reserves set up, wallets that saved, real saves, USD saved, active savers, last save); the same against the previous period; what is live right now; new reserves over time; saved and savers per day; a health summary |
+| 2 | Savings | Every save with search and paging, how many carry the Base builder code, save sizes, a weekday-by-hour heatmap, top savers |
+| 3 | Reserves | Every reserve, sortable, with its idle, Morpho and $DOZEN balances and totals; the STAQ fee and vault allowlist |
 | 4 | Yield | Net APY now and over time, vault size, what reserves earn per year at today's rate and STAQ's share |
-| 5 | System | API health and response time, which backend serves the API, Railway, StaqHub, Morpho, CI, operator gas, RPC lag, save history coverage, your session |
-| 6 | Stocks | The STAQ index from `GET /v1/stocks`: weights against targets, once it is live |
+| 5 | Stocks | $DOZEN: whether automatic buys are on and which stocks have no onchain price, market price against NAV, volume, holders, weights against targets, stock saves |
+| 6 | Token | $STAQ price, market cap, liquidity, 24h volume, buys and sells |
+| 7 | System | API health and response time, which backend serves the API, Railway, StaqHub, Morpho, CI, operator gas, RPC lag, save history coverage, the AutoSave contract, your session |
+
+Team wallets are listed in `site/js/team.js`. They count in every total, carry
+a "Team" tag, and the main figures also say how many are outside the team.
 
 The date range (7, 30, 90 days, all time) applies to every chart and figure
 in the section. Every chart has a table view, keyboard focus and a hover
 readout. The page follows the system's light or dark theme, which can be
 overridden from the top bar, and it respects reduced motion. `R` refreshes.
-The page also refreshes itself every two minutes.
+The page also refreshes itself every minute.
 
 ## How sign-in works
 
@@ -57,8 +61,8 @@ choice are in [ADR 0016](../../docs/adr/0016-admin-signs-in-with-google-allowlis
    | `ADMIN_EMAILS` | yes | comma-separated Google emails, e.g. `a@gmail.com, b@gmail.com` | the site serves a 503 |
    | `SESSION_SECRET` | yes | 32+ random characters (`openssl rand -base64 48`) | the site serves a 503 |
    | `RAILWAY_HEALTH_URL` | no | Railway's `/v1/health` URL, to check Railway directly | the Railway card says "Not set" |
-   | `GITHUB_TOKEN` | no | fine-grained, repo `Agentstaq/staq`, Actions: read only | the CI card says "Not set" and the CI list is empty |
-   | `BASE_RPC_URL` | no | your own Base RPC, see "How data loads" | publicnode alone, so older history stays missing |
+   | `GITHUB_TOKEN` | no | fine-grained, repo `Agentstaq/staq`, Actions: read only | CI is read without a token, which GitHub limits by IP, so the card can say "No answer" |
+   | `BASE_RPC_URL` | no | your own Base RPC, see "How data loads" | the public RPCs below |
 
    Remove the old `ADMIN_PASSWORD`; nothing reads it now.
 3. Merge to master. `.github/workflows/deploy-admin.yml` deploys it.
@@ -84,32 +88,40 @@ Google client to sign in locally.
 ## Tests
 
 `pnpm --filter staq-admin test` runs the sign-in tests (`lib/auth.test.js`),
-the chain scan and cache tests (`lib/snapshot.test.js`) and the dashboard's
+the history, scan and cache tests (`lib/snapshot.test.js`) and the dashboard's
 number tests (`site/js/metrics.test.js`).
 
 ## How data loads
 
-`/api/snapshot` reads the chain, reserves and status checks on the server, in
-batched RPC calls, and caches the result at the edge. A copy under a minute old
-is served as it is; an older one is served at once and rebuilt in the
-background. The browser also keeps the last copy, so the page paints before the
-network answers. Only the very first load in a region waits for a build: it
-runs in steps of a few seconds each, with a progress bar, until history is read.
-If the server's RPC refuses (publicnode rate limits Cloudflare's servers), the
-browser reads the history once instead and hands it to the server, which
-checks its shape and keeps it for every admin. See [ADR 0017](../../docs/adr/0017-admin-reads-the-chain-on-the-server-and-caches-it.md).
+`lib/history.js` ships with the site. It holds every StaqHub event from launch
+to the block it names, each checked against its receipt. `/api/snapshot`
+starts from it, so a page never waits for a scan and a new deploy never starts
+over. See [ADR 0027](../../docs/adr/0027-admin-ships-its-history-and-only-reads-new-blocks.md).
 
-To keep history across deploys and regions, bind a KV namespace as
-`ADMIN_STORE` on the `staq-admin` Pages project (Settings, Bindings). It's
-optional.
+A snapshot under a minute old is served as it is. An older one is served at
+once and refreshed in the background, reading only the blocks since the last
+one. If it has not caught up yet, the page says up to which time saves are
+counted. Nothing is scanned in the browser.
 
-The chain is read from `base-rpc.publicnode.com`. To use your own provider
-first, set `BASE_RPC_URL` (one URL, or several separated by commas) as a
-Pages secret; publicnode stays as the fallback. The provider must accept
-JSON-RPC batches and `eth_getLogs` over 50,000 blocks (Alchemy's paid plans do;
-free tiers of Alchemy and QuickNode allow only 10 and 5 blocks). If it also
-serves old blocks, the history publicnode skipped is filled in on the next
-refresh after a deploy.
+New blocks come from `BASE_RPC_URL` if it is set (one URL, or several separated
+by commas; it must accept batches and `eth_getLogs` over 50,000 blocks), then
+`base-rpc.publicnode.com`, then `base.gateway.tenderly.co`. Prices come from
+Bankr, GeckoTerminal and DexScreener. If one of them fails, its card says so
+and keeps its last answer with its time.
+
+To keep progress across regions, bind a KV namespace as `ADMIN_STORE` on the
+`staq-admin` Pages project (Settings, Bindings). It's optional.
+
+To bring the shipped history up to date by hand:
+
+```sh
+node apps/admin/scripts/history.mjs
+```
+
+It continues from the file, checks each new event against its receipt, and
+refuses to save if anything is missing. `--check-all` checks every event again.
+`--from-launch` rebuilds from the first block. The file is written only after
+every check passes. Running it is optional: the server catches up by itself.
 
 To see what the deployment is set to, open the project in Cloudflare
 (Settings, Variables and secrets); the names are listed there even though the
@@ -117,19 +129,17 @@ values are hidden.
 
 ## Limits
 
-- **Old history needs an archive RPC.** publicnode only serves logs from block
-  55,000,000 (9 Nov 2026) onwards, and answers older ranges with "Archive
-  requests require a personal token". StaqHub went live on 19 Sep 2026 at
-  block 51,522,161, so without an archive provider in `BASE_RPC_URL` the saves
-  between those two blocks are not counted. The Overview says which dates are
-  missing and the RPC's last refusal. The oldest block publicnode serves has
-  moved forward before, and history already read is kept only while a stored
-  snapshot survives, so binding `ADMIN_STORE` keeps the gap from growing.
-- **Only `allocate` counts as a save, and that is every save.** The skill makes
-  each save one `StaqHub.allocate` call and never a plain transfer (see
-  `skill/staq/SKILL.md`), and `allocate` emits `Allocated`, which is what the
-  dashboard reads. USDC sent straight to a reserve is not a save and is not
-  counted. From 9 Nov to 10 Dec 2026 every USDC transfer into a StaqHub v2
-  reserve came from an `allocate`.
+- **Free RPCs can refuse.** Base makes about 432,000 blocks a day. If every
+  RPC refuses, the counts stay at the last block read and the page says so.
+  If only Tenderly answers, each refresh reads roughly 150,000 to 300,000 blocks (batches
+  over 5 calls are refused), so a site nobody opened for a week needs several
+  refreshes. An open page keeps asking until it has caught up.
+- **A save is a `StaqHub.allocate` of at least $0.001.** Setting up a reserve
+  allocates 0.000001 USDC, and that is left out.
+- **USDC a wallet sent straight to its own reserve is not a save.** It
+  happened until early November 2026, and the Overview gives it as its own figure.
+- **Yield already withdrawn is not counted.** Only what reserves hold now is read.
+- **Signed rules, reported trades and skipped saves are not shown.** They live
+  in the API's private database, and the API has no endpoint for them.
 - Reserves of the v1 hub (`0x8532…b55C`) are not shown; the dashboard reads
   the v2 hub only.

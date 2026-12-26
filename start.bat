@@ -3,7 +3,7 @@ title STAQ Decentralized Server - Kabeer Node (Ilorin)
 color 0A
 
 echo ==========================================================
-echo           STAQ DECENTRALIZED SERVER NETWORK               
+echo           STAQ STANDBY PC: WATCHING THE LIVE API          
 echo                Kabeer PC (Ilorin, Windows)                
 echo ==========================================================
 echo.

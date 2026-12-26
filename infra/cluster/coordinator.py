@@ -11,22 +11,17 @@ Features:
     * Base blockchain RPC latency (eth_blockNumber)
     * Local Postgres query latency
     * System CPU load
-- Speed Hierarchy Engine:
-    * Ranks active nodes by Composite Performance Score (lower is faster)
-    * Automatically elects the fastest live node as Primary Leader
-    * Hysteresis / Anti-flapping: prevents oscillation between close scores
-- Automatic Failover:
-    * If Primary drops (3 missed heartbeats), Standby promotes immediately
-    * Cloudflare Tunnel / DNS routing steering
-- Dynamic Mesh Reverse Proxy:
-    * If traffic hits a Standby node during DNS transition, transparently
-      proxies to the elected Leader over the mesh.
+- Speed ranking of the PCs, with hysteresis so close scores do not flap.
+- Watches the public API and the backups, and alerts the team on Telegram.
+
+It never moves live traffic and never changes a database. Moving the API is a
+person's decision, made with infra/selfhost/switch.py. See ADR 0028.
 
 Usage:
   python3 infra/cluster/coordinator.py run [--node NAME] [--config PATH]
   python3 infra/cluster/coordinator.py status [--config PATH]
   python3 infra/cluster/coordinator.py benchmark [--config PATH]
-  python3 infra/cluster/coordinator.py test-failover
+  python3 infra/cluster/coordinator.py test-telegram [--config PATH]
 """
 
 import argparse
@@ -36,7 +31,6 @@ import hmac
 import http.server
 import json
 import os
-import shutil
 import socket
 import socketserver
 import subprocess
@@ -58,6 +52,9 @@ REPO = HERE.parents[1]
 DEFAULT_CONFIG_PATH = HERE / "cluster_config.json"
 EXAMPLE_CONFIG_PATH = HERE / "cluster_config.example.json"
 LOCAL_ENV_PATH = REPO / "infra/selfhost/.env.selfhost.local"
+BACKUPS_DIR = REPO / "infra/selfhost/backups"
+LIVE_API_URL = "https://api.agentstaq.xyz/v1/health"
+STALE_BACKUP_HOURS = 6.0
 
 
 
@@ -363,60 +360,46 @@ class HierarchyEngine:
 
 
 
-class IngressManager:
-    """Manages Cloudflare routing and PostgreSQL promotion during failovers."""
+class LiveApiWatcher:
+    """Decides when the public API counts as down. It reports and never switches anything."""
 
-    def __init__(self, local_node_name: str, config: dict):
-        self.node_name = local_node_name
-        self.config = config
+    def __init__(self, url: str = LIVE_API_URL, failures_before_alert: int = 3):
+        self.url = url
+        self.failures_before_alert = failures_before_alert
+        self.failures = 0
+        self.is_down = False
 
-    def promote_local_node_to_primary(self, has_docker: bool = True) -> bool:
-        """Promotes this node to serve public traffic as Primary Leader."""
-        if not has_docker:
-            print(f"\n[INGRESS BLOCKED] Cannot promote {self.node_name} to primary: Docker is NOT running!", flush=True)
+    def answers(self) -> bool:
+        try:
+            req = urllib.request.Request(self.url, headers={"User-Agent": "staq-cluster-watch"})
+            with urllib.request.urlopen(req, timeout=10.0) as resp:
+                return resp.status == 200 and json.loads(resp.read().decode()).get("status") == "ok"
+        except Exception:
             return False
 
-        print(f"\n[LEADER PROMOTION] *** Promoting {self.node_name} to PRIMARY LEADER ***", flush=True)
+    def check(self, own_connection_works: bool) -> Optional[str]:
+        """Returns "down" or "recovered" when the state changes, otherwise None."""
+        if self.answers():
+            self.failures = 0
+            if self.is_down:
+                self.is_down = False
+                return "recovered"
+            return None
+        if not own_connection_works:
+            return None
+        self.failures += 1
+        if self.is_down or self.failures < self.failures_before_alert:
+            return None
+        self.is_down = True
+        return "down"
 
-        try:
-            proc = subprocess.run(
-                ["docker", "exec", "staq-prod-db", "pg_ctl", "promote"],
-                capture_output=True,
-                timeout=5
-            )
-            if proc.returncode == 0:
-                print("  -> PostgreSQL promoted to read-write mode.", flush=True)
-            else:
-                err_msg = proc.stderr.decode(errors="replace").strip()
-                print(f"  -> DB promotion failed: {err_msg}", flush=True)
-        except Exception as e:
-            print(f"  -> DB promotion notice: {e}", flush=True)
 
-        try:
-            node_cfg = next((n for n in self.config["nodes"] if n["name"] == self.node_name), None)
-            tunnel_id = node_cfg.get("cloudflare_tunnel_id", "") if node_cfg else ""
-            if tunnel_id and shutil.which("cloudflared"):
-                proc = subprocess.run(
-                    ["cloudflared", "tunnel", "route", "dns", "--overwrite-dns", tunnel_id, "api.agentstaq.xyz"],
-                    capture_output=True,
-                    timeout=10
-                )
-                if proc.returncode == 0:
-                    print(f"  -> Ingress successfully routed to {self.node_name} (tunnel: {tunnel_id})", flush=True)
-                else:
-                    err_msg = proc.stderr.decode(errors="replace").strip()
-                    print(f"  -> Ingress route warning: {err_msg}", flush=True)
-            else:
-                print(f"  -> Ingress pointing to {self.node_name} (tunnel: {tunnel_id})", flush=True)
-            return True
-        except Exception as e:
-            print(f"  -> Ingress update error: {e}", flush=True)
-            return False
-
-    def demote_local_node_to_standby(self, current_leader: str) -> None:
-        """Configures this node to operate as Standby replica."""
-        print(f"\n[STANDBY DEMOTION] Node {self.node_name} operating as STANDBY (Primary: {current_leader})", flush=True)
-
+def newest_backup_age_hours(folder: Path = BACKUPS_DIR, now: Optional[float] = None) -> Optional[float]:
+    """Age of this PC's newest Railway backup, or None when it keeps none."""
+    written = [path.stat().st_mtime for path in folder.glob("*-railway.sql.gz")]
+    if not written:
+        return None
+    return ((now or time.time()) - max(written)) / 3600.0
 
 
 class ClusterDaemon:
@@ -428,7 +411,8 @@ class ClusterDaemon:
         self.node_name = get_local_node_name(self.config, explicit_node_name)
         self.benchmark_engine = BenchmarkEngine(self.config)
         self.hierarchy_engine = HierarchyEngine(self.config)
-        self.ingress_manager = IngressManager(self.node_name, self.config)
+        self.live_api = LiveApiWatcher()
+        self.backup_was_stale = False
 
         self.nodes: Dict[str, NodeState] = {}
         for n in self.config["nodes"]:
@@ -618,7 +602,7 @@ class ClusterDaemon:
         status = self.get_cluster_status_dict()
         print("\n" + "=" * 90)
         print(f" STAQ DECENTRALIZED CLUSTER STATUS (Local Node: {self.node_name})")
-        print(f" Active Primary Leader: {status['active_leader'] or 'NONE (Election in progress)'}")
+        print(f" Fastest PC (not serving live traffic): {status['active_leader'] or 'NONE (Election in progress)'}")
         print("=" * 90)
         print(f"{'NODE':<12} {'ROLE':<10} {'RANK':<6} {'SPEED':<14} {'STATUS':<12} {'SCORE':<8} {'API (ms)':<10} {'RPC (ms)':<10} {'DB (ms)':<10} {'LOAD'}")
         print("-" * 95)
@@ -692,15 +676,36 @@ class ClusterDaemon:
                 all_nodes=self.get_cluster_status_dict()["nodes"]
             )
 
-            if leader == self.node_name:
-                bm = self.local_node.latest_benchmark
-                has_docker = getattr(bm, "has_docker", False) if bm else False
-                self.ingress_manager.promote_local_node_to_primary(has_docker=has_docker)
-            elif self.last_known_leader == self.node_name:
-                self.ingress_manager.demote_local_node_to_standby(leader or "unknown")
             self.last_known_leader = leader
 
+        self.watch_live_api(own_connection_works=bm.healthy)
+        self.watch_backups()
         self.notifier.check_and_send_periodic_report(self.get_cluster_status_dict())
+
+    def sends_shared_alerts(self) -> bool:
+        """One PC speaks for the group, so an outage is announced once and not three times."""
+        alive = [node for node in self.nodes.values() if node.is_alive]
+        first = min(alive, key=lambda node: (node.priority_tiebreaker, node.name), default=None)
+        return first is None or first.name == self.node_name
+
+    def watch_live_api(self, own_connection_works: bool) -> None:
+        change = self.live_api.check(own_connection_works)
+        if change is None:
+            return
+        print(f"\n[LIVE API] {self.live_api.url} is {change}", flush=True)
+        if not self.sends_shared_alerts():
+            return
+        if change == "down":
+            self.notifier.notify_live_api_down()
+        else:
+            self.notifier.notify_live_api_recovered()
+
+    def watch_backups(self) -> None:
+        age = newest_backup_age_hours()
+        stale = age is not None and age > STALE_BACKUP_HOURS
+        if stale and not self.backup_was_stale:
+            self.notifier.notify_backup_stale(self.node_name, age)
+        self.backup_was_stale = stale
 
     def discover_peers_at_boot(self, timeout_sec: float = 3.0) -> None:
         """Proactively polls existing peers at startup to sync cluster state before the first evaluation cycle."""
@@ -828,7 +833,7 @@ def main():
         notifier.send_message(
             "🚀 <b>STAQ Decentralized Cluster Notifier Connected!</b>\n\n"
             "This bot will automatically notify this group whenever:\n"
-            "• The server switches to a new machine\n"
+            "• The live API goes down or comes back\n"
             "• A computer goes down or recovers\n"
             "• Every 6 hours with a speed leaderboard report"
         )

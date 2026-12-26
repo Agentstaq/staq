@@ -33,6 +33,7 @@ non-obvious decisions behind it live here instead.
 | [0025](0025-each-ai-gets-the-tools-its-platform-allows.md) | Each AI gets the tools its platform allows, so ChatGPT is view only | `apps/mcp/src/profiles.ts`, `apps/mcp/src/schema.ts`, `apps/mcp/src/mcp.ts`, `apps/mcp/src/app.ts`, `apps/frontend/site/agents/` |
 | [0026](0026-the-callers-address-comes-from-one-header.md) | The caller's address comes from the one header the host sets | `apps/api/src/http/rateLimit.ts`, `apps/api/src/config.ts`, `apps/api/src/app.ts`, `apps/mcp/src/app.ts`, `apps/mcp/src/api.ts`, `apps/mcp/src/config.ts`, `apps/mcp/src/server.ts`, `infra/selfhost/docker-compose.yml` |
 | [0027](0027-admin-ships-its-history-and-only-reads-new-blocks.md) | The admin site ships its history and only reads new blocks | `apps/admin/lib/chain.js`, `apps/admin/lib/history.js`, `apps/admin/lib/snapshot.js`, `apps/admin/lib/products.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/scripts/history.mjs` |
+| [0028](0028-a-person-moves-the-live-api.md) | A person moves the live API; the cluster only watches | `infra/cluster/coordinator.py`, `infra/cluster/telegram_notifier.py`, `infra/selfhost/switch.py` |
 
 ## Writing one
 

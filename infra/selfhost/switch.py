@@ -1,8 +1,11 @@
 """Choose where api.agentstaq.xyz is served from: this machine or Railway.
 
-Usage: python3 infra/selfhost/switch.py
+Usage: python3 infra/selfhost/switch.py                 move the API, both sides reachable
+       python3 infra/selfhost/switch.py backup          copy Railway's data to this machine
+       python3 infra/selfhost/switch.py check-backup    test the newest backup, touching nothing live
+       python3 infra/selfhost/switch.py recover         serve from the newest backup, Railway unreachable
 
-Asks one question. Yes serves the API from this machine (infra/selfhost) and
+With no command it asks one question. Yes serves the API from this machine (infra/selfhost) and
 stops Railway. No brings Railway back and stops the self-hosted stack.
 
 Either way the data moves with the API. The database being replaced is backed
@@ -44,6 +47,10 @@ RAILWAY_HEALTH = "https://api-production-6ba0.up.railway.app/v1/health"
 # What `railway domain status api.agentstaq.xyz --service api` asks for. Read
 # live below; this is only the fallback if that output changes shape.
 RAILWAY_CNAME = "64qoprw7.up.railway.app"
+
+BACKUPS_KEPT = 168
+POSTGRES_IMAGE = "postgres:18-alpine"
+HUB_LINE = "-- staq-hub "
 
 # One query that lists every table with its row count, so both sides can be
 # compared after a copy.
@@ -202,13 +209,21 @@ def label(side: str) -> str:
 
 # This machine's database.
 
-def local_psql(sql: str) -> str:
-    return run(["docker", "exec", "-i", LOCAL_DB, "psql", "-U", "staq", "-d", "staq",
+def container_psql(container: str, sql: str) -> str:
+    return run(["docker", "exec", "-i", container, "psql", "-h", "127.0.0.1", "-U", "staq", "-d", "staq",
                 "-At", "-q", "-v", "ON_ERROR_STOP=1"], input=sql.encode())
 
 
+def container_counts(container: str) -> dict[str, int]:
+    return parse_counts(container_psql(container, COUNTS_SQL))
+
+
+def local_psql(sql: str) -> str:
+    return container_psql(LOCAL_DB, sql)
+
+
 def local_counts() -> dict[str, int]:
-    return parse_counts(local_psql(COUNTS_SQL))
+    return container_counts(LOCAL_DB)
 
 
 def local_dump() -> bytes:
@@ -405,8 +420,10 @@ def backup(name: str, dump: bytes) -> Path:
     BACKUPS.mkdir(exist_ok=True)
     (BACKUPS / ".gitignore").write_text("*\n")
     path = BACKUPS / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.sql.gz"
-    path.write_bytes(gzip.compress(dump))
-    path.chmod(0o600)
+    partial = path.with_suffix(".partial")
+    partial.touch(mode=0o600)
+    partial.write_bytes(gzip.compress(dump))
+    partial.replace(path)
     note(f"backed up to {path.relative_to(REPO)}")
     return path
 
@@ -534,17 +551,185 @@ def to_railway(side: str) -> None:
     note("stopped; containers and the database volume are kept for switching back")
 
 
+def dump_counts(dump: bytes) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    table = None
+    for line in dump.decode().split("\n"):
+        if table is not None:
+            if line == "\\.":
+                table = None
+            else:
+                counts[table] += 1
+        elif match := re.match(r"COPY public\.(\w+) .*FROM stdin;$", line):
+            table = match.group(1)
+            counts[table] = 0
+    if table is not None:
+        raise Fail(f"the backup ends in the middle of table {table}")
+    return counts
+
+
+def dump_hub(dump: bytes) -> str:
+    first = dump.decode().split("\n", 1)[0]
+    return first.removeprefix(HUB_LINE).strip() if first.startswith(HUB_LINE) else ""
+
+
+def railway_backups() -> list[Path]:
+    return sorted(BACKUPS.glob("*-railway.sql.gz"))
+
+
+def read_backup(path: Path) -> bytes:
+    try:
+        return gzip.decompress(path.read_bytes())
+    except (OSError, EOFError) as error:
+        raise Fail(f"{path.name} cannot be read: {error}")
+
+
+def newest_backup() -> tuple[Path, bytes, dict[str, int]]:
+    paths = railway_backups()
+    if not paths:
+        raise Fail(f"there is no Railway backup in {BACKUPS}")
+    dump = read_backup(paths[-1])
+    counts = dump_counts(dump)
+    if sum(counts.values()) == 0:
+        raise Fail(f"{paths[-1].name} holds no rows")
+    return paths[-1], dump, counts
+
+
+def describe_backup(path: Path, counts: dict[str, int]) -> None:
+    taken = datetime.strptime(path.name[:15], "%Y%m%d-%H%M%S")
+    hours = (datetime.now() - taken).total_seconds() / 3600
+    note(f"{path.name}, taken {hours:.1f} hours ago")
+    note(", ".join(f"{table} {count}" for table, count in sorted(counts.items())))
+
+
+def back_up_railway() -> None:
+    step("Backing up Railway's database")
+    body, _ = http_json(RAILWAY_HEALTH)
+    hub = body.get("hubAddress") or ""
+    dump = remote_dump()
+    counts = dump_counts(dump)
+    if sum(counts.values()) == 0:
+        raise Fail("Railway's database came back empty, so no backup was kept")
+    describe_backup(backup("railway", f"{HUB_LINE}{hub}\n".encode() + dump), counts)
+    for old in railway_backups()[:-BACKUPS_KEPT]:
+        old.unlink()
+
+
+def restore_backup_into(container: str, dump: bytes, counts: dict[str, int]) -> None:
+    container_psql(container, SCHEMA.read_text())
+    container_psql(container, restore_script(dump, sorted(container_counts(container))).decode())
+    check_copy(counts, container_counts(container))
+
+
+def check_newest_backup() -> None:
+    step("Restoring the newest backup into a temporary database")
+    path, dump, counts = newest_backup()
+    describe_backup(path, counts)
+    container = f"staq-backup-check-{secrets.token_hex(4)}"
+    run(["docker", "run", "-d", "--rm", "--name", container, "-e", "POSTGRES_USER=staq",
+         "-e", "POSTGRES_DB=staq", "-e", f"POSTGRES_PASSWORD={secrets.token_hex(16)}", POSTGRES_IMAGE])
+    try:
+        for attempt in range(60):
+            try:
+                container_psql(container, "select 1")
+                break
+            except Fail:
+                time.sleep(1)
+        else:
+            raise Fail("the temporary database did not start")
+        restore_backup_into(container, dump, counts)
+    finally:
+        subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+    note("this backup can be restored")
+
+
+def answering(url: str) -> bool:
+    """True when STAQ's API replies at all, even to say it is unwell: it may still be saving."""
+    try:
+        body, _ = http_json(url, timeout=10)
+    except urllib.error.HTTPError as error:
+        try:
+            body = json.loads(error.read())
+        except (OSError, ValueError):
+            return False
+    except (OSError, ValueError):
+        return False
+    return isinstance(body, dict) and "hubAddress" in body
+
+
+def refuse_if_live(tries: int = 3, wait: int = 10) -> None:
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(wait)
+        for url in (RAILWAY_HEALTH, f"https://{HOST}/v1/health"):
+            if answering(url):
+                raise Fail(f"{url} is answering. Two live databases would lose saves. "
+                           "Run this without `recover` to move the API with its latest data")
+
+
+def confirm_recovery() -> None:
+    print("\nAnything written on Railway after this backup will be missing here.")
+    print("If Railway's database still works, stop and run this without `recover` instead.")
+    if input('Type "recover" to serve from this backup: ').strip() != "recover":
+        raise KeyboardInterrupt
+
+
+def recover() -> None:
+    env = read_env(ENV_FILE)
+    hub = env["STAQ_HUB_ADDRESS"]
+    if serving_side() == "selfhost":
+        raise Fail(f"{HOST} already points at a self-hosted machine")
+    step("Checking that the live API is really down")
+    refuse_if_live()
+    note("neither Railway nor the public address answers")
+
+    step("Reading the newest backup")
+    path, dump, counts = newest_backup()
+    describe_backup(path, counts)
+    if dump_hub(dump).lower() != hub.lower():
+        raise Fail(f"the backup is for hub {dump_hub(dump) or 'unknown'}, but {ENV_FILE.name} has {hub}")
+    if not hub_has_code(hub, env["BASE_RPC_PRIMARY"]):
+        raise Fail(f"STAQ_HUB_ADDRESS {hub} in {ENV_FILE.name} has no contract on Base")
+    confirm_recovery()
+
+    step("Restoring it into this machine's database")
+    run(COMPOSE + ["up", "-d", "db"])
+    wait_local_db()
+    local_psql(SCHEMA.read_text())
+    if sum(local_counts().values()):
+        backup("selfhost-before-recovery", local_dump())
+    restore_backup_into(LOCAL_DB, dump, counts)
+
+    step("Starting the API and the tunnel on this machine")
+    run(COMPOSE + ["up", "-d", "--build", "api", "tunnel"], timeout=1800)
+    wait_healthy(LOCAL_HEALTH, hub)
+
+    step("Checking once more that Railway has not come back")
+    refuse_if_live(tries=1)
+    step(f"Pointing {HOST} at this machine")
+    point_dns_at_tunnel()
+    wait_public("selfhost", hub)
+    note("When Railway is back, run this script with no command and answer n to return. "
+         "It backs up Railway's copy, then replaces it with this one")
+
+
 def read_env_kv(text: str) -> dict[str, str]:
     return {k: v for k, _, v in (l.partition("=") for l in text.splitlines()) if k}
 
 
-def preflight() -> None:
-    missing = [t for t in ("docker", "cloudflared", "railway", "git") if not shutil.which(t)]
+def require_tools(*tools: str) -> None:
+    missing = [t for t in tools if not shutil.which(t)]
     if missing:
         raise Fail("missing tools: " + ", ".join(missing))
+
+
+def require_selfhost_files() -> None:
     for path in (ENV_FILE, CLOUDFLARED / "cert.pem", CLOUDFLARED / "config.yml"):
         if not path.exists():
             raise Fail(f"{path} is missing")
+
+
+def require_railway_login() -> None:
     # Retried once: the CLI occasionally fails a check while refreshing its token.
     for attempt in range(2):
         if subprocess.run(["railway", "whoami"], capture_output=True).returncode == 0:
@@ -552,6 +737,12 @@ def preflight() -> None:
         time.sleep(3)
     else:
         raise Fail("not logged in to Railway; run `railway login` first")
+
+
+def preflight() -> None:
+    require_tools("docker", "cloudflared", "railway", "git")
+    require_selfhost_files()
+    require_railway_login()
 
 
 def show_status() -> str:
@@ -576,7 +767,42 @@ def ask() -> bool:
             return False
 
 
+def backup_command() -> None:
+    require_tools("railway")
+    require_railway_login()
+    back_up_railway()
+
+
+def check_backup_command() -> None:
+    require_tools("docker")
+    check_newest_backup()
+
+
+def recover_command() -> None:
+    require_tools("docker", "cloudflared")
+    require_selfhost_files()
+    recover()
+
+
+COMMANDS = {"backup": backup_command, "check-backup": check_backup_command, "recover": recover_command}
+
+
+def run_command(name: str) -> None:
+    if name not in COMMANDS:
+        sys.exit(f"Unknown command {name}. Use one of: {', '.join(COMMANDS)}")
+    try:
+        COMMANDS[name]()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nCancelled.")
+    except (Fail, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"\nStopped: {error}")
+    print("\nDone.")
+
+
 def main() -> None:
+    if len(sys.argv) > 1:
+        run_command(sys.argv[1])
+        return
     try:
         preflight()
         side = show_status()

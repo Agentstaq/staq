@@ -10,9 +10,9 @@ This guide gives the exact, step-by-step instructions for all three machines:
 ## How It Works in Simple Terms
 - All 3 computers connect into a private network using Tailscale (free).
 - Every 20 seconds, each computer tests its own speed (Base blockchain RPC latency, API response time, and CPU load).
-- The **fastest active computer** is automatically chosen as the **PRIMARY Leader** to handle live traffic.
-- If the leader goes offline (power outage, laptop closed, internet disconnected), the next fastest computer automatically takes over within 45 to 60 seconds.
-- **CRITICAL: Docker is Mandatory to Host**: To work as a live server and hot backup, a PC **must** have Docker running (running PostgreSQL + STAQ API). If Docker is not running, that PC is marked `MONITOR` and **cannot** handle user savings.
+- **Railway serves live traffic, not these computers.** They rank their speed, watch the live API and send alerts.
+- **Nothing switches by itself.** If the live API goes down, the group gets an alert and one person moves it. The steps are in [the cluster guide](infra/cluster/DECENTRALIZED_ARCHITECTURE.md#4-when-the-live-api-goes-down).
+- **CRITICAL: Docker is Mandatory to Host**: To be able to host the API, a PC **must** have Docker running (running PostgreSQL + STAQ API). If Docker is not running, that PC is marked `MONITOR` and **cannot** handle user savings.
 
 ---
 
@@ -79,7 +79,7 @@ Tailscale creates a secure, private bridge between Lagos and Ilorin through home
 - Click **"Install Now"** and let it finish.
 
 #### 3. Install Docker Desktop (Required to Host Live Traffic)
-Docker allows your Windows PC to run the STAQ API and Database locally so you can be the Primary Leader when your internet is fastest.
+Docker allows your Windows PC to run the STAQ API and Database locally so this PC can take over if the team moves the API to it.
 
 1. **Enable WSL2 (Windows Subsystem for Linux)**:
    - Right-click the Start Menu icon, select **"Terminal (Admin)"** or **"PowerShell (Admin)"**.
@@ -179,7 +179,7 @@ Once all 3 machines have run their start command, look at the table printed in e
 ```text
 ==========================================================================================
  STAQ DECENTRALIZED CLUSTER STATUS (Local Node: fareed-pc)
- Active Primary Leader: kabeer-pc
+ Fastest PC (not serving live traffic): kabeer-pc
 ==========================================================================================
 NODE         ROLE       RANK   SPEED        STATUS   SCORE    API (ms)   RPC (ms)   DB (ms)    LOAD
 ------------------------------------------------------------------------------------------
@@ -193,15 +193,17 @@ cmg-pc       STANDBY    3      FAST ⚡       ALIVE    760.1    60.0       410.5
 - **STATUS = ALIVE**: Nodes are communicating over the Tailscale mesh every 20 seconds.
 - **SCORE**: Composite latency score (lower = faster).
 - **RANK**:
-  - `Rank 1 (PRIMARY)`: The fastest healthy machine currently serving live traffic.
-  - `Rank 2 & 3 (STANDBY)`: Hot standby backups ready to take over if Rank 1 drops.
+  - `Rank 1 (PRIMARY)`: The fastest healthy machine. It is not serving live traffic.
+  - `Rank 2 & 3 (STANDBY)`: The other machines, by speed.
 
 ---
 
 ## Step 4: Telegram Bot Alerts (Group Chat Notifications)
 
 The cluster includes an automated Telegram bot notifier (@NodeNotifyStaqBot) connected to the Decepta dev group chat:
-- 🚨 **Server Failover Alert**: Tells the group whenever the server switches to a new machine, with the exact timestamp (WAT) and the reason why.
+- 🚨 **Live API Down / Back**: Tells the group when `api.agentstaq.xyz` stops answering, what to do, and when it is back.
+- ⚠️ **Backups Stopped**: The newest backup on a PC is over 6 hours old.
+- 🔄 **Fastest PC Changed**: Information only. Live traffic has not moved.
 - ⚠️ **Node Down Alert**: Alerts if a PC loses power or disconnects.
 - ✅ **Node Recovered Alert**: Alerts when an offline PC comes back online.
 - 📊 **6-Hour Performance Report**: Every 6 hours, posts a leaderboard of all 3 computers showing the fastest server and latency stats.

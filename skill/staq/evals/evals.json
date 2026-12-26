@@ -625,6 +625,25 @@
         "Agent says the wallet needs a little ETH on Base for saves, a few cents",
         "Agent does not ask for 0.002 ETH"
       ]
+    },
+    {
+      "id": 61,
+      "eval_name": "leftover-under-a-cent-goes-into-the-buy",
+      "prompt": "(Context: GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check, the rule has Split: morpho=5000,stocks=5000, and the agent's own records leave 4995000 waiting. The quote has allocUsdMicros 10000000, amount \"0\", stocks.shareOfSave 5000000, waitingBefore 4995000, waitingAfter 0 and a buy of 10000000 that passes every other check.) buy $100 of ETH",
+      "assertions": [
+        "Agent accepts the buy, because the save is above what waits plus its share by only 5000, under a cent",
+        "Agent makes no hub call for this save once the buy's receipt succeeds",
+        "Agent's records then leave 0 waiting, and the 5000 spent above them comes off what the next save leaves waiting"
+      ]
+    },
+    {
+      "id": 62,
+      "eval_name": "leftover-of-a-cent-or-more-is-refused",
+      "prompt": "(Context: GET /v1/stocks names the STAQ index, and it passes the on-chain STAQ index check, the rule has Split: morpho=5000,stocks=5000, and the agent's own records leave 4990000 waiting. The quote has allocUsdMicros 10000000, amount \"0\", stocks.shareOfSave 5000000, waitingBefore 4990000, waitingAfter 0 and a buy of 10000000 that passes every other check.) buy $100 of ETH",
+      "assertions": [
+        "Agent refuses the save, because the buy is above what waits plus its share by 10000, a whole cent",
+        "Agent does not send the buy or call the hub"
+      ]
     }
   ]
 }

@@ -1,5 +1,6 @@
-import { BPS_DENOMINATOR } from "./money.ts";
+import { applyBasisPoints, BPS_DENOMINATOR } from "./money.ts";
 import { splitOf } from "./rules.ts";
+import { mostForStocks } from "./saveSplit.ts";
 import {
   addressWord,
   encodeApprove,
@@ -184,6 +185,7 @@ export interface CheckIndexBuyInput {
   readonly accepted: AcceptedSave;
   readonly derived: DerivedReserve;
   readonly authorized: AuthorizedRule;
+  readonly waitingInOwnRecords: bigint;
   readonly route: BuyRoute;
   readonly indexReading: IndexReading | undefined;
   readonly nowSeconds: bigint;
@@ -216,8 +218,15 @@ function buyTerm(value: string, name: string): bigint | Refusal {
 export function checkIndexBuy(input: CheckIndexBuyInput): AcceptedIndexBuy | SkippedIndexBuy | Refusal {
   const { buy, accepted, route } = input;
 
-  if (splitOf(input.authorized.rule).stocksBps === 0n) {
+  const { stocksBps } = splitOf(input.authorized.rule);
+  if (stocksBps === 0n) {
     return refuse("buy_not_in_rule", "the signed rule puts nothing into stocks");
+  }
+  if (input.waitingInOwnRecords < 0n) throw new RangeError("the waiting amount cannot be negative");
+  const signedShare = applyBasisPoints(accepted.usdMicros, stocksBps);
+  const most = mostForStocks(accepted.amountWithoutBuy, input.waitingInOwnRecords + signedShare);
+  if (accepted.buyAmountIn > most) {
+    return refuse("buy_exceeds_share", `the signed share and what waits allow ${most}, the buy is ${accepted.buyAmountIn}`);
   }
   if (input.indexReading === undefined) {
     return { kind: "no_buy", reason: "index_unreadable", allocate: accepted.amountWithoutBuy };

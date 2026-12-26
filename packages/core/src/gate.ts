@@ -99,6 +99,7 @@ export const REFUSAL_REASONS = [
   "index_mismatch",
   "not_staq_index",
   "buy_not_in_rule",
+  "buy_exceeds_share",
   "buy_terms_invalid",
 ] as const;
 

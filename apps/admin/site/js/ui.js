@@ -1,4 +1,5 @@
-import { esc, shortAddress } from "./format.js";
+import { ago, esc, shortAddress } from "./format.js";
+import { isTeam } from "./team.js";
 
 export const SCAN = "https://basescan.org";
 
@@ -15,6 +16,7 @@ const ICON_PATHS = {
   yield: '<path d="M12 3v18"/><path d="M17 7.5c0-1.9-2.2-3.5-5-3.5s-5 1.6-5 3.5S9.2 11 12 11.5s5 1.6 5 3.5-2.2 3.5-5 3.5-5-1.6-5-3.5"/>',
   system: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   stocks: '<rect x="4" y="13" width="4" height="7" rx="1"/><rect x="10" y="8" width="4" height="12" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/>',
+  token: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 3 6 1.4 6 4.4 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -35,12 +37,23 @@ export const icon = (name, size = 18) =>
 export const addressLink = (a, { short = true } = {}) =>
   a ? `<a class="mono addr" href="${SCAN}/address/${esc(a)}" target="_blank" rel="noopener" title="${esc(a)}">${esc(short ? shortAddress(a) : a)}</a>` : "–";
 
+export const walletLink = (a) => `${addressLink(a)}${isTeam(a) ? ' <span class="team-tag">Team</span>' : ""}`;
+
+export const sourceNote = (entry, name) => (entry?.error ? `${esc(name)} didn't answer${entry.at ? `. Showing its answer from ${esc(ago(entry.at))}` : ""}` : entry?.at ? `${esc(name)}, ${esc(ago(entry.at))}` : `Asking ${esc(name)}…`);
+
 export const txLink = (h) => (h ? `<a class="mono addr" href="${SCAN}/tx/${esc(h)}" target="_blank" rel="noopener" title="${esc(h)}">${esc(h.slice(0, 8))}…${esc(h.slice(-4))}</a>` : "");
 
 const STATUS_LABEL = { ok: "Healthy", warn: "Warning", bad: "Down", off: "Not set" };
 
 export function statusPill(kind, text = STATUS_LABEL[kind]) {
   return `<span class="pill ${kind}">${icon(kind, 13)}<span>${esc(text)}</span></span>`;
+}
+
+export const SMALL_COUNT = 10;
+
+export function countDelta(current, previous, change) {
+  if (Math.min(current, previous) >= SMALL_COUNT) return delta(change);
+  return `<span class="muted">${previous} in the previous period</span>`;
 }
 
 export function delta(change, { goodWhenUp = true, suffix = "vs previous period" } = {}) {

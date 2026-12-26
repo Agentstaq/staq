@@ -1,4 +1,5 @@
-import { count, esc } from "./format.js";
+import { count, esc, when } from "./format.js";
+import { automaticStockBuys, unpricedText } from "./metrics.js";
 
 const RANK = { ok: 0, off: 1, warn: 2, bad: 3 };
 const lower = (a) => String(a || "").toLowerCase();
@@ -38,13 +39,21 @@ export function buildHealth(state) {
     const vault = s.morpho?.body?.data?.vaultByAddress;
     items.push({ key: "morpho", title: "Morpho API", kind: vault ? "ok" : "warn", short: vault ? `${s.morpho.ms} ms` : "No answer", detail: vault ? `${esc(vault.name)} rates and history` : esc(s.morpho?.error || "The vault could not be read.") });
     const ci = s.ci;
-    if (ci?.configured && ci.ok && ci.runs?.length) {
-      const latest = ci.runs.find((run) => run.name !== "Deploy admin") || ci.runs[0];
+    if (ci?.ok && ci.runs?.length) {
+      const latest = ci.runs.find((run) => run.name === "CI") || ci.runs[0];
       const kind = latest.status !== "completed" ? "warn" : latest.conclusion === "success" ? "ok" : latest.conclusion === "skipped" || latest.conclusion === "cancelled" ? "off" : "bad";
       items.push({ key: "ci", title: "CI on master", kind, short: latest.status !== "completed" ? "Running" : latest.conclusion, detail: `${esc(latest.name)} · ${esc(latest.sha)}` });
     } else {
-      items.push({ key: "ci", title: "CI on master", kind: "off", short: "Not set", detail: ci?.configured ? `GitHub said: ${esc(ci.error || `HTTP ${ci.status}`)}` : "Set a read-only GITHUB_TOKEN to show CI." });
+      items.push({ key: "ci", title: "CI on master", kind: "off", short: "No answer", detail: `GitHub said: ${esc(ci?.error || (ci?.status ? `HTTP ${ci.status}` : "no runs"))}` });
     }
+    const buying = automaticStockBuys(s.stocks);
+    items.push({
+      key: "stocks",
+      title: "Automatic stock buys",
+      kind: { on: "ok", paused: "warn", off: "off", unknown: "warn" }[buying.state],
+      short: { on: "On", paused: "Paused", off: "Off", unknown: "Unknown" }[buying.state],
+      detail: `${esc(unpricedText(buying))}${esc(buying.reason)}`,
+    });
   }
   const op = state.reserves?.operator;
   if (op) {
@@ -60,16 +69,14 @@ export function buildHealth(state) {
     const detail = `Block ${count(state.head.number)} · read through ${esc(state.rpc || "")}${fellBack ? ` because ${esc(state.rpcPreferred)} refused` : ""}${issues}`;
     items.push({ key: "rpc", title: "Base RPC", kind, short, detail, metric: "rpc" });
   }
-  if (state.cache) {
-    const gaps = state.cache.gaps || [];
+  if (state.reading) {
+    const { complete, readTo, error } = state.reading;
     items.push({
       key: "coverage",
       title: "Save history",
-      kind: gaps.length ? "off" : "ok",
-      short: gaps.length ? "Partial" : "Complete",
-      detail: gaps.length
-        ? `The free RPC doesn't serve blocks ${gaps.map(([a, b]) => `${count(a)}–${count(b)}`).join(", ")}, so saves in that window (StaqHub went live 19 Sep 2026) are not counted.`
-        : "Every block since StaqHub went live is read.",
+      kind: complete || !error ? "ok" : "warn",
+      short: complete ? "Complete" : "Catching up",
+      detail: complete ? "Every block since StaqHub went live on 19 Sep 2026 is read." : `Everything up to ${readTo ? esc(when(readTo.ts)) : "the last stored block"} is counted. ${error ? `Newer blocks: ${esc(error)}` : "Reading the newest blocks now."}`,
     });
   }
   const worst = items.reduce((w, item) => (RANK[item.kind] > RANK[w] ? item.kind : w), "ok");

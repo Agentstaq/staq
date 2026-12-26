@@ -47,7 +47,18 @@ Before a buy, check the quote's figures against your own records in
 `waitingBefore` is what those records leave waiting, `waitingAfter` is
 `waitingBefore` + `shareOfSave` − `buy.amountIn`, and the buy is no more than
 `waitingBefore` + `shareOfSave`. A mismatch is a refusal: the API's carry is
-never permission to buy more. A save picked up later ("Catching up on missed
+never permission to buy more.
+
+**One exception, for a leftover under a cent.** When `allocUsdMicros` is above
+`waitingBefore` + `shareOfSave` by less than `10000`, the buy may be the whole
+`allocUsdMicros`. Then `amount` and `waitingAfter` are both `"0"`.
+
+**Work out what waits from all your records together,** not from the last
+`waitingAfter`: every confirmed save's share added up, less everything bought,
+and never below 0. That way the fraction of a cent an exception spent comes off
+what waits next, as it does in STAQ's ledger.
+
+A save picked up later ("Catching up on missed
 saves" in `SKILL.md`) never buys: the whole `allocUsdMicros` goes to the hub.
 
 ## Why a save is sometimes all USDC anyway

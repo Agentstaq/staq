@@ -379,12 +379,16 @@ class IngressManager:
         print(f"\n[LEADER PROMOTION] *** Promoting {self.node_name} to PRIMARY LEADER ***", flush=True)
 
         try:
-            subprocess.run(
+            proc = subprocess.run(
                 ["docker", "exec", "staq-prod-db", "pg_ctl", "promote"],
                 capture_output=True,
                 timeout=5
             )
-            print("  -> PostgreSQL promoted to read-write mode.", flush=True)
+            if proc.returncode == 0:
+                print("  -> PostgreSQL promoted to read-write mode.", flush=True)
+            else:
+                err_msg = proc.stderr.decode(errors="replace").strip()
+                print(f"  -> DB promotion failed: {err_msg}", flush=True)
         except Exception as e:
             print(f"  -> DB promotion notice: {e}", flush=True)
 

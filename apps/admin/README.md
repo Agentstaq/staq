@@ -96,7 +96,7 @@ number tests (`site/js/metrics.test.js`).
 `lib/history.js` ships with the site. It holds every StaqHub event from launch
 to the block it names, each checked against its receipt. `/api/snapshot`
 starts from it, so a page never waits for a scan and a new deploy never starts
-over. See [ADR 0021](../../docs/adr/0021-admin-ships-its-history-and-only-reads-new-blocks.md).
+over. See [ADR 0027](../../docs/adr/0027-admin-ships-its-history-and-only-reads-new-blocks.md).
 
 A snapshot under a minute old is served as it is. An older one is served at
 once and refreshed in the background, reading only the blocks since the last

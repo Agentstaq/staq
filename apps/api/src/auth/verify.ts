@@ -16,6 +16,7 @@ import { parseSaveClaimMessage, type SaveClaimMessage } from "./saveMessage.ts";
  */
 
 export const MAX_MESSAGE_AGE_MS = 5 * 60 * 1_000;
+export const SAVE_CLAIM_CLOCK_TOLERANCE_MS = 24 * 60 * 60 * 1_000;
 
 export interface VerifiedRuleUpdate {
   readonly parsed: RuleMessage;
@@ -107,10 +108,6 @@ export async function verifyActionMessage(input: {
   return parsed;
 }
 
-/**
- * Verify a save claim. Same signature and freshness rules as the other
- * messages; the source transaction, not a nonce, is what makes it single-use.
- */
 export async function verifySaveClaim(input: {
   client: BaseClient;
   pathWallet: Address;
@@ -127,8 +124,8 @@ export async function verifySaveClaim(input: {
 
   const now = input.now ?? new Date();
   const age = now.getTime() - parsed.issuedAt.getTime();
-  if (age > MAX_MESSAGE_AGE_MS) return skip("invalid_request", "message expired");
-  if (age < -60_000) return skip("invalid_request", "message issued in the future");
+  if (age > SAVE_CLAIM_CLOCK_TOLERANCE_MS) return skip("invalid_request", "message expired");
+  if (age < -SAVE_CLAIM_CLOCK_TOLERANCE_MS) return skip("invalid_request", "message issued in the future");
 
   let valid: boolean;
   try {

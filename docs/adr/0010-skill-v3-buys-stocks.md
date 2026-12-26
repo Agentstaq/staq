@@ -121,8 +121,9 @@
   - after a successful buy, the hub call carries `amount`;
   - with no buy, or a failed one, it carries `allocUsdMicros`;
   - a buy with no receipt is waited on, never resent, and the hub isn't
-    called meanwhile. Past the deadline it can't be mined, so the wait is
-    bounded.
+    called meanwhile. This holds past the deadline too: an unavailable receipt
+    isn't proof the buy didn't land. Bankr's published copy of the skill has
+    the same rule.
 - **The fallback is quiet; a refusal is spoken.** A simulation that reverts,
   a buy that reverts, or a buy the wallet refuses all mean the whole save
   goes in USDC. The wallet's refusal is reported to the user once.

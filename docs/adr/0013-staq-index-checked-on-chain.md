@@ -6,7 +6,7 @@
   - `packages/core/src/buyGate.ts` (`checkStaqIndex`, `IndexReading`, `IndexPoolKey`, `IndexPool`, `StaqIndexAnchors`, `BuyRoute`, `checkIndexBuy`'s `indexReading` and `index_unreadable`), `packages/core/src/gate.ts` (`not_staq_index`, `UntrustedIndexBuy.indexSalt`), `packages/core/src/redeemGate.ts` (`staqIndex`)
   - `packages/chains/src/staqIndex.ts` (`readIndexReading`, `readStaqIndexPool`, `STAQ_INDEX_ANCHORS`), `packages/chains/src/indexLaunch.ts` (`readIndexLaunch`, `launchSaltsIn`), `packages/chains/src/staqIndexLaunch.read.ts`, `packages/chains/src/staqIndex.fork.ts`, `packages/chains/src/staq-index-check.fixture.json`, `packages/chains/src/index-launch.fixture.json`, `packages/chains/src/addresses.ts` (`BANKR_INDEX.factory`, `STAQ_INDEX_LAUNCHER`), `packages/chains/src/index.ts` (`staqIndexPool`)
   - `apps/api/src/config.ts` (`STAQ_INDEX_SALT`), `apps/api/src/engine/stocks.ts` (`IndexChain.staqIndexPool`, `IndexBuying.salt`, `IndexBuyDecision.indexSalt`), `apps/api/src/app.ts` (`/v1/health`'s `stocks`, `/v1/stocks`), `apps/api/src/server.ts` (`staq_index_check_failed`)
-  - `skill/staq/SKILL.md` (the pinned table, `/.staq/index.json`, "Buying stocks", the stocks-buy cases), `skill/staq/references/stocks.md` ("Checking the STAQ index"), `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`
+  - `skill/staq/SKILL.md` (the pinned table, `/.staq/index.json`), `skill/staq/references/refusals.md` (the stocks-buy cases), `skill/staq/references/stocks.md` ("Checking the STAQ index"), `skill/staq/references/claiming.md`, `skill/staq/evals/evals.json`
 
 ## Context
 

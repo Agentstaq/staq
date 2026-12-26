@@ -1,13 +1,15 @@
 import {
   decodeEventLog,
   isAddressEqual,
+  parseAbi,
   parseAbiItem,
+  zeroAddress,
   type Address,
   type Hash,
   type TransactionReceipt,
 } from "viem";
 import { isSkip, skip, type Skip, type TxType } from "@staq/core";
-import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, TOKENS } from "./addresses.ts";
+import { ENTRY_POINTS, isNativeToken, NATIVE_TOKEN, STAQ_FEE_SAFE, TOKENS, UNISWAP_V4 } from "./addresses.ts";
 import type { BaseClient } from "./client.ts";
 
 const transferEvent = parseAbiItem(
@@ -20,6 +22,9 @@ const wethDeposit = parseAbiItem("event Deposit(address indexed dst, uint256 wad
 const userOperationEvent = parseAbiItem(
   "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)"
 );
+
+const beforeExecutionEvent = parseAbiItem("event BeforeExecution()");
+const entryPointAbi = parseAbi(["function balanceOf(address account) view returns (uint256)"]);
 
 export interface TokenDelta {
   readonly token: Address;
@@ -83,20 +88,24 @@ export async function verifySourceTx(
   const chainId = await client.getChainId();
   if (chainId !== expectedChainId) return skip("unsupported_chain");
 
-  const sender = await resolveSender(client, receipt);
-  if (isSkip(sender)) return sender;
-  if (!isAddressEqual(sender, wallet)) return skip("not_wallet_tx");
+  const action = await resolveAction(client, receipt, wallet);
+  if (isSkip(action)) return action;
+  receipt = { ...receipt, logs: action.logs };
 
   const touched = collectTouchedAddresses(receipt, wallet);
   const isStaqTx =
     touched.some((address) => options.staqAddresses.some((staq) => isAddressEqual(address, staq))) ||
-    deliversIndexToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
-    paysOutIndex(receipt, wallet, options.indexTokens ?? []);
+    deliversToStaq(receipt, options.staqAddresses, options.indexTokens ?? []) ||
+    paysOutIndex(receipt, wallet, options.indexTokens ?? []) ||
+    reportsToStaq(receipt, wallet);
   // The recursion guard: STAQ's own saves and claims must never themselves be
   // treated as qualifying trades, or a save triggers a save.
   if (isStaqTx) return skip("staq_tx");
 
-  const deltas = netTokenDeltas(receipt, wallet);
+  const tokenDeltas = netTokenDeltas(receipt, wallet);
+  const native = await otherNativeLeg(client, receipt, wallet, action, tokenDeltas);
+  if (isSkip(native)) return native;
+  const deltas = native === undefined ? tokenDeltas : [...tokenDeltas, native];
 
   return {
     txHash,
@@ -108,41 +117,138 @@ export async function verifySourceTx(
   };
 }
 
-/**
- * The real sender.
- *
- * For a plain EOA that is `tx.from`. For a smart account the transaction was
- * submitted by a bundler, so `tx.from` is the bundler's address and the account
- * that actually acted is the `sender` of the `UserOperationEvent` emitted by a
- * canonical EntryPoint. Reading `tx.from` for a 4337 wallet attributes the
- * trade to the wrong party entirely.
- */
-async function resolveSender(
-  client: BaseClient,
-  receipt: TransactionReceipt
-): Promise<Address | Skip> {
-  for (const log of receipt.logs) {
-    const fromEntryPoint = ENTRY_POINTS.some((entryPoint) =>
-      isAddressEqual(log.address, entryPoint)
-    );
-    if (!fromEntryPoint) continue;
+interface WalletAction {
+  readonly logs: TransactionReceipt["logs"];
+  readonly gasPaidByWallet: bigint;
+  readonly gasDeposits: readonly Address[];
+  readonly valueSent: bigint;
+}
 
+async function resolveAction(
+  client: BaseClient,
+  receipt: TransactionReceipt,
+  wallet: Address
+): Promise<WalletAction | Skip> {
+  const operations = userOperations(receipt);
+
+  if (operations.length === 0) {
+    const transaction = await client.getTransaction({ hash: receipt.transactionHash });
+    if (!isAddressEqual(transaction.from, wallet)) return skip("not_wallet_tx");
+    return { logs: receipt.logs, gasPaidByWallet: transactionFee(receipt), gasDeposits: [], valueSent: transaction.value ?? 0n };
+  }
+
+  const own = operations.filter((operation) => isAddressEqual(operation.sender, wallet));
+  if (own.length === 0) return skip("not_wallet_tx");
+  const succeeded = own.filter((operation) => operation.success);
+  if (succeeded.length === 0) return skip("tx_failed", "user operation reverted");
+  const selfPaid = own.filter((operation) => !operation.sponsored);
+
+  return {
+    logs: operations.length === 1 ? receipt.logs : succeeded.flatMap((operation) => operation.logs),
+    gasPaidByWallet: selfPaid.reduce((sum, operation) => sum + operation.gasCost, 0n),
+    gasDeposits: [...new Set(selfPaid.map((operation) => operation.entryPoint))],
+    valueSent: 0n,
+  };
+}
+
+interface UserOperation {
+  readonly entryPoint: Address;
+  readonly sender: Address;
+  readonly success: boolean;
+  readonly sponsored: boolean;
+  readonly gasCost: bigint;
+  readonly logs: TransactionReceipt["logs"];
+}
+
+function userOperations(receipt: TransactionReceipt): UserOperation[] {
+  const operations: UserOperation[] = [];
+  let start = 0;
+  receipt.logs.forEach((log, index) => {
+    if (!ENTRY_POINTS.some((entryPoint) => isAddressEqual(log.address, entryPoint))) return;
     try {
       const decoded = decodeEventLog({
-        abi: [userOperationEvent],
+        abi: [userOperationEvent, beforeExecutionEvent],
         data: log.data,
         topics: log.topics,
       });
-      // A UserOp can fail while the bundler's transaction succeeds.
-      if (!decoded.args.success) return skip("tx_failed", "user operation reverted");
-      return decoded.args.sender;
+      if (decoded.eventName === "UserOperationEvent") {
+        operations.push({
+          entryPoint: log.address,
+          sender: decoded.args.sender,
+          success: decoded.args.success,
+          sponsored: !isAddressEqual(decoded.args.paymaster, zeroAddress),
+          gasCost: decoded.args.actualGasCost,
+          logs: receipt.logs.slice(start, index + 1),
+        });
+      }
+      start = index + 1;
     } catch {
-      continue; // a different EntryPoint event; keep looking
+      return;
     }
-  }
+  });
+  return operations;
+}
 
-  const transaction = await client.getTransaction({ hash: receipt.transactionHash });
-  return transaction.from;
+function transactionFee(receipt: TransactionReceipt): bigint {
+  const l1Fee = (receipt as { l1Fee?: bigint | null }).l1Fee ?? 0n;
+  return (receipt.gasUsed ?? 0n) * (receipt.effectiveGasPrice ?? 0n) + l1Fee;
+}
+
+async function otherNativeLeg(
+  client: BaseClient,
+  receipt: TransactionReceipt,
+  wallet: Address,
+  action: WalletAction,
+  deltas: readonly TokenDelta[]
+): Promise<TokenDelta | Skip | undefined> {
+  const sent = deltas.some((delta) => delta.delta < 0n);
+  const received = deltas.some((delta) => delta.delta > 0n);
+  if (sent && received) return undefined;
+  if (!sent && !received && convertsItsOwnWeth(receipt, wallet)) return undefined;
+
+  const change = await nativeBalanceChange(client, receipt, wallet, action);
+  if (change === undefined && !sent && action.valueSent === 0n) {
+    return skip("unpriceable", "the wallet's ETH movement could not be read");
+  }
+  const moved = change ?? -action.valueSent;
+  const completesTheTrade = sent ? moved > 0n : moved < 0n;
+  return completesTheTrade ? { token: NATIVE_TOKEN, delta: moved } : undefined;
+}
+
+async function nativeBalanceChange(
+  client: BaseClient,
+  receipt: TransactionReceipt,
+  wallet: Address,
+  { gasPaidByWallet, gasDeposits }: WalletAction
+): Promise<bigint | undefined> {
+  const heldAt = async (blockNumber: bigint): Promise<bigint> => {
+    const amounts = await Promise.all([
+      client.getBalance({ address: wallet, blockNumber }),
+      ...gasDeposits.map((address) =>
+        client.readContract({ address, abi: entryPointAbi, functionName: "balanceOf", args: [wallet], blockNumber })
+      ),
+    ]);
+    return amounts.reduce((sum, amount) => sum + amount, 0n);
+  };
+  try {
+    const [before, after] = await Promise.all([heldAt(receipt.blockNumber - 1n), heldAt(receipt.blockNumber)]);
+    return after - before + gasPaidByWallet;
+  } catch {
+    return undefined;
+  }
+}
+
+function convertsItsOwnWeth(receipt: TransactionReceipt, wallet: Address): boolean {
+  return receipt.logs.some((log) => {
+    if (!isAddressEqual(log.address, TOKENS.WETH.address as Address)) return false;
+    try {
+      const decoded = decodeEventLog({ abi: [wethWithdrawal, wethDeposit], data: log.data, topics: log.topics });
+      const holder = decoded.eventName === "Withdrawal" ? decoded.args.src : decoded.args.dst;
+      return isAddressEqual(holder, wallet);
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -261,16 +367,30 @@ function paysOutIndex(receipt: TransactionReceipt, wallet: Address, indexTokens:
   });
 }
 
-function deliversIndexToStaq(
+function deliversToStaq(
   receipt: TransactionReceipt,
   staqAddresses: readonly Address[],
   indexTokens: readonly Address[]
 ): boolean {
   return receipt.logs.some((log) => {
-    if (!indexTokens.some((token) => isAddressEqual(log.address, token))) return false;
     try {
-      const { to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
-      return staqAddresses.some((staq) => isAddressEqual(to, staq));
+      const { from, to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      const isOurDelivery =
+        isAddressEqual(from, UNISWAP_V4.universalRouter) || indexTokens.some((token) => isAddressEqual(log.address, token));
+      return isOurDelivery && staqAddresses.some((staq) => isAddressEqual(to, staq));
+    } catch {
+      return false;
+    }
+  });
+}
+
+function reportsToStaq(receipt: TransactionReceipt, wallet: Address): boolean {
+  return receipt.logs.some((log) => {
+    if (!isAddressEqual(log.address, TOKENS.USDC.address)) return false;
+    try {
+      const { from, to } = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics }).args;
+      const paidBySwap = isAddressEqual(from, UNISWAP_V4.universalRouter) || isAddressEqual(from, wallet);
+      return paidBySwap && isAddressEqual(to, STAQ_FEE_SAFE);
     } catch {
       return false;
     }

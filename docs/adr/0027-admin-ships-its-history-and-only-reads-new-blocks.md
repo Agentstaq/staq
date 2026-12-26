@@ -1,4 +1,4 @@
-# 0021. The admin site ships its history and only reads new blocks
+# 0027. The admin site ships its history and only reads new blocks
 
 - **Status:** Accepted
 - **Date:** 2026-12-22

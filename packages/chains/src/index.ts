@@ -101,6 +101,16 @@ export const staqHubAbi = [
   },
   {
     type: "function",
+    name: "refUsed",
+    stateMutability: "view",
+    inputs: [
+      { name: "owner", type: "address" },
+      { name: "ref", type: "bytes32" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
     name: "allocate",
     stateMutability: "nonpayable",
     inputs: [
@@ -256,6 +266,16 @@ export class BaseAdapter implements ChainAdapter {
       abi: staqHubAbi,
       functionName: "reserveOf",
       args: [wallet],
+    });
+  }
+
+  async refUsed(wallet: Address, ref: Hash): Promise<boolean> {
+    if (!this.config.hubAddress) throw new Error("hubAddress is not configured");
+    return this.client.readContract({
+      address: this.config.hubAddress,
+      abi: staqHubAbi,
+      functionName: "refUsed",
+      args: [wallet, ref],
     });
   }
 

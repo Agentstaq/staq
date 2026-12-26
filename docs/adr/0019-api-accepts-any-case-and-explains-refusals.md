@@ -22,7 +22,8 @@
 
 - **Addresses are accepted in any letter case**, in the URL and in request
   bodies, and normalised with `getAddress` before use. Addresses inside signed
-  messages keep their strict check: the wallet signed that exact text.
+  messages keep their strict check, except in a save claim
+  ([0022](0022-missed-saves-are-caught-up-within-a-day.md)).
 - **Unknown fields are still refused** (the schemas stay `.strict()`), but
   every `invalid_request` now carries a `detail` naming the problem:
   `unknown field budget: send only the fields this call documents`,

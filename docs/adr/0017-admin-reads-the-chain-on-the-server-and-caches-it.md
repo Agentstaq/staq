@@ -1,6 +1,6 @@
 # 0017. The admin site reads the chain on the server and caches one snapshot
 
-- **Status:** Accepted, partly superseded by [0021](0021-admin-ships-its-history-and-only-reads-new-blocks.md)
+- **Status:** Accepted, partly superseded by [0027](0027-admin-ships-its-history-and-only-reads-new-blocks.md)
 - **Date:** 2026-12-08
 - **Supersedes:** the "chain data is read in the browser" decision in [0015](0015-admin-dashboard-locked-and-read-only.md). The rest of 0015 stands.
 - **Applies to:** `apps/admin/lib/chain.js`, `apps/admin/lib/status.js`, `apps/admin/lib/snapshot.js`, `apps/admin/functions/api/snapshot.js`, `apps/admin/site/js/app.js`

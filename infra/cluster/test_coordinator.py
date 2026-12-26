@@ -10,9 +10,13 @@ Verifies:
 6. Hysteresis (anti-flapping) ensuring minor jitter doesn't cause spurious leader switching
 """
 
+import contextlib
+import io
+import subprocess
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from coordinator import (
     BenchmarkEngine,
@@ -257,28 +261,49 @@ class TestClusterCoordinator(unittest.TestCase):
         formatted = notifier._format_time(1700000000)
         self.assertIn("WAT", formatted)
 
-    def test_ingress_manager_blocks_node_without_docker(self):
+
+class TestIngressManager(unittest.TestCase):
+    def setUp(self):
+        run_patch = mock.patch("coordinator.subprocess.run", return_value=self.finished(0))
+        which_patch = mock.patch("coordinator.shutil.which", return_value="/usr/bin/cloudflared")
+        self.run_command = run_patch.start()
+        self.addCleanup(run_patch.stop)
+        which_patch.start()
+        self.addCleanup(which_patch.stop)
+
+    @staticmethod
+    def finished(returncode, stderr=b""):
+        return subprocess.CompletedProcess([], returncode, b"", stderr)
+
+    def promote(self, config, has_docker=True):
         from coordinator import IngressManager
-        ingress = IngressManager("kabeer-pc", DUMMY_CONFIG)
-        promoted = ingress.promote_local_node_to_primary(has_docker=False)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            promoted = IngressManager("fareed-pc", config).promote_local_node_to_primary(has_docker=has_docker)
+        return promoted, output.getvalue()
+
+    def test_blocks_node_without_docker(self):
+        promoted, _ = self.promote(DUMMY_CONFIG, has_docker=False)
         self.assertFalse(promoted)
+        self.run_command.assert_not_called()
 
-    def test_ingress_manager_allows_node_with_docker(self):
-        from coordinator import IngressManager
-        ingress = IngressManager("fareed-pc", DUMMY_CONFIG)
-        promoted = ingress.promote_local_node_to_primary(has_docker=True)
+    def test_allows_node_with_docker(self):
+        promoted, output = self.promote(DUMMY_CONFIG)
         self.assertTrue(promoted)
+        self.assertIn("promoted to read-write mode", output)
+        self.assertEqual(self.run_command.call_count, 1)
 
-    def test_ingress_manager_with_tunnel_id(self):
-        from coordinator import IngressManager
-        cfg_with_tunnel = {
-            "nodes": [
-                {"name": "fareed-pc", "mesh_ip": "100.64.0.1", "cloudflare_tunnel_id": "test-tunnel-id"}
-            ]
-        }
-        ingress = IngressManager("fareed-pc", cfg_with_tunnel)
-        promoted = ingress.promote_local_node_to_primary(has_docker=True)
+    def test_routes_dns_to_the_configured_tunnel(self):
+        config = {"nodes": [{"name": "fareed-pc", "cloudflare_tunnel_id": "test-tunnel-id"}]}
+        promoted, _ = self.promote(config)
         self.assertTrue(promoted)
+        self.assertIn("test-tunnel-id", self.run_command.call_args.args[0])
+
+    def test_failed_database_promotion_is_not_reported_as_success(self):
+        self.run_command.return_value = self.finished(1, b"pg_ctl: cannot be run as root")
+        _, output = self.promote(DUMMY_CONFIG)
+        self.assertNotIn("promoted to read-write mode", output)
+        self.assertIn("cannot be run as root", output)
 
 
 if __name__ == "__main__":

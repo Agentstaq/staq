@@ -1,60 +1,24 @@
-# STAQ Decentralized Self-Hosting Cluster Architecture
+# STAQ Self-Hosting Cluster
 
-## 1. Executive Summary
+## 1. What it does
 
-This document specifies the decentralized, multi-node self-hosting architecture for the STAQ Hub API (`api.agentstaq.xyz`).
+**Railway serves `api.agentstaq.xyz`.** Three PCs, `fareed-pc`, `kabeer-pc` and
+`cmg-pc`, stand by. The coordinator on each one:
 
-Instead of relying on a single computer or a centralized cloud provider (such as Railway), the cluster runs cooperatively across **three independent physical computers**:
-- **`fareed-pc`**
-- **`kabeer-pc`**
-- **`cmg-pc`**
+1. Measures its own speed and ranks the three PCs.
+2. Watches the public API and tells the team on Telegram when it goes down.
+3. Warns when the backups on its PC have stopped.
 
-The cluster ensures:
-1. **High Availability (HA)**: If any 1 or 2 computers crash, lose power, or lose internet connectivity, the surviving node(s) automatically pick up traffic with zero operator intervention.
-2. **Speed & Hierarchy-Based Routing**: The cluster continuously measures the health, response latency, upstream RPC speed, and system load of all live nodes. The **fastest active computer** is automatically selected as the **Primary Leader** to serve requests.
-3. **Data Consistency**: PostgreSQL state (`rules`, `nonces`, `reserves`, `quotes`, `save_claims`) replicates across the three nodes using PostgreSQL streaming replication and row-count verification.
-4. **Mesh Interconnect**: Nodes communicate over an encrypted, peer-to-peer overlay network (WireGuard or Tailscale), bypassing NATs and firewalls without opening public ports.
-5. **Zero-Downtime Failover**: Edge routing through Cloudflare (DNS / Tunnel) shifts to the new leader immediately upon node failure, while mesh-level reverse proxies forward any in-flight requests during DNS convergence.
+**It never moves live traffic and never changes a database.** The PCs don't copy data
+between each other. A person moves the API, as described in section 4. The reasons are
+in [ADR 0028](../../docs/adr/0028-a-person-moves-the-live-api.md).
 
 ---
 
-## 2. Cluster Topology & Network Mesh
+## 2. Network Mesh
 
-```mermaid
-flowchart TD
-    Client["Client / Bankr Agent\n(https://api.agentstaq.xyz)"] --> CF["Cloudflare Edge\n(DNS / Tunnel Route)"]
-    
-    subgraph Encrypted_Mesh ["Encrypted P2P WireGuard / Tailscale Mesh Overlay (100.64.0.0/24)"]
-        subgraph Node_Fareed ["Node 1: fareed-pc (100.64.0.1)"]
-            F_Coord["Cluster Coordinator\n(:3101)"]
-            F_API["STAQ API\n(:3000)"]
-            F_DB["PostgreSQL 18\n(Primary/Standby)"]
-            F_Tunnel["Cloudflared Connector"]
-        end
-
-        subgraph Node_Kabeer ["Node 2: kabeer-pc (100.64.0.2)"]
-            K_Coord["Cluster Coordinator\n(:3101)"]
-            K_API["STAQ API\n(:3000)"]
-            K_DB["PostgreSQL 18\n(Standby)"]
-            K_Tunnel["Cloudflared Connector"]
-        end
-
-        subgraph Node_CMG ["Node 3: cmg-pc (100.64.0.3)"]
-            C_Coord["Cluster Coordinator\n(:3101)"]
-            C_API["STAQ API\n(:3000)"]
-            C_DB["PostgreSQL 18\n(Standby)"]
-            C_Tunnel["Cloudflared Connector"]
-        end
-    end
-
-    CF -->|Active Route| F_Tunnel
-    F_Coord <== Heartbeat & Benchmarks ==> K_Coord
-    K_Coord <== Heartbeat & Benchmarks ==> C_Coord
-    C_Coord <== Heartbeat & Benchmarks ==> F_Coord
-
-    F_DB -.->|PostgreSQL WAL Streaming| K_DB
-    F_DB -.->|PostgreSQL WAL Streaming| C_DB
-```
+The PCs talk over a private Tailscale network and sign their heartbeats with the
+`auth_secret` in `cluster_config.json`, which is never committed.
 
 ### 2.1 Mesh IP Allocation
 Each node is assigned a stable internal IP address on the private mesh overlay:
@@ -93,17 +57,11 @@ The cluster sorts all **healthy, responding nodes** by $Score$ ascending:
 
 $$\text{Hierarchy} = [\text{Rank 1 (Fastest)}, \text{Rank 2 (Second Fastest)}, \text{Rank 3 (Third Fastest)}]$$
 
-- **Rank 1**: The active **Primary Leader** (handles public traffic, holds PostgreSQL write lock).
-- **Rank 2**: **Hot Standby 1** (replicates data, ready for immediate sub-second takeover).
-- **Rank 3**: **Hot Standby 2** (replicates data, tertiary failover).
+**Rank 1** is shown as `PRIMARY`. It means the fastest PC, not the one serving users.
 
-### 3.4 Docker Requirement for Leadership Eligibility
-A node is **strictly eligible** to become Primary Leader (serving live API traffic) only if its local Docker stack (`staq-prod-db` PostgreSQL and `staq-prod-api`) is running and healthy (`has_docker = True`).
-
-Nodes running without Docker are restricted to **`MONITOR`** mode (`NO DOCKER ⚠️`):
-- They participate in the gossip network and benchmark upstream Base RPC speed.
-- They are **strictly excluded** from leader election and will never be switched to Primary Leader.
-- Public user traffic will never be routed to a node without Docker, preventing downtime or 502 Bad Gateway errors.
+### 3.4 Docker
+A PC without the Docker stack running can't host the API, so it is shown as `MONITOR`
+and never ranks first.
 
 ### 3.5 Flapping Suppression (Hysteresis)
 To prevent constant failover when two machines have nearly identical latencies (e.g. 21ms vs 23ms), a Standby node cannot preempt the current Leader unless:
@@ -113,77 +71,51 @@ This guarantees rock-solid stability during normal operational fluctuations.
 
 ---
 
-## 4. Failover & Ingress Architecture
+## 4. When the live API goes down
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client
-    participant CF as Cloudflare Edge
-    participant F as fareed-pc (Rank 1 - Primary)
-    participant K as kabeer-pc (Rank 2 - Standby)
-    participant C as cmg-pc (Rank 3 - Standby)
+An alert is sent after three failed checks in a row, about a minute. **Agree in the
+group on one person to act.**
 
-    Note over F,C: Normal State: fareed-pc is fastest (Rank 1)
-    Client->>CF: GET /v1/health
-    CF->>F: Route to fareed-pc
-    F-->>Client: 200 OK (Served by fareed-pc)
+1. **Look at Railway first:** its status page, then the API's logs. Redeploying the last
+   good version fixes most outages.
+2. **Railway's database still works:** on the backup PC, run the command below and
+   answer `y`. It brings the latest data across.
 
-    Note over F: Power outage or network cut on fareed-pc
-    F-xK: Heartbeat lost (1/3)
-    F-xC: Heartbeat lost (1/3)
-    Note over K,C: 3 missed heartbeats (15s elapsed) -> fareed-pc marked DEAD
+   ```bash
+   python3 infra/selfhost/switch.py
+   ```
 
-    Note over K,C: kabeer-pc is fastest of live nodes (Score: 28 < 35)
-    Note over K: kabeer-pc promotes to Primary Leader
-    K->>K: pg_ctl promote (Postgres Standby -> Read-Write Primary)
-    K->>CF: Update Cloudflare Tunnel Route / CNAME to kabeer-pc
-    
-    Client->>CF: POST /v1/quote
-    CF->>K: Route to kabeer-pc
-    K-->>Client: 200 OK (Zero disruption)
+3. **Railway can't be reached at all:** serve from the newest backup. Anything saved
+   after it is missing.
 
-    Note over F: fareed-pc boots back up
-    F->>K: Sends Heartbeat (reports as Standby)
-    K-->>F: Acknowledges, fareed-pc begins replicating from kabeer-pc
-```
+   ```bash
+   python3 infra/selfhost/switch.py recover
+   ```
 
-### 4.1 Failure Scenarios & Resolution
-
-| Scenario | Behavior | Failover Time |
-| :--- | :--- | :--- |
-| **Primary crashes or loses internet** | Standby 1 detects 3 missing heartbeats (15s), promotes DB, re-routes Cloudflare Tunnel. | $\sim 15$ seconds |
-| **2 PCs crash simultaneously** | The sole surviving PC promotes itself to standalone primary and serves all traffic. | $\sim 15$ seconds |
-| **Primary recovers after outage** | Recovers as Standby replica. Resyncs data from current active primary. Only re-claims primary if hysteresis conditions are met. | Zero downtime |
-| **Split-Brain Prevention** | Quorum rule: A node only promotes itself if it can verify that the previous leader is dead or it holds the lowest score among the surviving quorum. | Guaranteed consistency |
-
-### 4.2 Ingress Routing Strategy
-1. **Cloudflare Tunnel / Route Update**:
-   Each machine runs Cloudflared. When a node becomes Primary, it uses Cloudflare's API / DNS update to point `api.agentstaq.xyz` to its tunnel target or updates the tunnel routing.
-2. **Mesh Proxy Fallback**:
-   Each node's local proxy contains an upstream fallback: if a request arrives at a node that is currently in Standby mode (due to DNS caching lag during failover), it immediately reverse-proxies the request over the mesh (`100.64.0.X:3000`) to the active Leader. This eliminates any 502/504 errors during transition.
+**To go back,** run `switch.py` with no command and answer `n`.
 
 ---
 
-## 5. PostgreSQL State Replication
+## 5. Backups
 
-STAQ's data consists of:
-- `rules`: User savings parameters and cryptographic signatures.
-- `nonces`: Single-use nonces for security.
-- `reserves`: User reserve smart account mappings.
-- `quotes`: Allocation audit logs.
-- `save_claims`: Transaction deduplication and idempotency records.
+Pick one PC that is usually on. It needs the Railway CLI, logged in, and the SSH key
+that `switch.py` uses. To recover there, it also needs Docker, `.env.selfhost.local`
+and the Cloudflare tunnel's files in `~/.cloudflared`.
 
-### 5.1 Replication Protocol
-1. **Primary Node**:
-   - Runs PostgreSQL 18 with `wal_level = replica`, `max_wal_senders = 10`.
-   - Accepts all write transactions.
-2. **Standby Nodes**:
-   - Run in Hot Standby mode (`hot_standby = on`).
-   - Continuously stream WAL logs over the encrypted mesh connection (`postgres://replicator@100.64.0.X:5432/staq`).
-3. **Promotion**:
-   - On failover, the promoted node executes `pg_ctl promote` inside the container.
-   - Database becomes read-write immediately (< 500ms).
+```bash
+python3 infra/selfhost/switch.py backup
+python3 infra/selfhost/switch.py check-backup
+```
+
+`backup` only reads from Railway. `check-backup` restores the newest one into a
+temporary database and deletes it afterwards. To back up every hour, add this to
+`crontab -e`, with your own path:
+
+```text
+0 * * * * cd /path/to/staq && PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin python3 infra/selfhost/switch.py backup >> $HOME/staq-backup.log 2>&1
+```
+
+The backups hold user data. They stay in `infra/selfhost/backups`, which git ignores.
 
 ---
 
@@ -191,15 +123,14 @@ STAQ's data consists of:
 
 The cluster infrastructure is structured under `infra/cluster/`:
 
-- `DECENTRALIZED_ARCHITECTURE.md`: This comprehensive specification.
+- `DECENTRALIZED_ARCHITECTURE.md`: This document.
 - `cluster_config.json`: Node definitions (`fareed-pc`, `kabeer-pc`, `cmg-pc`), mesh IPs, ports, and metric weights.
 - `coordinator.py`: The production cluster daemon:
   - Inter-node gossip & mutual authentication (HMAC-SHA256).
   - Continuous benchmark engine (RPC, API, DB, System).
-  - Speed hierarchy and consensus leader election.
-  - Automatic Cloudflare DNS / Tunnel routing update.
-  - Transparent mesh reverse-proxy failover.
-  - Administrative CLI (`status`, `benchmark`, `simulate-failover`, `run`).
+  - Speed ranking.
+  - Live API and backup alerts.
+  - Administrative CLI (`status`, `benchmark`, `test-telegram`, `run`).
 - `docker-compose.cluster.yml`: Docker Compose service configuration for each cluster node.
 - `setup-node.sh`: Automated bootstrap script for onboarding new cluster machines.
-- `test_coordinator.py`: Comprehensive test suite verifying ranking, failover, hysteresis, and quorum.
+- `test_coordinator.py`: Tests for the ranking, the alerts, and that the daemon runs no command.

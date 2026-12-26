@@ -12,7 +12,6 @@ Verifies:
 
 import contextlib
 import io
-import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -20,7 +19,9 @@ from unittest import mock
 
 from coordinator import (
     BenchmarkEngine,
+    ClusterDaemon,
     HierarchyEngine,
+    LiveApiWatcher,
     NodeBenchmark,
     NodeState,
     sign_payload,
@@ -262,48 +263,70 @@ class TestClusterCoordinator(unittest.TestCase):
         self.assertIn("WAT", formatted)
 
 
-class TestIngressManager(unittest.TestCase):
+class TestLiveApiWatcher(unittest.TestCase):
+    def watcher(self, *answers):
+        watcher = LiveApiWatcher("https://api.invalid/v1/health")
+        watcher.answers = mock.Mock(side_effect=answers)
+        return watcher
+
+    def test_one_alert_after_three_failures_and_one_on_recovery(self):
+        watcher = self.watcher(False, False, False, False, True, True)
+        changes = [watcher.check(own_connection_works=True) for _ in range(6)]
+        self.assertEqual(changes, [None, None, "down", None, "recovered", None])
+
+    def test_a_short_blip_is_not_an_outage(self):
+        watcher = self.watcher(False, False, True, False, False)
+        self.assertEqual([watcher.check(True) for _ in range(5)], [None] * 5)
+
+    def test_this_pc_being_offline_is_not_an_outage(self):
+        watcher = self.watcher(*[False] * 5)
+        self.assertEqual([watcher.check(False) for _ in range(5)], [None] * 5)
+
+
+class TestDaemonNeverSwitches(unittest.TestCase):
     def setUp(self):
-        run_patch = mock.patch("coordinator.subprocess.run", return_value=self.finished(0))
-        which_patch = mock.patch("coordinator.shutil.which", return_value="/usr/bin/cloudflared")
+        run_patch = mock.patch("coordinator.subprocess.run", side_effect=AssertionError("ran a real command"))
         self.run_command = run_patch.start()
         self.addCleanup(run_patch.stop)
-        which_patch.start()
-        self.addCleanup(which_patch.stop)
+        with mock.patch("coordinator.load_config", return_value=DUMMY_CONFIG):
+            self.daemon = ClusterDaemon(explicit_node_name="fareed-pc")
+        self.daemon.notifier = mock.Mock()
+        self.daemon.send_heartbeat_to_peer = mock.Mock()
+        self.daemon.live_api.answers = mock.Mock(return_value=True)
+        self.daemon.benchmark_engine.run_benchmark = mock.Mock(return_value=NodeBenchmark(
+            api_latency_ms=20.0, rpc_latency_ms=20.0, db_latency_ms=5.0, cpu_load_factor=0.1,
+            composite_score=20.0, block_number=1, timestamp=time.time(), healthy=True, has_docker=True))
 
-    @staticmethod
-    def finished(returncode, stderr=b""):
-        return subprocess.CompletedProcess([], returncode, b"", stderr)
+    def cycles(self, count):
+        with contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(count):
+                self.daemon.run_cycle()
 
-    def promote(self, config, has_docker=True):
-        from coordinator import IngressManager
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            promoted = IngressManager("fareed-pc", config).promote_local_node_to_primary(has_docker=has_docker)
-        return promoted, output.getvalue()
-
-    def test_blocks_node_without_docker(self):
-        promoted, _ = self.promote(DUMMY_CONFIG, has_docker=False)
-        self.assertFalse(promoted)
+    def test_becoming_leader_runs_no_command(self):
+        self.cycles(1)
+        self.assertEqual(self.daemon.last_known_leader, "fareed-pc")
+        self.daemon.notifier.notify_leader_switch.assert_called_once()
         self.run_command.assert_not_called()
 
-    def test_allows_node_with_docker(self):
-        promoted, output = self.promote(DUMMY_CONFIG)
-        self.assertTrue(promoted)
-        self.assertIn("promoted to read-write mode", output)
-        self.assertEqual(self.run_command.call_count, 1)
+    def test_an_outage_alerts_once_and_runs_no_command(self):
+        self.daemon.live_api.answers.return_value = False
+        self.cycles(5)
+        self.daemon.notifier.notify_live_api_down.assert_called_once_with()
+        self.run_command.assert_not_called()
 
-    def test_routes_dns_to_the_configured_tunnel(self):
-        config = {"nodes": [{"name": "fareed-pc", "cloudflare_tunnel_id": "test-tunnel-id"}]}
-        promoted, _ = self.promote(config)
-        self.assertTrue(promoted)
-        self.assertIn("test-tunnel-id", self.run_command.call_args.args[0])
+    def test_only_one_pc_announces_an_outage(self):
+        self.daemon.node_name = "cmg-pc"
+        self.daemon.nodes["fareed-pc"].is_alive = True
+        self.daemon.nodes["cmg-pc"].is_alive = True
+        self.assertFalse(self.daemon.sends_shared_alerts())
+        self.daemon.nodes["fareed-pc"].is_alive = False
+        self.assertTrue(self.daemon.sends_shared_alerts())
 
-    def test_failed_database_promotion_is_not_reported_as_success(self):
-        self.run_command.return_value = self.finished(1, b"pg_ctl: cannot be run as root")
-        _, output = self.promote(DUMMY_CONFIG)
-        self.assertNotIn("promoted to read-write mode", output)
-        self.assertIn("cannot be run as root", output)
+    def test_stopped_backups_alert_once(self):
+        with mock.patch("coordinator.newest_backup_age_hours", side_effect=[None, 1.0, 7.0, 8.0, 1.0, 7.0]):
+            for _ in range(6):
+                self.daemon.watch_backups()
+        self.assertEqual(self.daemon.notifier.notify_backup_stale.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ non-obvious decisions behind it live here instead.
 | [0024](0024-swaps-carry-the-fee-and-the-save.md) | A swap carries STAQ's fee and the user's save in one router call | `packages/swap/`, `apps/mcp/src/swaps.ts`, `apps/mcp/src/checkedSend.ts`, `apps/swap-page/`, `packages/chains/src/verify.ts` |
 | [0025](0025-each-ai-gets-the-tools-its-platform-allows.md) | Each AI gets the tools its platform allows, so ChatGPT is view only | `apps/mcp/src/profiles.ts`, `apps/mcp/src/schema.ts`, `apps/mcp/src/mcp.ts`, `apps/mcp/src/app.ts`, `apps/frontend/site/agents/` |
 | [0026](0026-the-callers-address-comes-from-one-header.md) | The caller's address comes from the one header the host sets | `apps/api/src/http/rateLimit.ts`, `apps/api/src/config.ts`, `apps/api/src/app.ts`, `apps/mcp/src/app.ts`, `apps/mcp/src/api.ts`, `apps/mcp/src/config.ts`, `apps/mcp/src/server.ts`, `infra/selfhost/docker-compose.yml` |
+| [0028](0028-a-person-moves-the-live-api.md) | A person moves the live API; the cluster only watches | `infra/cluster/coordinator.py`, `infra/cluster/telegram_notifier.py`, `infra/selfhost/switch.py` |
 
 ## Writing one
 

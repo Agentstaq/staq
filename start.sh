@@ -8,7 +8,7 @@ ENV_SELFHOST="$SCRIPT_DIR/infra/selfhost/.env.selfhost.local"
 COMPOSE_FILE="$SCRIPT_DIR/infra/selfhost/docker-compose.yml"
 
 echo "=========================================================="
-echo "          STAQ DECENTRALIZED SERVER NETWORK               "
+echo "          STAQ STANDBY PC: WATCHING THE LIVE API          "
 echo "               Lagos <---> Ilorin Mesh                    "
 echo "=========================================================="
 

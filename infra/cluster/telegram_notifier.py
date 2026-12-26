@@ -1,7 +1,8 @@
 """STAQ Cluster Telegram Notifier.
 
 Sends real-time alerts and periodic reports to the team Telegram group chat:
-1. Node Failover / Leader Switch (with exact timestamp, new leader, and reason)
+0. Live API down or recovered, and backups that stopped
+1. Fastest PC changed (information only: live traffic does not move)
 2. Node Down Alert (e.g. PC lost power, closed laptop, or internet dropped)
 3. Node Recovery Alert (e.g. PC back online and healthy)
 4. 6-Hour Periodic Leaderboard (fastest server and cluster summary)
@@ -68,6 +69,33 @@ class TelegramNotifier:
 
         threading.Thread(target=_send, daemon=True).start()
 
+    def notify_live_api_down(self) -> None:
+        self.send_message(
+            f"🚨 <b>STAQ LIVE API IS DOWN</b>\n"
+            f"⏰ <b>Time:</b> {self._format_time()}\n\n"
+            f"New automatic saves are waiting. Savings are safe on chain.\n\n"
+            f"1. Check Railway's status and logs first. Most outages end there.\n"
+            f"2. If Railway's database still works, run on the backup PC:\n"
+            f"<code>python3 infra/selfhost/switch.py</code>\n"
+            f"3. Only if Railway cannot be reached at all:\n"
+            f"<code>python3 infra/selfhost/switch.py recover</code>\n\n"
+            f"Nothing switches by itself. Agree here on who does it."
+        )
+
+    def notify_live_api_recovered(self) -> None:
+        self.send_message(
+            f"✅ <b>STAQ LIVE API IS BACK</b>\n"
+            f"⏰ <b>Time:</b> {self._format_time()}"
+        )
+
+    def notify_backup_stale(self, node_name: str, age_hours: float) -> None:
+        self.send_message(
+            f"⚠️ <b>STAQ BACKUPS HAVE STOPPED</b>\n"
+            f"⏰ <b>Time:</b> {self._format_time()}\n\n"
+            f"The newest backup on <code>{node_name}</code> is {age_hours:.0f} hours old. Run there:\n"
+            f"<code>python3 infra/selfhost/switch.py backup</code>"
+        )
+
     def notify_leader_switch(
         self,
         prev_leader: Optional[str],
@@ -79,14 +107,15 @@ class TelegramNotifier:
         """Sends alert when primary leader changes."""
         time_str = self._format_time()
         lines = [
-            "🚨 <b>STAQ SERVER FAILOVER / LEADER SWITCH</b>",
+            "🔄 <b>STAQ CLUSTER: FASTEST PC CHANGED</b>",
             f"⏰ <b>Time:</b> {time_str}",
             "",
             f"🔄 <b>Switch:</b> <code>{prev_leader or 'None'}</code> ➡️ <b>{new_leader}</b>",
             f"📋 <b>Reason:</b> {reason}",
+            "ℹ️ Information only. Live traffic has not moved.",
         ]
         if score is not None:
-            lines.append(f"⚡ <b>New Leader Speed Score:</b> {score:.1f} (Lower = Faster)")
+            lines.append(f"⚡ <b>Speed Score:</b> {score:.1f} (Lower = Faster)")
 
         if all_nodes:
             lines.append("")
@@ -114,7 +143,7 @@ class TelegramNotifier:
             f"⏰ <b>Time:</b> {time_str}\n\n"
             f"🔴 <b>Node:</b> <code>{node_name}</code> is unreachable!\n"
             f"📋 <b>Details:</b> {reason}\n"
-            f"🛡️ <i>The remaining nodes have picked up traffic seamlessly.</i>"
+            f"🛡️ <i>Live traffic does not depend on this PC unless you switched the API to it.</i>"
         )
         self.send_message(msg)
 
@@ -125,7 +154,7 @@ class TelegramNotifier:
         msg = (
             f"✅ <b>STAQ CLUSTER: NODE RECOVERED</b>\n"
             f"⏰ <b>Time:</b> {time_str}\n\n"
-            f"🟢 <b>Node:</b> <code>{node_name}</code> is back online{score_txt} and replicating state."
+            f"🟢 <b>Node:</b> <code>{node_name}</code> is back online{score_txt}."
         )
         self.send_message(msg)
 
@@ -172,6 +201,6 @@ class TelegramNotifier:
                     lines.append("   └ Status: Offline")
 
         lines.append("")
-        lines.append("💡 <i>Network status: Healthy & Synchronized</i>")
+        lines.append("💡 <i>Speed ranking only. The PCs do not copy data between each other.</i>")
 
         self.send_message("\n".join(lines))

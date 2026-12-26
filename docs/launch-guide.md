@@ -127,11 +127,14 @@ In the same Railway project as the API:
    | `BASE_RPC_PRIMARY` | Your paid URL |
    | `BASE_RPC_FALLBACK` | `https://base-rpc.publicnode.com` |
    | `STAQ_API_URL` | `https://api.agentstaq.xyz` |
-   | `SWAPS` | `on` |
+   | `SWAPS` | `off` |
 
-   Leave `PORT` alone, because Railway sets it.
-4. **Settings, Networking, Custom Domain:** `mcp.agentstaq.xyz`. Railway shows the DNS
-   record to add. Add it in Cloudflare with the proxy **off** (grey cloud).
+   Leave `PORT` alone, because Railway sets it. **Don't leave `SWAPS` out:** without it,
+   swaps are on. With it off, the MCP does savings only and charges no swap fee. Change it
+   to `on` once every box in step 3 is ticked.
+4. **Settings, Networking, Custom Domain:** `mcp.agentstaq.xyz`. Railway shows **two**
+   DNS records, a `CNAME` and a `TXT`. Add both in Cloudflare, with the proxy **off** (grey
+   cloud) on the `CNAME`. Without the `TXT`, the address answers `404`.
 
 ```bash
 curl -s https://mcp.agentstaq.xyz/health
@@ -140,6 +143,8 @@ curl -s https://mcp.agentstaq.xyz/health
 ✅ It says `{"ok":true}`.
 
 ## Step 7. Connect each AI and test it
+
+Swap sentences only work once `SWAPS` is `on`. Until then, test the savings ones.
 
 The AI needs its own wallet connector as well. STAQ prepares the transaction and the
 wallet sends it.

@@ -80,6 +80,8 @@
   - it buys an index that passes the STAQ index check, through the pinned
     router, with `value` 0;
   - `amountIn` agrees with the save;
+  - `amountIn` is no more than the save's signed stocks share plus what waits in
+    the agent's own records (`buy_exceeds_share`, added 2026-12-26);
   - the minimum out is no more than 1% below `quotedOut`;
   - the deadline is in `(now, now + 1200]`;
   - the gas limit is between 1 and 10,000,000;
@@ -101,6 +103,13 @@
 - **A save's own check refuses a buy the rule never asked for.** `checkSave`
   refuses `buy_not_in_rule` too, not only `checkIndexBuy`, and
   `buildSaveTransfer` refuses a transfer of 0. Each is safe on its own.
+- **The limit on a buy is in `checkIndexBuy`, not `checkSave`.** The MCP runs
+  `checkSave`, ignores any buy and saves the whole amount in USDC. It holds no
+  record of what waits, so a limit there would refuse saves that buy nothing.
+  - The caller must say what waits in its own records. The API's figure is never
+    used.
+  - `mostForStocks` sets the size for the API's plan and for this limit. Both allow
+    the whole save when less than a cent would be left over.
 - **A buy offered while there is no STAQ index** is refused when the signed
   rule has no stocks share, which is what an agent signs while
   `GET /v1/stocks` says `{"index": null}`. `checkIndexBuy` checks the rule
@@ -186,6 +195,8 @@
     - each refusal;
     - the unreadable-index fallback;
     - the buy-only save;
+    - the limit at its exact boundary, with and without a waiting amount, and
+      every buy `splitSave` plans falling within it;
     - the setup never lowering or shortening a live approval, and renewing
       an expired one, unlimited included, at the budget;
     - the NAV floor at its exact boundary, an unreadable or incomplete NAV,

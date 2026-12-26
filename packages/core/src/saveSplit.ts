@@ -15,6 +15,11 @@ export interface SaveSplit {
   readonly waitingAfter: TokenBaseUnits;
 }
 
+export function mostForStocks(save: TokenBaseUnits, owedToStocks: TokenBaseUnits): TokenBaseUnits {
+  const affordable = owedToStocks < save ? owedToStocks : save;
+  return isDust(save - affordable) ? save : affordable;
+}
+
 export function splitSave(input: SaveSplitInput): SaveSplit {
   if (input.save < 0n) throw new RangeError("splitSave: negative save");
   if (input.waitingForStocks < 0n) throw new RangeError("splitSave: negative waiting amount");
@@ -24,8 +29,7 @@ export function splitSave(input: SaveSplitInput): SaveSplit {
   const allToMorpho = { buy: 0n, allocate: input.save, stocksShare, waitingAfter: owedToStocks };
   if (input.buyMinimum === undefined || input.split.stocksBps === 0n) return allToMorpho;
 
-  const affordable = owedToStocks < input.save ? owedToStocks : input.save;
-  const buy = isDust(input.save - affordable) ? input.save : affordable;
+  const buy = mostForStocks(input.save, owedToStocks);
   if (buy < input.buyMinimum) return allToMorpho;
 
   return {

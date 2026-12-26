@@ -29,6 +29,7 @@ import {
 } from "./gate.ts";
 import type { UsdMicros } from "./money.ts";
 import type { Rule } from "./rules.ts";
+import { splitSave } from "./saveSplit.ts";
 
 const WALLET = "0xee478415cc7a4576E6E03150223044127Eb4D6B2";
 const HUB = "0xBAd52264820F196258728ddBd2B6eE9076042b5A";
@@ -172,6 +173,7 @@ function check(
     rule?: Rule;
     now?: bigint;
     nav?: IndexNav | null;
+    waiting?: bigint;
   } = {}
 ) {
   return checkIndexBuy({
@@ -179,6 +181,7 @@ function check(
     accepted: accepted(options.quoted ?? quote(offered)),
     derived,
     authorized: authorized(options.rule ?? halfInStocks),
+    waitingInOwnRecords: options.waiting ?? 0n,
     route: ROUTE,
     indexReading: options.reading === null ? undefined : (options.reading ?? STAQS_MAG7),
     nowSeconds: options.now ?? NOW,
@@ -263,7 +266,7 @@ test("counterexample: every word of the call is compared, not only where it goes
 
 test("a buy covering the whole save leaves nothing for the hub, and falls back to all of it", () => {
   const offered = buyOf(20_000_000n);
-  const result = check(offered, { quoted: quote(offered, { amount: "0" }) });
+  const result = check(offered, { quoted: quote(offered, { amount: "0" }), waiting: 10_000_000n });
   assert.ok(!isRefusal(result) && result.kind === "buy");
   assert.equal(result.allocateAfterBuy, 0n);
   assert.equal(result.allocateIfNotBought, 20_000_000n);
@@ -282,6 +285,64 @@ test("the save's own check counts the buy: amount plus the buy must be the whole
 test("a buy the signed rule never asked for is refused, even when the index cannot be read", () => {
   assert.equal(reasonOf(check(buy(), { rule: allMorpho })), "buy_not_in_rule");
   assert.equal(reasonOf(check(buy(), { rule: allMorpho, reading: null })), "buy_not_in_rule");
+});
+
+function buyFromSaveOf20(amountIn: bigint, waiting: bigint, rule?: Rule) {
+  const offered = buyOf(amountIn);
+  const quoted = quote(offered, { amount: String(20_000_000n - amountIn) });
+  return check(offered, { quoted, waiting, ...(rule === undefined ? {} : { rule }) });
+}
+
+test("a buy may spend the signed share of the save and not a cent more", () => {
+  const atTheLimit = buyFromSaveOf20(10_000_000n, 0n);
+  assert.ok(!isRefusal(atTheLimit) && atTheLimit.kind === "buy");
+  assert.equal(reasonOf(buyFromSaveOf20(10_000_001n, 0n)), "buy_exceeds_share");
+  assert.equal(reasonOf(buyFromSaveOf20(20_000_000n, 0n)), "buy_exceeds_share");
+});
+
+test("what waits in the agent's own records raises the limit by exactly that much", () => {
+  const withWaiting = buyFromSaveOf20(13_000_000n, 3_000_000n);
+  assert.ok(!isRefusal(withWaiting) && withWaiting.kind === "buy");
+  assert.equal(reasonOf(buyFromSaveOf20(13_000_001n, 3_000_000n)), "buy_exceeds_share");
+});
+
+test("counterexample: a waiting amount only the API claims does not raise the limit", () => {
+  const offered = buyOf(20_000_000n);
+  const claimed = { shareOfSave: "10000000", waitingBefore: "10000000", waitingAfter: "0", buy: offered };
+  const quoted = quote(offered, { amount: "0", stocks: claimed });
+  assert.equal(reasonOf(check(offered, { quoted, waiting: 0n })), "buy_exceeds_share");
+});
+
+test("a buy above the share is refused even when the index or its NAV cannot be read", () => {
+  const offered = buyOf(20_000_000n);
+  const quoted = quote(offered, { amount: "0" });
+  assert.equal(reasonOf(check(offered, { quoted, reading: null })), "buy_exceeds_share");
+  assert.equal(reasonOf(check(offered, { quoted, nav: null })), "buy_exceeds_share");
+});
+
+test("every buy the API plans is within the limit, including one rounded up over a leftover under a cent", () => {
+  for (const stocksBps of [1_000n, 5_000n, 9_999n, 10_000n]) {
+    const split = { morphoBps: 10_000n - stocksBps, stocksBps };
+    const rule: Rule = { ...halfInStocks, split };
+    for (const waiting of [0n, 1n, 3_000_000n, 9_990_000n, 9_990_001n, 9_999_999n, 50_000_000n]) {
+      const plan = splitSave({ save: 20_000_000n, split, waitingForStocks: waiting, buyMinimum: 1n });
+      const label = `${stocksBps} bps, ${waiting} waiting`;
+      const planned = buyFromSaveOf20(plan.buy, waiting, rule);
+      assert.ok(!isRefusal(planned) && planned.kind === "buy", label);
+      if (plan.buy < 20_000_000n) {
+        assert.equal(reasonOf(buyFromSaveOf20(plan.buy + 1n, waiting, rule)), "buy_exceeds_share", label);
+      }
+    }
+  }
+});
+
+test("a signed share smaller than the one the save was quoted with lowers the limit", () => {
+  const tenth: Rule = { ...halfInStocks, split: { morphoBps: 9_000n, stocksBps: 1_000n } };
+  assert.equal(reasonOf(check(buy(), { rule: tenth })), "buy_exceeds_share");
+});
+
+test("a negative waiting amount is a bug in the caller, not a quote to judge", () => {
+  assert.throws(() => check(buy(), { waiting: -1n }), RangeError);
 });
 
 test("when the index cannot be read on chain, nothing is bought and the whole save goes to the hub", () => {
